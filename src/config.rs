@@ -1,6 +1,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use argon2::PasswordHash;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use reqwest::Url;
@@ -42,6 +43,7 @@ impl Config {
 
         let database_url = required("DATABASE_URL")?;
         let admin_password_hash = required("ADMIN_PASSWORD_HASH")?;
+        check_admin_password_hash(&admin_password_hash)?;
         let secrets_key = required("SECRETS_KEY")?;
         check_secrets_key(&secrets_key)?;
 
@@ -84,10 +86,22 @@ fn check_secrets_key(raw: &str) -> Result<(), ConfigError> {
     Ok(())
 }
 
+fn check_admin_password_hash(raw: &str) -> Result<(), ConfigError> {
+    let invalid = || ConfigError::Invalid {
+        name: "ADMIN_PASSWORD_HASH",
+        reason: "expected an argon2 PHC string",
+    };
+    let hash = PasswordHash::new(raw).map_err(|_| invalid())?;
+    if !hash.algorithm.as_str().starts_with("argon2") {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 fn parse_listen_addr(raw: &str) -> Result<SocketAddr, ConfigError> {
     raw.parse().map_err(|_| ConfigError::Invalid {
         name: "LISTEN_ADDR",
-        reason: "expected host:port",
+        reason: "expected ip:port",
     })
 }
 
@@ -117,6 +131,7 @@ mod tests {
     use super::{Config, ConfigError};
 
     const SECRETS_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    const ADMIN_PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$ZXhhbXBsZS1zYWx0$T62MihkefSHICRl+S2dZLE0PROyNrkvdz/AFJd5Qs94";
 
     fn required() -> HashMap<&'static str, String> {
         HashMap::from([
@@ -124,7 +139,7 @@ mod tests {
                 "DATABASE_URL",
                 "postgres://user:pw@db/zaporteiro".to_owned(),
             ),
-            ("ADMIN_PASSWORD_HASH", "hash".to_owned()),
+            ("ADMIN_PASSWORD_HASH", ADMIN_PASSWORD_HASH.to_owned()),
             ("SECRETS_KEY", SECRETS_KEY.to_owned()),
         ])
     }
@@ -149,6 +164,23 @@ mod tests {
 
         assert!(message.contains("SECRETS_KEY"));
         assert!(!message.contains("c2hvcnQ="));
+    }
+
+    #[test]
+    fn rejects_malformed_admin_password_hash() {
+        let malformed = [
+            "not-a-hash",
+            "$scrypt$ln=17,r=8,p=1$ZXhhbXBsZS1zYWx0$T62MihkefSHICRl+S2dZLE0PROyNrkvdz/AFJd5Qs94",
+        ];
+        for value in malformed {
+            let mut vars = required();
+            vars.insert("ADMIN_PASSWORD_HASH", value.to_owned());
+
+            let message = load_error(&vars).to_string();
+
+            assert!(message.contains("ADMIN_PASSWORD_HASH"));
+            assert!(!message.contains(value));
+        }
     }
 
     #[test]
