@@ -9,7 +9,6 @@ use zaporteiro::secret::Secret;
 use zaporteiro::store::Store;
 
 pub struct TestDb {
-    pub raw: Client,
     base_url: String,
     schema: String,
 }
@@ -28,16 +27,15 @@ impl TestDb {
             .batch_execute(&format!("CREATE SCHEMA {schema}"))
             .await
             .expect("create the test schema");
-        let raw = connect(&scoped_url(&base_url, &schema)).await;
-        Some(Self {
-            raw,
-            base_url,
-            schema,
-        })
+        Some(Self { base_url, schema })
+    }
+
+    pub fn url(&self) -> String {
+        scoped_url(&self.base_url, &self.schema)
     }
 
     pub async fn store(&self) -> Store {
-        let url = Secret::new(scoped_url(&self.base_url, &self.schema));
+        let url = Secret::new(self.url());
         Store::connect(&url, secret_box())
             .await
             .expect("connect the store to the test schema")
@@ -46,6 +44,7 @@ impl TestDb {
 
 impl Drop for TestDb {
     fn drop(&mut self) {
+        let panicking = std::thread::panicking();
         let base_url = self.base_url.clone();
         let statement = format!("DROP SCHEMA {} CASCADE", self.schema);
         let cleanup = std::thread::spawn(move || {
@@ -53,15 +52,15 @@ impl Drop for TestDb {
                 .enable_all()
                 .build()
                 .expect("build the cleanup runtime");
-            runtime.block_on(async {
-                let admin = connect(&base_url).await;
-                admin
-                    .batch_execute(&statement)
-                    .await
-                    .expect("drop the test schema");
-            });
+            runtime.block_on(drop_schema(&base_url, &statement))
         });
-        cleanup.join().expect("clean up the test schema");
+        let outcome = cleanup.join();
+        if panicking {
+            return;
+        }
+        outcome
+            .expect("clean up the test schema")
+            .expect("drop the test schema");
     }
 }
 
@@ -92,10 +91,19 @@ fn scoped_url(base_url: &str, schema: &str) -> String {
     format!("{base_url}{separator}options=-c%20search_path%3D{schema}")
 }
 
+async fn drop_schema(base_url: &str, statement: &str) -> Result<(), tokio_postgres::Error> {
+    let admin = try_connect(base_url).await?;
+    admin.batch_execute(statement).await
+}
+
 async fn connect(url: &str) -> Client {
-    let (client, connection) = tokio_postgres::connect(url, NoTls)
+    try_connect(url)
         .await
-        .expect("connect to the test database");
+        .expect("connect to the test database")
+}
+
+async fn try_connect(url: &str) -> Result<Client, tokio_postgres::Error> {
+    let (client, connection) = tokio_postgres::connect(url, NoTls).await?;
     tokio::spawn(connection);
-    client
+    Ok(client)
 }

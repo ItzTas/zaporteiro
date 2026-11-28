@@ -20,6 +20,14 @@ use db::TestDb;
 const GROUP: &str = "120363000000000000@g.us";
 const PERSON: &str = "5500000000000@s.whatsapp.net";
 
+async fn raw(db: &TestDb) -> tokio_postgres::Client {
+    let (client, connection) = tokio_postgres::connect(&db.url(), tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(connection);
+    client
+}
+
 fn account_id() -> AccountId {
     AccountId("main".to_owned())
 }
@@ -118,8 +126,8 @@ async fn migrations_are_idempotent() {
     db.store().await;
     db.store().await;
 
-    let versions: Vec<i32> = db
-        .raw
+    let versions: Vec<i32> = raw(&db)
+        .await
         .query("SELECT version FROM schema_migrations", &[])
         .await
         .unwrap()
@@ -138,8 +146,8 @@ async fn account_secrets_are_sealed_at_rest() {
 
     store.upsert_account(&account()).await.unwrap();
 
-    let row = db
-        .raw
+    let row = raw(&db)
+        .await
         .query_one("SELECT token, webhook_secret FROM accounts", &[])
         .await
         .unwrap();
@@ -178,8 +186,8 @@ async fn bot_lookup_by_token_hash() {
     assert_eq!(found.format, alpha.format);
     assert_eq!(found.token_hash, alpha.token_hash);
     assert_eq!(found.signing_secret.expose(), "alpha-signing-plain");
-    let sealed: Vec<u8> = db
-        .raw
+    let sealed: Vec<u8> = raw(&db)
+        .await
         .query_one("SELECT signing_secret FROM bots", &[])
         .await
         .unwrap()
@@ -313,7 +321,8 @@ async fn load_rule_set_names_a_route_whose_conditions_no_longer_validate() {
         ))
         .await
         .unwrap();
-    db.raw
+    raw(&db)
+        .await
         .execute(
             "UPDATE routes SET conditions = '{\"version\": 2}'::jsonb WHERE id = $1",
             &[&id.0],
