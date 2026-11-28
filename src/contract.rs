@@ -15,6 +15,9 @@ struct DeliveryBody<'a> {
     raw: Option<&'a RawValue>,
 }
 
-pub fn delivery_json(delivery: &Delivery, raw: Option<&RawValue>) -> String {
-    serde_json::to_string(&DeliveryBody { delivery, raw }).expect("a delivery serializes to JSON")
+pub fn delivery_json(
+    delivery: &Delivery,
+    raw: Option<&RawValue>,
+) -> Result<String, serde_json::Error> {
+    serde_json::to_string(&DeliveryBody { delivery, raw })
 }

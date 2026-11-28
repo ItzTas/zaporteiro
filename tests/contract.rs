@@ -44,7 +44,7 @@ fn rfc3339(value: &Value) -> i64 {
 
 #[test]
 fn delivery_uses_protobuf_json_names() {
-    let json = delivery_json(&sample_delivery(), None);
+    let json = delivery_json(&sample_delivery(), None).unwrap();
 
     let value: Value = serde_json::from_str(&json).unwrap();
     assert_eq!(value["accountId"], "main");
@@ -60,15 +60,25 @@ fn delivery_uses_protobuf_json_names() {
 fn raw_is_spliced_verbatim() {
     let raw = RawValue::from_string(r#"{"id":12345678901234567890,"b":1}"#.to_owned()).unwrap();
 
-    let json = delivery_json(&sample_delivery(), Some(&raw));
+    let json = delivery_json(&sample_delivery(), Some(&raw)).unwrap();
 
     assert!(json.contains(r#""raw":{"id":12345678901234567890,"b":1}"#));
 }
 
 #[test]
 fn delivery_without_raw_has_no_raw_key() {
-    let json = delivery_json(&sample_delivery(), None);
+    let json = delivery_json(&sample_delivery(), None).unwrap();
 
     let value: Value = serde_json::from_str(&json).unwrap();
     assert!(value.get("raw").is_none());
+}
+
+#[test]
+fn delivery_with_unknown_enum_value_is_an_error() {
+    let mut delivery = sample_delivery();
+    delivery.event.as_mut().unwrap().chat.as_mut().unwrap().kind = 999;
+
+    let result = delivery_json(&delivery, None);
+
+    assert!(result.is_err());
 }
