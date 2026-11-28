@@ -1,0 +1,9 @@
+[package]
+name = "zaporteiro-codegen"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+pbjson-build = "0.9.0"
+prost-build = "0.14.4"
