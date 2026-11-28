@@ -1,0 +1,134 @@
+syntax = "proto3";
+
+package zaporteiro.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/ItzTas/zaporteiro/sdk-go/routerpb";
+
+enum ChatKind {
+  CHAT_KIND_UNSPECIFIED = 0;
+  CHAT_KIND_GROUP = 1;
+  CHAT_KIND_DIRECT = 2;
+  CHAT_KIND_OTHER = 3;
+}
+
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  MEDIA_KIND_IMAGE = 1;
+  MEDIA_KIND_VIDEO = 2;
+  MEDIA_KIND_AUDIO = 3;
+  MEDIA_KIND_VOICE_NOTE = 4;
+  MEDIA_KIND_DOCUMENT = 5;
+  MEDIA_KIND_STICKER = 6;
+}
+
+enum PresenceState {
+  PRESENCE_STATE_UNSPECIFIED = 0;
+  PRESENCE_STATE_AVAILABLE = 1;
+  PRESENCE_STATE_UNAVAILABLE = 2;
+  PRESENCE_STATE_COMPOSING = 3;
+  PRESENCE_STATE_RECORDING = 4;
+  PRESENCE_STATE_PAUSED = 5;
+}
+
+enum ReceiptKind {
+  RECEIPT_KIND_UNSPECIFIED = 0;
+  RECEIPT_KIND_DELIVERED = 1;
+  RECEIPT_KIND_READ = 2;
+  RECEIPT_KIND_PLAYED = 3;
+}
+
+enum AccountEventKind {
+  ACCOUNT_EVENT_KIND_UNSPECIFIED = 0;
+  ACCOUNT_EVENT_KIND_CONNECTED = 1;
+  ACCOUNT_EVENT_KIND_DISCONNECTED = 2;
+  ACCOUNT_EVENT_KIND_LOGGED_OUT = 3;
+  ACCOUNT_EVENT_KIND_PAIRING_REQUIRED = 4;
+}
+
+message Chat {
+  string id = 1;
+  ChatKind kind = 2;
+}
+
+message Sender {
+  string id = 1;
+  string push_name = 2;
+}
+
+message Media {
+  MediaKind kind = 1;
+  string mime_type = 2;
+  string caption = 3;
+  string file_name = 4;
+  uint64 size = 5;
+  string media_ref = 6;
+}
+
+message Message {
+  string text = 1;
+  string quoted_message_id = 2;
+  repeated string mentions = 3;
+  Media media = 4;
+}
+
+message MessageEdit {
+  string target_message_id = 1;
+  string text = 2;
+}
+
+message MessageDelete {
+  string target_message_id = 1;
+}
+
+message Reaction {
+  string target_message_id = 1;
+  string emoji = 2;
+}
+
+message GroupChange {
+  string subject = 1;
+  string description = 2;
+  repeated string added = 3;
+  repeated string removed = 4;
+  repeated string promoted = 5;
+  repeated string demoted = 6;
+}
+
+message Presence {
+  PresenceState state = 1;
+}
+
+message Receipt {
+  ReceiptKind kind = 1;
+  repeated string message_ids = 2;
+}
+
+message AccountEvent {
+  AccountEventKind kind = 1;
+  string detail = 2;
+}
+
+message Other {
+  string type = 1;
+}
+
+message Event {
+  Chat chat = 1;
+  Sender sender = 2;
+  string message_id = 3;
+  google.protobuf.Timestamp timestamp = 4;
+  bool from_me = 5;
+  oneof kind {
+    Message message = 10;
+    MessageEdit message_edit = 11;
+    MessageDelete message_delete = 12;
+    Reaction reaction = 13;
+    GroupChange group_change = 14;
+    Presence presence = 15;
+    Receipt receipt = 16;
+    AccountEvent account_event = 17;
+    Other other = 18;
+  }
+}

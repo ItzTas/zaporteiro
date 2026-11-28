@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package zaporteiro.v1;
+
+import "google/protobuf/timestamp.proto";
+import "zaporteiro/v1/event.proto";
+
+option go_package = "github.com/ItzTas/zaporteiro/sdk-go/routerpb";
+
+message Delivery {
+  string delivery_id = 1;
+  uint32 schema_version = 2;
+  string account_id = 3;
+  string provider = 4;
+  google.protobuf.Timestamp received_at = 5;
+  Event event = 6;
+}
