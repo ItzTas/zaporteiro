@@ -6,4 +6,5 @@ pub mod envelope;
 pub mod model;
 pub mod rules;
 pub mod secret;
+pub mod store;
 pub mod timestamp;

@@ -12,6 +12,7 @@ argon2 = "0.6.0"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.23.1"
 chacha20poly1305 = "0.11.0"
+deadpool-postgres = "0.14.2"
 hex = "0.4.3"
 hmac = "0.13.0"
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
@@ -27,6 +28,7 @@ sha2 = "0.11.1"
 subtle = "2.6.1"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+tokio-postgres = { version = "0.7.18", features = ["with-serde_json-1"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 

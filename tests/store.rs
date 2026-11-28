@@ -1,0 +1,491 @@
+#[path = "support/db.rs"]
+mod db;
+
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use jiff::Timestamp;
+use serde_json::value::RawValue;
+use zaporteiro::crypto::hash_token;
+use zaporteiro::envelope::{Envelope, EventKind};
+use zaporteiro::model::{
+    Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
+};
+use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant, TextCondition, TextOp};
+use zaporteiro::secret::Secret;
+use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, NewRoute, Store};
+
+use db::TestDb;
+
+const GROUP: &str = "120363000000000000@g.us";
+const PERSON: &str = "5500000000000@s.whatsapp.net";
+
+fn account_id() -> AccountId {
+    AccountId("main".to_owned())
+}
+
+fn bot_id(id: &str) -> BotId {
+    BotId(id.to_owned())
+}
+
+fn chat(id: &str) -> ChatId {
+    ChatId(id.to_owned())
+}
+
+fn at(seconds: i64) -> Timestamp {
+    Timestamp::from_second(seconds).unwrap()
+}
+
+fn account() -> Account {
+    Account {
+        id: account_id(),
+        provider: ProviderKind::WuzApi,
+        base_url: "http://wuzapi.internal:8080".parse().unwrap(),
+        token: Secret::new("provider-token-plain".to_owned()),
+        webhook_secret: Secret::new("webhook-secret-plain".to_owned()),
+        enabled: true,
+    }
+}
+
+fn bot(id: &str) -> Bot {
+    Bot {
+        id: bot_id(id),
+        name: format!("{id} bot"),
+        delivery: Some(DeliveryTarget::Http {
+            url: format!("http://{id}.internal/events").parse().unwrap(),
+        }),
+        format: Format::Both(ProviderKind::WuzApi),
+        token_hash: hash_token(&format!("{id}-token")),
+        signing_secret: Secret::new(format!("{id}-signing-plain")),
+        enabled: true,
+    }
+}
+
+fn new_route(matcher: ChatMatcher, conditions: Conditions, bots: &[&str]) -> NewRoute {
+    NewRoute {
+        account: account_id(),
+        matcher,
+        conditions: conditions.validate().unwrap(),
+        bots: bots.iter().map(|id| bot_id(id)).collect(),
+        enabled: true,
+    }
+}
+
+fn message_in(chat_id: &str) -> Envelope {
+    Envelope {
+        account: account_id(),
+        provider: ProviderKind::WuzApi,
+        received_at: Timestamp::UNIX_EPOCH,
+        event: Default::default(),
+        kind: EventKind::Message,
+        chat: Some(chat(chat_id)),
+        sender: Some(chat(PERSON)),
+        text: None,
+        from_me: false,
+        raw: RawValue::from_string("{}".to_owned()).unwrap(),
+    }
+}
+
+fn delivery(bot: &str, delivery_id: &str, seconds: i64) -> DeliveryLogRow {
+    DeliveryLogRow {
+        bot: bot_id(bot),
+        delivery_id: delivery_id.to_owned(),
+        account: account_id(),
+        chat: Some(chat(GROUP)),
+        kind: EventKind::Message,
+        status: DeliveryStatus::Delivered,
+        attempts: 1,
+        latency: Duration::from_millis(42),
+        error_class: None,
+        at: at(seconds),
+    }
+}
+
+async fn seeded(db: &TestDb) -> Store {
+    let store = db.store().await;
+    store.upsert_account(&account()).await.unwrap();
+    store.upsert_bot(&bot("alpha")).await.unwrap();
+    store.upsert_bot(&bot("beta")).await.unwrap();
+    store
+}
+
+#[tokio::test]
+async fn migrations_are_idempotent() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+
+    db.store().await;
+    db.store().await;
+
+    let versions: Vec<i32> = db
+        .raw
+        .query("SELECT version FROM schema_migrations", &[])
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(versions, vec![1]);
+}
+
+#[tokio::test]
+async fn account_secrets_are_sealed_at_rest() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = db.store().await;
+
+    store.upsert_account(&account()).await.unwrap();
+
+    let row = db
+        .raw
+        .query_one("SELECT token, webhook_secret FROM accounts", &[])
+        .await
+        .unwrap();
+    let token: Vec<u8> = row.get(0);
+    let webhook_secret: Vec<u8> = row.get(1);
+    assert!(!String::from_utf8_lossy(&token).contains("provider-token-plain"));
+    assert!(!String::from_utf8_lossy(&webhook_secret).contains("webhook-secret-plain"));
+    let accounts = store.accounts().await.unwrap();
+    assert_eq!(accounts.len(), 1);
+    assert_eq!(accounts[0].id, account_id());
+    assert_eq!(accounts[0].provider, ProviderKind::WuzApi);
+    assert_eq!(accounts[0].base_url, account().base_url);
+    assert_eq!(accounts[0].token.expose(), "provider-token-plain");
+    assert_eq!(accounts[0].webhook_secret.expose(), "webhook-secret-plain");
+    assert!(accounts[0].enabled);
+}
+
+#[tokio::test]
+async fn bot_lookup_by_token_hash() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = db.store().await;
+    let alpha = bot("alpha");
+    store.upsert_bot(&alpha).await.unwrap();
+
+    let found = store
+        .bot_by_token_hash(&hash_token("alpha-token"))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(found.id, alpha.id);
+    assert_eq!(found.name, alpha.name);
+    assert!(found.delivery == alpha.delivery);
+    assert_eq!(found.format, alpha.format);
+    assert_eq!(found.token_hash, alpha.token_hash);
+    assert_eq!(found.signing_secret.expose(), "alpha-signing-plain");
+    let sealed: Vec<u8> = db
+        .raw
+        .query_one("SELECT signing_secret FROM bots", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert!(!String::from_utf8_lossy(&sealed).contains("alpha-signing-plain"));
+    assert!(
+        store
+            .bot_by_token_hash(&hash_token("unknown"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    store.delete_bot(&alpha.id).await.unwrap();
+
+    assert!(store.bots().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn route_round_trip_keeps_conditions() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let conditions = Conditions {
+        kinds: Some(BTreeSet::from([EventKind::Message, EventKind::Reaction])),
+        sender_allow: Some(BTreeSet::from([chat(PERSON)])),
+        sender_block: BTreeSet::from([chat("5500000000001@s.whatsapp.net")]),
+        text: Some(TextCondition {
+            op: TextOp::Regex,
+            value: "^deploy (prod|staging)$".to_owned(),
+            case_sensitive: true,
+        }),
+        include_from_me: true,
+        ..Conditions::default()
+    };
+
+    let id = store
+        .insert_route(new_route(
+            ChatMatcher::Chat(chat(GROUP)),
+            conditions.clone(),
+            &["alpha", "beta"],
+        ))
+        .await
+        .unwrap();
+
+    let routes = store.routes().await.unwrap();
+    assert_eq!(routes.len(), 1);
+    assert_eq!(routes[0].id, id);
+    assert_eq!(routes[0].account, account_id());
+    assert_eq!(routes[0].matcher, ChatMatcher::Chat(chat(GROUP)));
+    assert_eq!(routes[0].conditions.source(), &conditions);
+    assert_eq!(
+        routes[0].bots,
+        BTreeSet::from([bot_id("alpha"), bot_id("beta")])
+    );
+    assert!(routes[0].enabled);
+
+    let mut updated = routes[0].clone();
+    updated.matcher = ChatMatcher::AllGroups;
+    updated.bots = BTreeSet::from([bot_id("beta")]);
+    updated.enabled = false;
+    store.update_route(&updated).await.unwrap();
+
+    let routes = store.routes().await.unwrap();
+    assert_eq!(routes.len(), 1);
+    assert_eq!(routes[0].matcher, ChatMatcher::AllGroups);
+    assert_eq!(routes[0].conditions.source(), &conditions);
+    assert_eq!(routes[0].bots, BTreeSet::from([bot_id("beta")]));
+    assert!(!routes[0].enabled);
+
+    store.delete_route(id).await.unwrap();
+
+    assert!(store.routes().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn load_rule_set_reflects_writes() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let id = store
+        .insert_route(new_route(
+            ChatMatcher::AllGroups,
+            Conditions::default(),
+            &["alpha"],
+        ))
+        .await
+        .unwrap();
+    store
+        .insert_grant(&SendGrant {
+            bot: bot_id("alpha"),
+            account: account_id(),
+            matcher: ChatMatcher::Chat(chat(GROUP)),
+        })
+        .await
+        .unwrap();
+
+    let rules = store.load_rule_set().await.unwrap();
+
+    assert_eq!(
+        rules.targets(&message_in(GROUP)).bots,
+        BTreeSet::from([bot_id("alpha")])
+    );
+    assert!(rules.targets(&message_in(PERSON)).bots.is_empty());
+    assert!(rules.may_send(&bot_id("alpha"), &account_id(), &chat(GROUP)));
+    assert!(!rules.may_send(&bot_id("beta"), &account_id(), &chat(GROUP)));
+
+    let mut route = store.routes().await.unwrap().remove(0);
+    route.enabled = false;
+    store.update_route(&route).await.unwrap();
+
+    let rules = store.load_rule_set().await.unwrap();
+
+    assert_eq!(route.id, id);
+    assert!(rules.targets(&message_in(GROUP)).bots.is_empty());
+}
+
+#[tokio::test]
+async fn load_rule_set_names_a_route_whose_conditions_no_longer_validate() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let id = store
+        .insert_route(new_route(
+            ChatMatcher::AllGroups,
+            Conditions::default(),
+            &["alpha"],
+        ))
+        .await
+        .unwrap();
+    db.raw
+        .execute(
+            "UPDATE routes SET conditions = '{\"version\": 2}'::jsonb WHERE id = $1",
+            &[&id.0],
+        )
+        .await
+        .unwrap();
+
+    let error = store.load_rule_set().await.unwrap_err();
+
+    assert!(error.to_string().contains(&format!("route {}", id.0)));
+}
+
+#[tokio::test]
+async fn grants_are_unique_per_triple_and_deletable() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let group_grant = SendGrant {
+        bot: bot_id("alpha"),
+        account: account_id(),
+        matcher: ChatMatcher::Chat(chat(GROUP)),
+    };
+    let all_direct = SendGrant {
+        bot: bot_id("alpha"),
+        account: account_id(),
+        matcher: ChatMatcher::AllDirect,
+    };
+
+    store.insert_grant(&group_grant).await.unwrap();
+    store.insert_grant(&group_grant).await.unwrap();
+    store.insert_grant(&all_direct).await.unwrap();
+
+    let grants = store.grants().await.unwrap();
+    assert_eq!(grants.len(), 2);
+    assert!(
+        grants
+            .iter()
+            .any(|grant| grant.matcher == ChatMatcher::Chat(chat(GROUP)))
+    );
+    assert!(
+        grants
+            .iter()
+            .any(|grant| grant.matcher == ChatMatcher::AllDirect)
+    );
+
+    store.delete_grant(&group_grant).await.unwrap();
+
+    let grants = store.grants().await.unwrap();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].matcher, ChatMatcher::AllDirect);
+}
+
+#[tokio::test]
+async fn recent_deliveries_filter_by_bot_and_list_newest_first() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = db.store().await;
+    let mut failed = delivery("alpha", "d-2", 200);
+    failed.status = DeliveryStatus::Failed;
+    failed.attempts = 3;
+    failed.chat = None;
+    failed.error_class = Some("timeout".to_owned());
+    store
+        .log_delivery(&delivery("alpha", "d-1", 100))
+        .await
+        .unwrap();
+    store.log_delivery(&failed).await.unwrap();
+    store
+        .log_delivery(&delivery("beta", "d-3", 300))
+        .await
+        .unwrap();
+
+    let alpha = store
+        .recent_deliveries(Some(&bot_id("alpha")), 10)
+        .await
+        .unwrap();
+    let all = store.recent_deliveries(None, 2).await.unwrap();
+
+    assert_eq!(alpha.len(), 2);
+    assert_eq!(alpha[0].delivery_id, "d-2");
+    assert_eq!(alpha[0].status, DeliveryStatus::Failed);
+    assert_eq!(alpha[0].attempts, 3);
+    assert_eq!(alpha[0].chat, None);
+    assert_eq!(alpha[0].error_class.as_deref(), Some("timeout"));
+    assert_eq!(alpha[0].at, at(200));
+    assert_eq!(alpha[1].delivery_id, "d-1");
+    assert_eq!(alpha[1].status, DeliveryStatus::Delivered);
+    assert_eq!(alpha[1].chat, Some(chat(GROUP)));
+    assert_eq!(alpha[1].kind, EventKind::Message);
+    assert_eq!(alpha[1].latency, Duration::from_millis(42));
+    assert_eq!(alpha[1].account, account_id());
+    assert_eq!(
+        all.iter()
+            .map(|row| row.delivery_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["d-3", "d-2"]
+    );
+}
+
+#[tokio::test]
+async fn trim_removes_only_old_rows() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = db.store().await;
+    store
+        .log_delivery(&delivery("alpha", "old", 100))
+        .await
+        .unwrap();
+    store
+        .log_delivery(&delivery("alpha", "edge", 200))
+        .await
+        .unwrap();
+    store
+        .log_delivery(&delivery("alpha", "new", 300))
+        .await
+        .unwrap();
+
+    let removed = store.trim_delivery_log(at(200)).await.unwrap();
+
+    assert_eq!(removed, 1);
+    let left: BTreeSet<String> = store
+        .recent_deliveries(None, 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.delivery_id)
+        .collect();
+    assert_eq!(left, BTreeSet::from(["edge".to_owned(), "new".to_owned()]));
+}
+
+#[tokio::test]
+async fn unmatched_counts_accumulate() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = db.store().await;
+
+    store
+        .record_unmatched(&account_id(), &chat(GROUP), at(100))
+        .await
+        .unwrap();
+    store
+        .record_unmatched(&account_id(), &chat(GROUP), at(300))
+        .await
+        .unwrap();
+    store
+        .record_unmatched(&account_id(), &chat(GROUP), at(200))
+        .await
+        .unwrap();
+    store
+        .record_unmatched(&account_id(), &chat(PERSON), at(250))
+        .await
+        .unwrap();
+
+    let rows = store.unmatched(&account_id(), 10).await.unwrap();
+
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].chat, chat(GROUP));
+    assert_eq!(rows[0].count, 3);
+    assert_eq!(rows[0].last_seen, at(300));
+    assert_eq!(rows[1].chat, chat(PERSON));
+    assert_eq!(rows[1].count, 1);
+    assert_eq!(rows[1].last_seen, at(250));
+    assert_eq!(store.unmatched(&account_id(), 1).await.unwrap().len(), 1);
+    assert!(
+        store
+            .unmatched(&AccountId("other".to_owned()), 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
