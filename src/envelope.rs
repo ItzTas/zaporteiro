@@ -1,0 +1,33 @@
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+
+use crate::contract::v1::Event;
+use crate::model::{AccountId, ChatId, ProviderKind};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EventKind {
+    Message,
+    MessageEdit,
+    MessageDelete,
+    Reaction,
+    GroupChange,
+    Presence,
+    Receipt,
+    Account,
+    Other,
+}
+
+#[derive(Clone, Debug)]
+pub struct Envelope {
+    pub account: AccountId,
+    pub provider: ProviderKind,
+    pub received_at: jiff::Timestamp,
+    pub event: Event,
+    pub kind: EventKind,
+    pub chat: Option<ChatId>,
+    pub sender: Option<ChatId>,
+    pub text: Option<String>,
+    pub from_me: bool,
+    pub raw: Box<RawValue>,
+}
