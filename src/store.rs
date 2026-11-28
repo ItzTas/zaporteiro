@@ -5,7 +5,7 @@ use deadpool_postgres::{BuildError, Manager, Pool, PoolError, Transaction};
 use jiff::Timestamp;
 use reqwest::Url;
 use serde_json::Value;
-use tokio_postgres::{NoTls, Row};
+use tokio_postgres::{GenericClient, IsolationLevel, NoTls, Row};
 
 use crate::crypto::{CryptoError, SecretBox};
 use crate::envelope::EventKind;
@@ -187,6 +187,10 @@ impl Store {
 
     pub async fn bots(&self) -> Result<Vec<Bot>> {
         let client = self.pool.get().await?;
+        self.read_bots(&**client).await
+    }
+
+    async fn read_bots(&self, client: &impl GenericClient) -> Result<Vec<Bot>> {
         let rows = client
             .query(&format!("{BOT_SELECT} ORDER BY id"), &[])
             .await?;
@@ -245,8 +249,7 @@ impl Store {
 
     pub async fn routes(&self) -> Result<Vec<Route>> {
         let client = self.pool.get().await?;
-        let rows = client.query(ROUTE_SELECT, &[]).await?;
-        rows.iter().map(route_from).collect()
+        read_routes(&**client).await
     }
 
     pub async fn insert_route(&self, route: NewRoute) -> Result<RouteId> {
@@ -313,22 +316,7 @@ impl Store {
 
     pub async fn grants(&self) -> Result<Vec<SendGrant>> {
         let client = self.pool.get().await?;
-        let rows = client
-            .query(
-                "SELECT bot, account, matcher, chat_id FROM send_grants
-                 ORDER BY bot, account, matcher, chat_id",
-                &[],
-            )
-            .await?;
-        rows.iter()
-            .map(|row| {
-                Ok(SendGrant {
-                    bot: BotId(row.get("bot")),
-                    account: AccountId(row.get("account")),
-                    matcher: matcher_from_columns(row.get("matcher"), row.get("chat_id"))?,
-                })
-            })
-            .collect()
+        read_grants(&**client).await
     }
 
     pub async fn insert_grant(&self, grant: &SendGrant) -> Result<()> {
@@ -359,7 +347,16 @@ impl Store {
     }
 
     pub async fn load_rule_set(&self) -> Result<RuleSet> {
-        let (bots, routes, grants) = tokio::try_join!(self.bots(), self.routes(), self.grants())?;
+        let mut client = self.pool.get().await?;
+        let tx = client
+            .build_transaction()
+            .isolation_level(IsolationLevel::RepeatableRead)
+            .read_only(true)
+            .start()
+            .await?;
+        let reads = tokio::try_join!(self.read_bots(&*tx), read_routes(&*tx), read_grants(&*tx));
+        tx.commit().await?;
+        let (bots, routes, grants) = reads?;
         Ok(RuleSet::new(routes, grants, &bots))
     }
 
@@ -505,6 +502,30 @@ impl Store {
             enabled: row.get("enabled"),
         })
     }
+}
+
+async fn read_routes(client: &impl GenericClient) -> Result<Vec<Route>> {
+    let rows = client.query(ROUTE_SELECT, &[]).await?;
+    rows.iter().map(route_from).collect()
+}
+
+async fn read_grants(client: &impl GenericClient) -> Result<Vec<SendGrant>> {
+    let rows = client
+        .query(
+            "SELECT bot, account, matcher, chat_id FROM send_grants
+             ORDER BY bot, account, matcher, chat_id",
+            &[],
+        )
+        .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(SendGrant {
+                bot: BotId(row.get("bot")),
+                account: AccountId(row.get("account")),
+                matcher: matcher_from_columns(row.get("matcher"), row.get("chat_id"))?,
+            })
+        })
+        .collect()
 }
 
 fn route_from(row: &Row) -> Result<Route> {
