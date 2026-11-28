@@ -419,7 +419,23 @@ mod tests {
             vec![route(1, ChatMatcher::AllDirect, &["a"])],
             &bots(&["a"]),
         );
+        assert_eq!(rules.targets(&envelope(Some(PERSON))).bots, bot_set(&["a"]));
         assert_eq!(rules.targets(&envelope(Some(GROUP))), Targets::default());
+    }
+
+    #[test]
+    fn other_chats_match_neither_all_groups_nor_all_direct() {
+        let rules = rules(
+            vec![
+                route(1, ChatMatcher::AllGroups, &["groups"]),
+                route(2, ChatMatcher::AllDirect, &["direct"]),
+            ],
+            &bots(&["groups", "direct"]),
+        );
+        assert_eq!(
+            rules.targets(&envelope(Some("status@broadcast"))),
+            Targets::default()
+        );
     }
 
     #[test]
@@ -780,6 +796,8 @@ mod tests {
         assert!(!may("groups", PERSON));
         assert!(may("direct", PERSON));
         assert!(!may("direct", GROUP));
+        assert!(!may("groups", "status@broadcast"));
+        assert!(!may("direct", "status@broadcast"));
         assert!(!may("account", GROUP));
         assert!(!may("account", PERSON));
         assert!(!may("nobody", GROUP));
@@ -791,7 +809,7 @@ mod tests {
     }
 
     #[test]
-    fn has_any_grant_counts_every_matcher() {
+    fn has_any_grant_counts_an_account_grant() {
         let grants = vec![SendGrant {
             bot: bot_id("account"),
             account: account(),
