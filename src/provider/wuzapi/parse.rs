@@ -49,6 +49,8 @@ struct Info {
     is_from_me: bool,
     #[serde(default)]
     push_name: String,
+    #[serde(default)]
+    edit: String,
     timestamp: Option<String>,
 }
 
@@ -509,10 +511,18 @@ fn parse_time(text: Option<&str>) -> Option<Timestamp> {
 }
 
 fn parse_message(event: MessageEvent) -> Result<Parsed, WebhookError> {
+    const NEWSLETTER_ADMIN_EDIT: &str = "3";
     let info = event.info;
     let chat = required_chat(info.chat)?;
     let content = event.message.unwrap_or_default().unwrap_album_child();
     let mut parsed = match classify(&content) {
+        Some((event::Kind::Message(_), text)) if info.edit == NEWSLETTER_ADMIN_EDIT => Parsed {
+            text: text.clone(),
+            ..Parsed::new(event::Kind::MessageEdit(v1::MessageEdit {
+                target_message_id: info.id.clone(),
+                text: text.unwrap_or_default(),
+            }))
+        },
         Some((payload, text)) => Parsed {
             text,
             ..Parsed::new(payload)
@@ -1383,5 +1393,21 @@ mod tests {
                 .as_str()
                 .is_some_and(|key| !key.is_empty())
         );
+    }
+
+    #[tokio::test]
+    async fn newsletter_admin_edit_is_an_edit_of_the_original_id() {
+        let envelope = parse_fixture("message-image-caption-direct-from-other-edit-attr-3").await;
+        assert_eq!(envelope.kind, EventKind::MessageEdit);
+        assert_eq!(
+            envelope.chat,
+            Some(ChatId("900000000000002061@newsletter".to_owned()))
+        );
+        assert_eq!(envelope.text.as_deref(), Some("sample text 4041"));
+        let Some(event::Kind::MessageEdit(edit)) = &envelope.event.kind else {
+            panic!("not an edit");
+        };
+        assert_eq!(edit.target_message_id, "DF0F39ECFCA635B465ECC4");
+        assert_eq!(edit.text, "sample text 4041");
     }
 }
