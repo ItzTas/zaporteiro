@@ -63,8 +63,14 @@ struct Content {
     document_message: Option<MediaContent>,
     sticker_message: Option<MediaContent>,
     audio_sticker_message: Option<AudioSticker>,
+    associated_child_message: Option<AssociatedChild>,
     reaction_message: Option<ReactionContent>,
     protocol_message: Option<ProtocolContent>,
+}
+
+#[derive(Deserialize)]
+struct AssociatedChild {
+    message: Option<Box<Content>>,
 }
 
 #[derive(Deserialize)]
@@ -278,6 +284,14 @@ impl MediaContent {
 }
 
 impl Content {
+    fn unwrap_album_child(mut self) -> Content {
+        let child = self
+            .associated_child_message
+            .take()
+            .and_then(|child| child.message);
+        child.map_or(self, |child| *child)
+    }
+
     fn media(&self) -> Option<(MediaType, &MediaContent)> {
         let audio_sticker = self
             .audio_sticker_message
@@ -497,7 +511,7 @@ fn parse_time(text: Option<&str>) -> Option<Timestamp> {
 fn parse_message(event: MessageEvent) -> Result<Parsed, WebhookError> {
     let info = event.info;
     let chat = required_chat(info.chat)?;
-    let content = event.message.unwrap_or_default();
+    let content = event.message.unwrap_or_default().unwrap_album_child();
     let mut parsed = match classify(&content) {
         Some((payload, text)) => Parsed {
             text,
@@ -1353,5 +1367,21 @@ mod tests {
         assert_eq!(envelope.kind, EventKind::GroupChange);
         assert_eq!(envelope.sender, None);
         assert_eq!(envelope.event.sender, None);
+    }
+
+    #[tokio::test]
+    async fn album_child_is_a_media_message() {
+        let envelope = parse_fixture("message-associated-child-group-from-other").await;
+        assert_eq!(envelope.kind, EventKind::Message);
+        assert_eq!(envelope.chat, Some(ChatId(GROUP.to_owned())));
+        let media = media_of(&envelope);
+        assert_eq!(media.kind, v1::MediaKind::Image as i32);
+        let reference = decoded_ref(media);
+        assert_eq!(reference["kind"], "image");
+        assert!(
+            reference["body"]["MediaKey"]
+                .as_str()
+                .is_some_and(|key| !key.is_empty())
+        );
     }
 }
