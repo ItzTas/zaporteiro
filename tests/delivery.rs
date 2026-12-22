@@ -6,6 +6,8 @@ mod fake_bot;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::sync::mpsc::UnboundedReceiver;
+
 use jiff::Timestamp;
 use reqwest::Url;
 use serde_json::Value;
@@ -102,21 +104,43 @@ async fn harness(capacity: usize) -> Option<Harness> {
     })
 }
 
-async fn row_for(store: &Store, bot: &str) -> DeliveryLogRow {
+const ROW_POLLS: usize = 2000;
+const WALL_CLOCK_LIMIT: Duration = Duration::from_secs(30);
+
+async fn rows_for(store: &Store, bot: &str, count: usize) -> Vec<DeliveryLogRow> {
     let id = bot_id(bot);
-    loop {
-        let mut rows = store.recent_deliveries(Some(&id), 10).await.unwrap();
-        if let Some(row) = rows.pop() {
-            return row;
+    for _ in 0..ROW_POLLS {
+        let rows = store.recent_deliveries(Some(&id), 10).await.unwrap();
+        if rows.len() >= count {
+            return rows;
         }
-        tokio::task::yield_now().await;
     }
+    panic!("{count} delivery log row(s) for {bot} never appeared");
 }
 
-async fn next(
-    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<ReceivedDelivery>,
+async fn row_for(store: &Store, bot: &str) -> DeliveryLogRow {
+    rows_for(store, bot, 1).await.remove(0)
+}
+
+fn taken(receiver: &mut UnboundedReceiver<ReceivedDelivery>, what: &str) -> ReceivedDelivery {
+    receiver
+        .try_recv()
+        .unwrap_or_else(|_| panic!("no request had reached the fake bot: {what}"))
+}
+
+async fn arrived(
+    receiver: &mut UnboundedReceiver<ReceivedDelivery>,
+    what: &str,
 ) -> ReceivedDelivery {
-    receiver.recv().await.expect("the fake bot is running")
+    let (expired, deadline) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        std::thread::sleep(WALL_CLOCK_LIMIT);
+        let _ = expired.send(());
+    });
+    tokio::select! {
+        request = receiver.recv() => request.expect("the fake bot is running"),
+        _ = deadline => panic!("no request reached the fake bot: {what}"),
+    }
 }
 
 fn json(body: &str) -> Value {
@@ -133,7 +157,8 @@ async fn delivers_signed_body_in_bot_format() {
 
     h.dispatcher.enqueue(&bot, envelope("hello"));
 
-    let request = next(&mut received).await;
+    let row = row_for(&h.store, "alpha").await;
+    let request = taken(&mut received, "the signed delivery");
     assert_eq!(request.content_type, "application/json");
     assert!(verify(
         &bot.signing_secret,
@@ -146,7 +171,6 @@ async fn delivers_signed_body_in_bot_format() {
     assert_eq!(body["deliveryId"], request.delivery_id);
     assert_eq!(body["schemaVersion"], 1);
     assert_eq!(request.delivery_id.len(), 32);
-    let row = row_for(&h.store, "alpha").await;
     assert_eq!(row.status, DeliveryStatus::Delivered);
     assert_eq!(row.attempts, 1);
     assert_eq!(row.error_class, None);
@@ -169,10 +193,12 @@ async fn canonical_and_both_formats_carry_the_event() {
     h.dispatcher.enqueue(&canonical, envelope("hi"));
     h.dispatcher.enqueue(&both, envelope("hi"));
 
-    let canonical_body = json(&next(&mut received_a).await.body);
+    row_for(&h.store, "canonical").await;
+    row_for(&h.store, "both").await;
+    let canonical_body = json(&taken(&mut received_a, "canonical bot").body);
     assert!(canonical_body.get("event").is_some());
     assert!(canonical_body.get("raw").is_none());
-    let both_body = json(&next(&mut received_b).await.body);
+    let both_body = json(&taken(&mut received_b, "both bot").body);
     assert!(both_body.get("event").is_some());
     assert_eq!(both_body["raw"]["text"], "hi");
 }
@@ -191,12 +217,12 @@ async fn retries_5xx_then_succeeds() {
 
     h.dispatcher.enqueue(&bot, envelope("hi"));
 
-    let first = next(&mut received).await;
-    let second = next(&mut received).await;
-    let third = next(&mut received).await;
+    let row = row_for(&h.store, "alpha").await;
+    let first = taken(&mut received, "first attempt");
+    let second = taken(&mut received, "second attempt");
+    let third = taken(&mut received, "third attempt");
     assert_eq!(first.delivery_id, second.delivery_id);
     assert_eq!(first.delivery_id, third.delivery_id);
-    let row = row_for(&h.store, "alpha").await;
     assert_eq!(row.status, DeliveryStatus::Delivered);
     assert_eq!(row.attempts, 3);
     assert_eq!(row.latency, Duration::from_secs(6));
@@ -217,7 +243,7 @@ async fn does_not_retry_4xx() {
     assert_eq!(row.status, DeliveryStatus::Failed);
     assert_eq!(row.attempts, 1);
     assert_eq!(row.error_class.as_deref(), Some("status 404"));
-    next(&mut received).await;
+    taken(&mut received, "the only attempt");
     assert!(received.try_recv().is_err());
     assert_eq!(h.dispatcher.stats()[&bot_id("alpha")].failed, 1);
 }
@@ -237,8 +263,8 @@ async fn gives_up_after_max_attempts_and_logs_failure() {
     assert_eq!(row.attempts, 4);
     assert_eq!(row.error_class.as_deref(), Some("status 503"));
     assert_eq!(row.latency, Duration::from_secs(26));
-    for _ in 0..4 {
-        next(&mut received).await;
+    for attempt in 1..=4 {
+        taken(&mut received, &format!("attempt {attempt}"));
     }
     assert!(received.try_recv().is_err());
 }
@@ -274,9 +300,13 @@ async fn dead_bot_does_not_delay_healthy_bot() {
     h.dispatcher.enqueue(&dead, envelope("one"));
     h.dispatcher.enqueue(&healthy, envelope("two"));
 
-    let delivered = tokio::time::timeout(ATTEMPT_TIMEOUT, received_b.recv()).await;
-    assert!(delivered.unwrap().is_some());
-    next(&mut received_a).await;
+    let delivered = tokio::time::timeout(
+        ATTEMPT_TIMEOUT,
+        arrived(&mut received_b, "the healthy bot's delivery"),
+    )
+    .await;
+    assert!(delivered.is_ok(), "the healthy bot waited on the dead bot");
+    arrived(&mut received_a, "the dead bot's first attempt").await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -301,11 +331,14 @@ async fn full_queue_drops_oldest_for_that_bot_only() {
     assert_eq!(stats[&bot_id("slow")].dropped, 1);
     assert_eq!(stats[&bot_id("slow")].queued, 2);
     assert_eq!(stats[&bot_id("fine")].dropped, 0);
-    next(&mut received_b).await;
-    next(&mut received_b).await;
-    let first = json(&next(&mut received_a).await.body);
+    arrived(&mut received_b, "the first event of the healthy bot").await;
+    arrived(&mut received_b, "the second event of the healthy bot").await;
+    let first = json(
+        &arrived(&mut received_a, "the slow bot's first attempt")
+            .await
+            .body,
+    );
     assert_eq!(first["raw"]["text"], "two");
-    assert_eq!(h.dispatcher.stats()[&bot_id("fine")].dropped, 0);
 }
 
 #[tokio::test(start_paused = true)]
