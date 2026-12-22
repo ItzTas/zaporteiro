@@ -164,10 +164,9 @@ struct ReceiptEvent {
 struct GroupInfoEvent {
     #[serde(rename = "JID")]
     jid: String,
-    #[serde(default)]
-    sender: String,
-    #[serde(rename = "SenderPN", default)]
-    sender_pn: String,
+    sender: Option<String>,
+    #[serde(rename = "SenderPN")]
+    sender_pn: Option<String>,
     name: Option<GroupName>,
     topic: Option<GroupTopic>,
     join: Option<Vec<String>>,
@@ -623,7 +622,11 @@ fn parse_group_info(wuzapi_type: &str, event: GroupInfoEvent) -> Result<Parsed, 
     }
     Ok(Parsed {
         chat: Some(chat),
-        sender: sender_proto(&event.sender_pn, &event.sender, ""),
+        sender: sender_proto(
+            event.sender_pn.as_deref().unwrap_or_default(),
+            event.sender.as_deref().unwrap_or_default(),
+            "",
+        ),
         timestamp: parse_time(event.timestamp.as_deref()),
         ..Parsed::new(event::Kind::GroupChange(change))
     })
@@ -1337,5 +1340,18 @@ mod tests {
                 path.display()
             );
         }
+    }
+
+    #[tokio::test]
+    async fn group_info_without_a_sender_still_parses() {
+        let envelope = parse_edited("group-info-join", |body| {
+            body["event"]["Sender"] = Value::Null;
+            body["event"]["SenderPN"] = Value::Null;
+        })
+        .await
+        .unwrap();
+        assert_eq!(envelope.kind, EventKind::GroupChange);
+        assert_eq!(envelope.sender, None);
+        assert_eq!(envelope.event.sender, None);
     }
 }
