@@ -22,6 +22,7 @@ use crate::store::{Store, StoreError};
 use crate::timestamp::{Clock, system_clock};
 
 const CONFLICT_WARNING_INTERVAL: SignedDuration = SignedDuration::from_hours(1);
+const LOG_TRIM_INTERVAL: Duration = Duration::from_secs(3600);
 const DELIVERY_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) struct Snapshot {
@@ -175,6 +176,11 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         clock.clone(),
         QueueSettings::default(),
     );
+    tokio::spawn(trim_delivery_log_hourly(
+        store.clone(),
+        clock.clone(),
+        config.delivery_log_retention,
+    ));
     let state = AppState::new(store, dispatcher, Providers::new(), clock);
     state
         .reload()
@@ -188,6 +194,24 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .with_graceful_shutdown(shutdown)
         .await
         .context("serve")
+}
+
+async fn trim_delivery_log_hourly(store: Arc<Store>, clock: Clock, retention: Duration) {
+    let Ok(retention) = SignedDuration::try_from(retention) else {
+        tracing::warn!("delivery log not trimmed: the retention is out of range");
+        return;
+    };
+    let mut ticks = tokio::time::interval(LOG_TRIM_INTERVAL);
+    loop {
+        ticks.tick().await;
+        let Ok(cutoff) = clock().checked_sub(retention) else {
+            tracing::warn!("delivery log not trimmed: the cutoff is out of range");
+            return;
+        };
+        if let Err(error) = store.trim_delivery_log(cutoff).await {
+            tracing::warn!(%error, "could not trim the delivery log");
+        }
+    }
 }
 
 fn shutdown_signal() -> anyhow::Result<impl Future<Output = ()>> {
