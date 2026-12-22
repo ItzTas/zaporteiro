@@ -258,7 +258,7 @@ async fn attempt(core: &Core, route: &Route, delivery_id: &str, body: &str) -> O
         if !retry || attempts >= settings.max_attempts {
             return Outcome { attempts, result };
         }
-        let index = usize::try_from(attempts - 1).unwrap_or(usize::MAX);
+        let index = (attempts - 1) as usize;
         let wait = settings
             .backoff
             .get(index)
