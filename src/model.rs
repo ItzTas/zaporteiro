@@ -149,6 +149,7 @@ pub struct Account {
     pub enabled: bool,
 }
 
+#[derive(Clone)]
 pub struct Bot {
     pub id: BotId,
     pub name: String,

@@ -58,18 +58,6 @@ fn bot(id: &str, url: Option<Url>, format: Format) -> Bot {
     }
 }
 
-fn copy_of(bot: &Bot) -> Bot {
-    Bot {
-        id: bot.id.clone(),
-        name: bot.name.clone(),
-        delivery: bot.delivery.clone(),
-        format: bot.format,
-        token_hash: bot.token_hash,
-        signing_secret: bot.signing_secret.clone(),
-        enabled: bot.enabled,
-    }
-}
-
 fn envelope(text: &str) -> Arc<Envelope> {
     Arc::new(Envelope {
         account: AccountId("main".to_owned()),
@@ -176,8 +164,7 @@ async fn canonical_and_both_formats_carry_the_event() {
     for bot in [&canonical, &both] {
         h.store.upsert_bot(bot).await.unwrap();
     }
-    h.dispatcher
-        .sync_bots(&[copy_of(&canonical), copy_of(&both)]);
+    h.dispatcher.sync_bots(&[canonical.clone(), both.clone()]);
 
     h.dispatcher.enqueue(&canonical, envelope("hi"));
     h.dispatcher.enqueue(&both, envelope("hi"));
@@ -282,7 +269,7 @@ async fn dead_bot_does_not_delay_healthy_bot() {
     for bot in [&dead, &healthy] {
         h.store.upsert_bot(bot).await.unwrap();
     }
-    h.dispatcher.sync_bots(&[copy_of(&dead), copy_of(&healthy)]);
+    h.dispatcher.sync_bots(&[dead.clone(), healthy.clone()]);
 
     h.dispatcher.enqueue(&dead, envelope("one"));
     h.dispatcher.enqueue(&healthy, envelope("two"));
@@ -302,7 +289,7 @@ async fn full_queue_drops_oldest_for_that_bot_only() {
     for bot in [&slow, &fine] {
         h.store.upsert_bot(bot).await.unwrap();
     }
-    h.dispatcher.sync_bots(&[copy_of(&slow), copy_of(&fine)]);
+    h.dispatcher.sync_bots(&[slow.clone(), fine.clone()]);
 
     h.dispatcher.enqueue(&slow, envelope("one"));
     h.dispatcher.enqueue(&slow, envelope("two"));
@@ -343,7 +330,7 @@ async fn sync_bots_stops_workers_of_disabled_and_removed_bots() {
     let mut disabled = bot("disabled", Some(url_b), Format::Canonical);
     let removed = bot("removed", Some(url_c), Format::Canonical);
     h.dispatcher
-        .sync_bots(&[copy_of(&keep), copy_of(&disabled), removed]);
+        .sync_bots(&[keep.clone(), disabled.clone(), removed]);
     assert_eq!(h.dispatcher.stats().len(), 3);
 
     disabled.enabled = false;
