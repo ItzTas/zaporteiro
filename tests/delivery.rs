@@ -170,6 +170,16 @@ async fn delivers_signed_body_in_bot_format() {
     assert!(body.get("event").is_none());
     assert_eq!(body["deliveryId"], request.delivery_id);
     assert_eq!(body["schemaVersion"], 1);
+    assert_eq!(body["accountId"], "main");
+    assert_eq!(body["provider"], "wuzapi");
+    assert_eq!(
+        body["receivedAt"]
+            .as_str()
+            .unwrap()
+            .parse::<Timestamp>()
+            .unwrap(),
+        now()
+    );
     assert_eq!(request.delivery_id.len(), 32);
     assert_eq!(row.status, DeliveryStatus::Delivered);
     assert_eq!(row.attempts, 1);
