@@ -562,7 +562,11 @@ fn classify(content: &Content) -> Option<(event::Kind, Option<String>)> {
 
 fn reaction(content: &Content) -> Option<(event::Kind, Option<String>)> {
     let reaction = content.reaction_message.as_ref()?;
-    let target = reaction.key.as_ref().map(|key| key.id.clone())?;
+    let target = reaction
+        .key
+        .as_ref()
+        .map(|key| key.id.clone())
+        .filter(|id| !id.is_empty())?;
     let payload = event::Kind::Reaction(v1::Reaction {
         target_message_id: target,
         emoji: reaction.text.clone(),
@@ -1446,5 +1450,16 @@ mod tests {
         };
         assert_eq!(edit.target_message_id, "DF0F39ECFCA635B465ECC4");
         assert_eq!(edit.text, "sample text 4041");
+    }
+
+    #[tokio::test]
+    async fn reaction_without_a_target_is_other() {
+        let envelope = parse_edited("message-reaction-group-from-other", |body| {
+            body["event"]["Message"]["reactionMessage"]["key"]["ID"] = json!("");
+        })
+        .await
+        .unwrap();
+        assert_eq!(envelope.kind, EventKind::Other);
+        assert_eq!(envelope.chat, Some(ChatId(GROUP.to_owned())));
     }
 }
