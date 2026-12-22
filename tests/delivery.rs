@@ -355,3 +355,26 @@ async fn sync_bots_stops_workers_of_disabled_and_removed_bots() {
         vec![bot_id("keep")]
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn event_that_cannot_be_serialized_fails_without_a_request() {
+    let Some(h) = harness(256).await else { return };
+    let (url, mut received) = FakeBot::start(Behavior::Ok).await;
+    let bot = bot("alpha", Some(url), Format::Canonical);
+    h.store.upsert_bot(&bot).await.unwrap();
+    h.dispatcher.sync_bots(std::slice::from_ref(&bot));
+    let mut broken = (*envelope("hi")).clone();
+    broken.event.chat = Some(zaporteiro::contract::v1::Chat {
+        id: GROUP.to_owned(),
+        kind: 999,
+    });
+
+    h.dispatcher.enqueue(&bot, Arc::new(broken));
+
+    let row = row_for(&h.store, "alpha").await;
+    assert_eq!(row.status, DeliveryStatus::Failed);
+    assert_eq!(row.attempts, 0);
+    assert_eq!(row.error_class.as_deref(), Some("body"));
+    assert!(received.try_recv().is_err());
+    assert_eq!(h.dispatcher.stats()[&bot_id("alpha")].failed, 1);
+}
