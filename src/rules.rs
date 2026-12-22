@@ -4,7 +4,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
-use crate::envelope::{Envelope, EventKind};
+use crate::envelope::{AccountEventKind, Envelope, EventKind};
 use crate::model::{AccountId, Bot, BotId, ChatId, ChatKind, Format, RouteId};
 
 #[derive(Debug, thiserror::Error)]
@@ -13,6 +13,8 @@ pub enum RuleError {
     UnsupportedVersion(u32),
     #[error("invalid regex: {0}")]
     InvalidRegex(#[from] regex::Error),
+    #[error("account_kinds must not be empty")]
+    EmptyAccountKinds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -58,6 +60,8 @@ pub struct Conditions {
     pub version: u32,
     #[serde(default)]
     pub kinds: Option<BTreeSet<EventKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_kinds: Option<BTreeSet<AccountEventKind>>,
     #[serde(default)]
     pub sender_allow: Option<BTreeSet<ChatId>>,
     #[serde(default)]
@@ -73,6 +77,7 @@ impl Default for Conditions {
         Self {
             version: 1,
             kinds: None,
+            account_kinds: None,
             sender_allow: None,
             sender_block: BTreeSet::new(),
             text: None,
@@ -85,6 +90,9 @@ impl Conditions {
     pub fn validate(self) -> Result<CompiledConditions, RuleError> {
         if self.version != 1 {
             return Err(RuleError::UnsupportedVersion(self.version));
+        }
+        if self.account_kinds.as_ref().is_some_and(BTreeSet::is_empty) {
+            return Err(RuleError::EmptyAccountKinds);
         }
         let text = self.text.as_ref().map(Pattern::compile).transpose()?;
         Ok(CompiledConditions { source: self, text })
@@ -156,7 +164,7 @@ impl CompiledConditions {
         if env.from_me && !conditions.include_from_me {
             return false;
         }
-        if !self.accepts_kind(env.kind) {
+        if !self.accepts_kind(env.kind) || !self.accepts_account_kind(env) {
             return false;
         }
         if env
@@ -180,6 +188,17 @@ impl CompiledConditions {
         env.text
             .as_deref()
             .is_some_and(|text| pattern.matches(text))
+    }
+
+    fn accepts_account_kind(&self, env: &Envelope) -> bool {
+        let Some(account_kinds) = &self.source.account_kinds else {
+            return true;
+        };
+        if env.kind != EventKind::Account {
+            return true;
+        }
+        env.account_kind
+            .is_some_and(|account_kind| account_kinds.contains(&account_kind))
     }
 
     fn accepts_kind(&self, kind: EventKind) -> bool {
@@ -343,6 +362,7 @@ mod tests {
             chat: chat_id.map(chat),
             sender: Some(chat(PERSON)),
             text: None,
+            account_kind: None,
             from_me: false,
             raw: RawValue::from_string("{}".to_owned()).unwrap(),
         }
@@ -565,6 +585,91 @@ mod tests {
             ..envelope(None)
         };
         assert_eq!(rules.targets(&logged_out).bots, bot_set(&["acct"]));
+    }
+
+    fn account_event(account_kind: AccountEventKind) -> Envelope {
+        Envelope {
+            kind: EventKind::Account,
+            account_kind: Some(account_kind),
+            sender: None,
+            ..envelope(None)
+        }
+    }
+
+    #[test]
+    fn account_kinds_condition_filters_account_events() {
+        let filtered = Conditions {
+            kinds: Some(BTreeSet::from([EventKind::Account])),
+            account_kinds: Some(BTreeSet::from([
+                AccountEventKind::LoggedOut,
+                AccountEventKind::Connected,
+            ])),
+            ..Conditions::default()
+        };
+        let unfiltered = Conditions {
+            kinds: Some(BTreeSet::from([EventKind::Account])),
+            ..Conditions::default()
+        };
+        let rules = rules(
+            vec![
+                route_with(1, ChatMatcher::Account, filtered, &["filtered"]),
+                route_with(2, ChatMatcher::Account, unfiltered, &["all"]),
+            ],
+            &bots(&["filtered", "all"]),
+        );
+        for kind in [AccountEventKind::LoggedOut, AccountEventKind::Connected] {
+            assert_eq!(
+                rules.targets(&account_event(kind)).bots,
+                bot_set(&["filtered", "all"])
+            );
+        }
+        assert_eq!(
+            rules
+                .targets(&account_event(AccountEventKind::HistorySync))
+                .bots,
+            bot_set(&["all"])
+        );
+    }
+
+    #[test]
+    fn account_kinds_do_not_filter_other_event_kinds() {
+        let conditions = Conditions {
+            kinds: Some(BTreeSet::from([EventKind::Message, EventKind::Account])),
+            account_kinds: Some(BTreeSet::from([AccountEventKind::LoggedOut])),
+            ..Conditions::default()
+        };
+        let rules = rules(
+            vec![route_with(1, ChatMatcher::AllGroups, conditions, &["a"])],
+            &bots(&["a"]),
+        );
+        assert_eq!(rules.targets(&envelope(Some(GROUP))).bots, bot_set(&["a"]));
+    }
+
+    #[test]
+    fn empty_account_kinds_is_rejected_by_validate() {
+        let result = Conditions {
+            account_kinds: Some(BTreeSet::new()),
+            ..Conditions::default()
+        }
+        .validate();
+        assert!(matches!(result, Err(RuleError::EmptyAccountKinds)));
+    }
+
+    #[test]
+    fn account_kinds_is_left_out_of_stored_json_when_unset() {
+        let stored = serde_json::to_string(&Conditions::default()).unwrap();
+        assert!(!stored.contains("account_kinds"));
+        let parsed = serde_json::from_str::<Conditions>(
+            r#"{"version":1,"account_kinds":["logged_out","history_sync"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.account_kinds,
+            Some(BTreeSet::from([
+                AccountEventKind::LoggedOut,
+                AccountEventKind::HistorySync
+            ]))
+        );
     }
 
     #[test]

@@ -288,6 +288,7 @@ pub enum AccountEventKind {
     Disconnected = 2,
     LoggedOut = 3,
     PairingRequired = 4,
+    HistorySync = 5,
 }
 impl AccountEventKind {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -301,6 +302,7 @@ impl AccountEventKind {
             Self::Disconnected => "ACCOUNT_EVENT_KIND_DISCONNECTED",
             Self::LoggedOut => "ACCOUNT_EVENT_KIND_LOGGED_OUT",
             Self::PairingRequired => "ACCOUNT_EVENT_KIND_PAIRING_REQUIRED",
+            Self::HistorySync => "ACCOUNT_EVENT_KIND_HISTORY_SYNC",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -311,6 +313,7 @@ impl AccountEventKind {
             "ACCOUNT_EVENT_KIND_DISCONNECTED" => Some(Self::Disconnected),
             "ACCOUNT_EVENT_KIND_LOGGED_OUT" => Some(Self::LoggedOut),
             "ACCOUNT_EVENT_KIND_PAIRING_REQUIRED" => Some(Self::PairingRequired),
+            "ACCOUNT_EVENT_KIND_HISTORY_SYNC" => Some(Self::HistorySync),
             _ => None,
         }
     }
@@ -775,6 +778,7 @@ impl serde::Serialize for AccountEventKind {
             Self::Disconnected => "ACCOUNT_EVENT_KIND_DISCONNECTED",
             Self::LoggedOut => "ACCOUNT_EVENT_KIND_LOGGED_OUT",
             Self::PairingRequired => "ACCOUNT_EVENT_KIND_PAIRING_REQUIRED",
+            Self::HistorySync => "ACCOUNT_EVENT_KIND_HISTORY_SYNC",
         };
         serializer.serialize_str(variant)
     }
@@ -791,6 +795,7 @@ impl<'de> serde::Deserialize<'de> for AccountEventKind {
             "ACCOUNT_EVENT_KIND_DISCONNECTED",
             "ACCOUNT_EVENT_KIND_LOGGED_OUT",
             "ACCOUNT_EVENT_KIND_PAIRING_REQUIRED",
+            "ACCOUNT_EVENT_KIND_HISTORY_SYNC",
         ];
 
         struct GeneratedVisitor;
@@ -836,6 +841,7 @@ impl<'de> serde::Deserialize<'de> for AccountEventKind {
                     "ACCOUNT_EVENT_KIND_DISCONNECTED" => Ok(AccountEventKind::Disconnected),
                     "ACCOUNT_EVENT_KIND_LOGGED_OUT" => Ok(AccountEventKind::LoggedOut),
                     "ACCOUNT_EVENT_KIND_PAIRING_REQUIRED" => Ok(AccountEventKind::PairingRequired),
+                    "ACCOUNT_EVENT_KIND_HISTORY_SYNC" => Ok(AccountEventKind::HistorySync),
                     _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
                 }
             }

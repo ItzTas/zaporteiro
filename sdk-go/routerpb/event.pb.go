@@ -253,6 +253,7 @@ const (
 	AccountEventKind_ACCOUNT_EVENT_KIND_DISCONNECTED     AccountEventKind = 2
 	AccountEventKind_ACCOUNT_EVENT_KIND_LOGGED_OUT       AccountEventKind = 3
 	AccountEventKind_ACCOUNT_EVENT_KIND_PAIRING_REQUIRED AccountEventKind = 4
+	AccountEventKind_ACCOUNT_EVENT_KIND_HISTORY_SYNC     AccountEventKind = 5
 )
 
 // Enum value maps for AccountEventKind.
@@ -263,6 +264,7 @@ var (
 		2: "ACCOUNT_EVENT_KIND_DISCONNECTED",
 		3: "ACCOUNT_EVENT_KIND_LOGGED_OUT",
 		4: "ACCOUNT_EVENT_KIND_PAIRING_REQUIRED",
+		5: "ACCOUNT_EVENT_KIND_HISTORY_SYNC",
 	}
 	AccountEventKind_value = map[string]int32{
 		"ACCOUNT_EVENT_KIND_UNSPECIFIED":      0,
@@ -270,6 +272,7 @@ var (
 		"ACCOUNT_EVENT_KIND_DISCONNECTED":     2,
 		"ACCOUNT_EVENT_KIND_LOGGED_OUT":       3,
 		"ACCOUNT_EVENT_KIND_PAIRING_REQUIRED": 4,
+		"ACCOUNT_EVENT_KIND_HISTORY_SYNC":     5,
 	}
 )
 
@@ -1305,13 +1308,14 @@ const file_zaporteiro_v1_event_proto_rawDesc = "" +
 	"\x18RECEIPT_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16RECEIPT_KIND_DELIVERED\x10\x01\x12\x15\n" +
 	"\x11RECEIPT_KIND_READ\x10\x02\x12\x17\n" +
-	"\x13RECEIPT_KIND_PLAYED\x10\x03*\xc9\x01\n" +
+	"\x13RECEIPT_KIND_PLAYED\x10\x03*\xee\x01\n" +
 	"\x10AccountEventKind\x12\"\n" +
 	"\x1eACCOUNT_EVENT_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cACCOUNT_EVENT_KIND_CONNECTED\x10\x01\x12#\n" +
 	"\x1fACCOUNT_EVENT_KIND_DISCONNECTED\x10\x02\x12!\n" +
 	"\x1dACCOUNT_EVENT_KIND_LOGGED_OUT\x10\x03\x12'\n" +
-	"#ACCOUNT_EVENT_KIND_PAIRING_REQUIRED\x10\x04B.Z,github.com/ItzTas/zaporteiro/sdk-go/routerpbb\x06proto3"
+	"#ACCOUNT_EVENT_KIND_PAIRING_REQUIRED\x10\x04\x12#\n" +
+	"\x1fACCOUNT_EVENT_KIND_HISTORY_SYNC\x10\x05B.Z,github.com/ItzTas/zaporteiro/sdk-go/routerpbb\x06proto3"
 
 var (
 	file_zaporteiro_v1_event_proto_rawDescOnce sync.Once

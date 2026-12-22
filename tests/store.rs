@@ -86,6 +86,7 @@ fn message_in(chat_id: &str) -> Envelope {
         received_at: Timestamp::UNIX_EPOCH,
         event: Default::default(),
         kind: EventKind::Message,
+        account_kind: None,
         chat: Some(chat(chat_id)),
         sender: Some(chat(PERSON)),
         text: None,
