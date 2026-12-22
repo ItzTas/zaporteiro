@@ -1,13 +1,40 @@
+#[path = "support/db.rs"]
+mod db;
+
+use std::sync::Arc;
+
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use tower::ServiceExt;
 use zaporteiro::app::{AppState, router};
+use zaporteiro::delivery::Deliveries;
+use zaporteiro::delivery::http::HttpDelivery;
+use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
+use zaporteiro::provider::Providers;
+use zaporteiro::timestamp::system_clock;
+
+use db::TestDb;
 
 #[tokio::test]
 async fn healthz_answers_ok() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = Arc::new(db.store().await);
+    let clock = system_clock();
+    let dispatcher = Dispatcher::new(
+        store.clone(),
+        Deliveries::new(HttpDelivery::new(
+            reqwest::Client::new(),
+            std::time::Duration::from_secs(5),
+        )),
+        clock.clone(),
+        QueueSettings::default(),
+    );
+    let state = AppState::new(store, dispatcher, Providers::new(), clock);
     let request = Request::get("/healthz").body(Body::empty()).unwrap();
 
-    let response = router(AppState).oneshot(request).await.unwrap();
+    let response = router(state).oneshot(request).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();

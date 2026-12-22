@@ -1,5 +1,4 @@
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, PoisonError, RwLock};
 
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
@@ -308,23 +307,6 @@ impl RuleSet {
         self.grants
             .get(&(bot.clone(), account.clone()))
             .map_or(&[], Vec::as_slice)
-    }
-}
-
-#[derive(Debug)]
-pub struct Shared(RwLock<Arc<RuleSet>>);
-
-impl Shared {
-    pub fn new(rules: RuleSet) -> Self {
-        Self(RwLock::new(Arc::new(rules)))
-    }
-
-    pub fn load(&self) -> Arc<RuleSet> {
-        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
-    }
-
-    pub fn replace(&self, rules: RuleSet) {
-        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(rules);
     }
 }
 
@@ -936,20 +918,5 @@ mod tests {
         let rules = RuleSet::new(Vec::new(), grants, &[bot("off", Format::Canonical, false)]);
         assert!(!rules.has_any_grant(&bot_id("off"), &account()));
         assert!(!rules.may_send(&bot_id("off"), &account(), &chat(GROUP)));
-    }
-
-    #[test]
-    fn shared_serves_the_latest_rule_set() {
-        let shared = Shared::new(rules(Vec::new(), &bots(&["a"])));
-        let before = shared.load();
-        shared.replace(rules(
-            vec![route(1, ChatMatcher::AllGroups, &["a"])],
-            &bots(&["a"]),
-        ));
-        assert_eq!(before.targets(&envelope(Some(GROUP))), Targets::default());
-        assert_eq!(
-            shared.load().targets(&envelope(Some(GROUP))).bots,
-            bot_set(&["a"])
-        );
     }
 }
