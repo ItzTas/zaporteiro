@@ -7,6 +7,8 @@ use self::v1::Delivery;
 #[path = "generated/zaporteiro.v1.rs"]
 pub mod v1;
 
+pub const SCHEMA_VERSION: u32 = 1;
+
 #[derive(Serialize)]
 struct DeliveryBody<'a> {
     #[serde(flatten)]

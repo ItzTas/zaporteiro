@@ -1,0 +1,299 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use pbjson_types::Timestamp as ProtoTimestamp;
+use tokio::sync::Notify;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+
+use crate::contract::v1;
+use crate::contract::{SCHEMA_VERSION, delivery_json};
+use crate::delivery::{Deliveries, Delivery, DeliveryError};
+use crate::envelope::Envelope;
+use crate::model::{Bot, BotId, DeliveryTarget, Format};
+use crate::secret::Secret;
+use crate::store::{DeliveryLogRow, DeliveryStatus, Store};
+use crate::timestamp::Clock;
+
+pub struct QueueSettings {
+    pub capacity: usize,
+    pub max_attempts: u32,
+    pub backoff: Vec<Duration>,
+}
+
+impl Default for QueueSettings {
+    fn default() -> Self {
+        Self {
+            capacity: 256,
+            max_attempts: 4,
+            backoff: vec![
+                Duration::from_secs(1),
+                Duration::from_secs(5),
+                Duration::from_secs(20),
+            ],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct QueueStats {
+    pub queued: usize,
+    pub dropped: u64,
+    pub delivered: u64,
+    pub failed: u64,
+}
+
+#[derive(Clone)]
+struct Route {
+    target: DeliveryTarget,
+    format: Format,
+    signing: Secret,
+}
+
+impl Route {
+    fn of(bot: &Bot) -> Option<Self> {
+        Some(Self {
+            target: bot.delivery.clone()?,
+            format: bot.format,
+            signing: bot.signing_secret.clone(),
+        })
+    }
+}
+
+struct Job {
+    delivery_id: String,
+    envelope: Arc<Envelope>,
+}
+
+struct Shared {
+    queue: Mutex<VecDeque<Job>>,
+    wake: Notify,
+    route: Mutex<Route>,
+    dropped: AtomicU64,
+    delivered: AtomicU64,
+    failed: AtomicU64,
+}
+
+struct Worker {
+    shared: Arc<Shared>,
+    task: JoinHandle<()>,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+struct Core {
+    store: Arc<Store>,
+    deliveries: Deliveries,
+    clock: Clock,
+    settings: QueueSettings,
+}
+
+pub struct Dispatcher {
+    core: Arc<Core>,
+    workers: Mutex<BTreeMap<BotId, Worker>>,
+}
+
+impl Dispatcher {
+    pub fn new(
+        store: Arc<Store>,
+        deliveries: Deliveries,
+        clock: Clock,
+        settings: QueueSettings,
+    ) -> Self {
+        Self {
+            core: Arc::new(Core {
+                store,
+                deliveries,
+                clock,
+                settings,
+            }),
+            workers: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    pub fn enqueue(&self, bot: &Bot, envelope: Arc<Envelope>) {
+        let workers = locked(&self.workers);
+        let Some(worker) = workers.get(&bot.id) else {
+            if bot.delivery.is_some() {
+                tracing::warn!(bot = %bot.id.0, "event not queued: the bot has no delivery worker");
+            }
+            return;
+        };
+        let job = Job {
+            delivery_id: new_delivery_id(),
+            envelope,
+        };
+        let mut queue = locked(&worker.shared.queue);
+        queue.push_back(job);
+        if queue.len() > self.core.settings.capacity {
+            queue.pop_front();
+            worker.shared.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+        drop(queue);
+        worker.shared.wake.notify_one();
+    }
+
+    pub fn sync_bots(&self, bots: &[Bot]) {
+        let wanted: BTreeMap<&BotId, Route> = bots
+            .iter()
+            .filter(|bot| bot.enabled)
+            .filter_map(|bot| Some((&bot.id, Route::of(bot)?)))
+            .collect();
+        let mut workers = locked(&self.workers);
+        workers.retain(|id, _| wanted.contains_key(id));
+        for (id, route) in wanted {
+            if let Some(worker) = workers.get(id) {
+                *locked(&worker.shared.route) = route;
+                continue;
+            }
+            workers.insert(id.clone(), self.spawn_worker(id.clone(), route));
+        }
+    }
+
+    pub fn stats(&self) -> BTreeMap<BotId, QueueStats> {
+        locked(&self.workers)
+            .iter()
+            .map(|(id, worker)| (id.clone(), worker.stats()))
+            .collect()
+    }
+
+    fn spawn_worker(&self, bot: BotId, route: Route) -> Worker {
+        let shared = Arc::new(Shared {
+            queue: Mutex::new(VecDeque::new()),
+            wake: Notify::new(),
+            route: Mutex::new(route),
+            dropped: AtomicU64::new(0),
+            delivered: AtomicU64::new(0),
+            failed: AtomicU64::new(0),
+        });
+        let task = tokio::spawn(run(self.core.clone(), bot, shared.clone()));
+        Worker { shared, task }
+    }
+}
+
+impl Worker {
+    fn stats(&self) -> QueueStats {
+        QueueStats {
+            queued: locked(&self.shared.queue).len(),
+            dropped: self.shared.dropped.load(Ordering::Relaxed),
+            delivered: self.shared.delivered.load(Ordering::Relaxed),
+            failed: self.shared.failed.load(Ordering::Relaxed),
+        }
+    }
+}
+
+struct Outcome {
+    attempts: u32,
+    result: Result<(), DeliveryError>,
+}
+
+async fn run(core: Arc<Core>, bot: BotId, shared: Arc<Shared>) {
+    loop {
+        let next = locked(&shared.queue).pop_front();
+        let Some(job) = next else {
+            shared.wake.notified().await;
+            continue;
+        };
+        process(&core, &bot, &shared, job).await;
+    }
+}
+
+async fn process(core: &Core, bot: &BotId, shared: &Shared, job: Job) {
+    let route = locked(&shared.route).clone();
+    let started = Instant::now();
+    let outcome = match build_body(&job, route.format) {
+        Ok(body) => attempt(core, &route, &job.delivery_id, &body).await,
+        Err(_) => Outcome {
+            attempts: 0,
+            result: Err(DeliveryError::Permanent("body".to_owned())),
+        },
+    };
+    let latency = started.elapsed();
+    let (status, counter, error_class) = match &outcome.result {
+        Ok(()) => (DeliveryStatus::Delivered, &shared.delivered, None),
+        Err(error) => (
+            DeliveryStatus::Failed,
+            &shared.failed,
+            Some(error.class().to_owned()),
+        ),
+    };
+    counter.fetch_add(1, Ordering::Relaxed);
+    let row = DeliveryLogRow {
+        bot: bot.clone(),
+        delivery_id: job.delivery_id,
+        account: job.envelope.account.clone(),
+        chat: job.envelope.chat.clone(),
+        kind: job.envelope.kind,
+        status,
+        attempts: outcome.attempts,
+        latency,
+        error_class,
+        at: (core.clock)(),
+    };
+    if let Err(error) = core.store.log_delivery(&row).await {
+        tracing::warn!(
+            bot = %row.bot.0,
+            delivery_id = %row.delivery_id,
+            %error,
+            "could not write the delivery log row"
+        );
+    }
+}
+
+async fn attempt(core: &Core, route: &Route, delivery_id: &str, body: &str) -> Outcome {
+    let settings = &core.settings;
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        let result = core
+            .deliveries
+            .deliver(&route.target, &route.signing, delivery_id, body)
+            .await;
+        let retry = matches!(result, Err(DeliveryError::Retryable(_)));
+        if !retry || attempts >= settings.max_attempts {
+            return Outcome { attempts, result };
+        }
+        let index = usize::try_from(attempts - 1).unwrap_or(usize::MAX);
+        let wait = settings
+            .backoff
+            .get(index)
+            .or(settings.backoff.last())
+            .copied()
+            .unwrap_or_default();
+        tokio::time::sleep(wait).await;
+    }
+}
+
+fn build_body(job: &Job, format: Format) -> Result<String, serde_json::Error> {
+    let envelope = &job.envelope;
+    let with_event = matches!(format, Format::Canonical | Format::Both(_));
+    let with_raw = matches!(format, Format::Raw(_) | Format::Both(_));
+    let delivery = v1::Delivery {
+        delivery_id: job.delivery_id.clone(),
+        schema_version: SCHEMA_VERSION,
+        account_id: envelope.account.0.clone(),
+        provider: envelope.provider.to_string(),
+        received_at: Some(ProtoTimestamp {
+            seconds: envelope.received_at.as_second(),
+            nanos: envelope.received_at.subsec_nanosecond(),
+        }),
+        event: with_event.then(|| envelope.event.clone()),
+    };
+    delivery_json(&delivery, with_raw.then_some(&*envelope.raw))
+}
+
+fn new_delivery_id() -> String {
+    let mut bytes = [0u8; 16];
+    rand::fill(&mut bytes);
+    hex::encode(bytes)
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

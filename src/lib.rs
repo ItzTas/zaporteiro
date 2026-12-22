@@ -2,6 +2,7 @@ pub mod app;
 pub mod config;
 pub mod contract;
 pub mod crypto;
+pub mod delivery;
 pub mod envelope;
 pub mod model;
 pub mod provider;
