@@ -271,8 +271,11 @@ async fn attempt(core: &Core, route: &Route, delivery_id: &str, body: &str) -> O
 
 fn build_body(job: &Job, format: Format) -> Result<String, serde_json::Error> {
     let envelope = &job.envelope;
-    let with_event = matches!(format, Format::Canonical | Format::Both(_));
-    let with_raw = matches!(format, Format::Raw(_) | Format::Both(_));
+    let (with_event, with_raw) = match format {
+        Format::Canonical => (true, false),
+        Format::Raw(_) => (false, true),
+        Format::Both(_) => (true, true),
+    };
     let delivery = v1::Delivery {
         delivery_id: job.delivery_id.clone(),
         schema_version: SCHEMA_VERSION,
