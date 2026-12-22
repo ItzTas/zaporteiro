@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1516",
+    "X-Hmac-Signature": "ebea1eb098fdb369a20502f800fe0e33d08f9278390a84c0d5dc72eb9e53ed18"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000000006@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"1C01170A65CD7D9256F7\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 1203\",\"RecipientAlt\":\"\",\"Sender\":\"10000000002050@lid\",\"SenderAlt\":\"550000002059@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-12-21T16:48:05-04:00\",\"Type\":\"reaction\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"reactionMessage\":{\"key\":{\"ID\":\"CB8E11C47B30616A675C\",\"fromMe\":false,\"participant\":\"100000000001936@lid\",\"remoteJID\":\"120363000000000006@g.us\"},\"senderTimestampMS\":1797886083874,\"text\":\"✅\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"reactionMessage\":{\"key\":{\"ID\":\"CB8E11C47B30616A675C\",\"fromMe\":false,\"participant\":\"100000000001936@lid\",\"remoteJID\":\"120363000000000006@g.us\"},\"senderTimestampMS\":1797886083874,\"text\":\"✅\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

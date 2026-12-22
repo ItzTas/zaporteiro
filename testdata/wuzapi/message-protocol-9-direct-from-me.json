@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1576",
+    "X-Hmac-Signature": "64e3f6526968574bbde1db1fb2ebb158e147490997ebbecbaf331f0a7721f126"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"peer\",\"Chat\":\"10000000000002@lid\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"38A67446368A04B2A416\",\"IsFromMe\":true,\"IsGroup\":false,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"\",\"RecipientAlt\":\"\",\"Sender\":\"10000000000002@lid\",\"SenderAlt\":\"\",\"ServerID\":0,\"Timestamp\":\"2026-12-21T16:35:07-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"messageContextInfo\":{\"deviceListMetadata\":{\"senderKeyHash\":\"k2ob4U2cJ5cEmw==\",\"senderTimestamp\":1797885300},\"deviceListMetadataVersion\":2},\"protocolMessage\":{\"initialSecurityNotificationSettingSync\":{\"securityNotificationEnabled\":false},\"type\":9}},\"NewsletterMeta\":null,\"RawMessage\":{\"messageContextInfo\":{\"deviceListMetadata\":{\"senderKeyHash\":\"k2ob4U2cJ5cEmw==\",\"senderTimestamp\":1797885300},\"deviceListMetadataVersion\":2},\"protocolMessage\":{\"initialSecurityNotificationSettingSync\":{\"securityNotificationEnabled\":false},\"type\":9}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

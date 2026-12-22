@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "429",
+    "X-Hmac-Signature": "9ec43bd12f59c564468513248ab8e6dbe98725a568712d5e9b7a57dd9a058c99"
+  },
+  "body": "{\"event\":{\"CallCreator\":\"100000000000005@lid\",\"CallCreatorAlt\":\"\",\"CallID\":\"AC119C21DD11865B3C074FEA67D01952\",\"Data\":{\"Attrs\":{\"call-creator\":\"100000000000005@lid\",\"call-id\":\"AC119C21DD11865B3C074FEA67D01952\"},\"Content\":null,\"Tag\":\"terminate\"},\"From\":\"100000000000005@lid\",\"GroupJID\":\"\",\"Reason\":\"\",\"Timestamp\":\"2026-11-28T21:40:05-04:00\"},\"instanceName\":\"main\",\"type\":\"CallTerminate\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1806",
+    "X-Hmac-Signature": "c171410b7f6bee171d2759d3488bcf2c937d4fe29851a4c064f99f1d3ed76054"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000002056@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"47AB9C3D73530A02703F\",\"IsFromMe\":true,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 42\",\"RecipientAlt\":\"\",\"Sender\":\"10000000000002@lid\",\"SenderAlt\":\"\",\"ServerID\":0,\"Timestamp\":\"2026-11-29T07:02:59-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"messageContextInfo\":{\"deviceListMetadata\":{\"senderKeyHash\":\"QWbARprKD9VflA==\",\"senderTimestamp\":1795862187},\"deviceListMetadataVersion\":2},\"senderKeyDistributionMessage\":{\"axolotlSenderKeyDistributionMessage\":\"GSU9Iugy1cZPYhFJuBUmI5UCYs1ZI6lmSRdTMpsAIuJIWGBbLOlOX8joRbCTPi0ryQ0tV3M+bS/ofyqCqjVQpwzizPbnEksogznS8Gs/\",\"groupID\":\"120363000000002056@g.us\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"messageContextInfo\":{\"deviceListMetadata\":{\"senderKeyHash\":\"QWbARprKD9VflA==\",\"senderTimestamp\":1795862187},\"deviceListMetadataVersion\":2},\"senderKeyDistributionMessage\":{\"axolotlSenderKeyDistributionMessage\":\"GSU9Iugy1cZPYhFJuBUmI5UCYs1ZI6lmSRdTMpsAIuJIWGBbLOlOX8joRbCTPi0ryQ0tV3M+bS/ofyqCqjVQpwzizPbnEksogznS8Gs/\",\"groupID\":\"120363000000002056@g.us\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

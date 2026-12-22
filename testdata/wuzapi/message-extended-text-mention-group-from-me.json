@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1295",
+    "X-Hmac-Signature": "503aaac21c98348725dbab1b0d936ef7bb0f0754e3952be348c2282f0e429315"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000002023@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"C32CA884A8680057AD81BB\",\"IsFromMe\":true,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"\",\"RecipientAlt\":\"\",\"Sender\":\"10000000000002:4@lid\",\"SenderAlt\":\"\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T11:52:13-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"extendedTextMessage\":{\"contextInfo\":{\"mentionedJID\":[\"10000000002048@lid\"]},\"text\":\"sample text 3972\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"extendedTextMessage\":{\"contextInfo\":{\"mentionedJID\":[\"10000000002048@lid\"]},\"text\":\"sample text 3972\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

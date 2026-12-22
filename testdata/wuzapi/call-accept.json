@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "727",
+    "X-Hmac-Signature": "b46bc076d7387b808063cfae53d31c6e3d54bc5ab36ef4e50f9d89ac50858926"
+  },
+  "body": "{\"event\":{\"CallCreator\":\"100000000000001@lid\",\"CallCreatorAlt\":\"\",\"CallID\":\"96B25AA3AEDE638BD13F2A006FE2C5B0\",\"Data\":{\"Attrs\":{\"call-creator\":\"100000000000001@lid\",\"call-id\":\"96B25AA3AEDE638BD13F2A006FE2C5B0\"},\"Content\":[{\"Attrs\":{\"enc\":\"opus\",\"rate\":\"16000\"},\"Content\":null,\"Tag\":\"audio\"},{\"Attrs\":{\"medium\":\"1\"},\"Content\":null,\"Tag\":\"net\"},{\"Attrs\":{\"keygen\":\"2\"},\"Content\":null,\"Tag\":\"encopt\"},{\"Attrs\":{\"peer_abtest_bucket_id_list\":\"sample text 6\"},\"Content\":null,\"Tag\":\"metadata\"}],\"Tag\":\"accept\"},\"From\":\"10000000000002@lid\",\"GroupJID\":\"\",\"RemotePlatform\":\"iphone\",\"RemoteVersion\":\"2.26.46.74\",\"Timestamp\":\"2026-11-29T02:39:42-04:00\"},\"instanceName\":\"main\",\"type\":\"CallAccept\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

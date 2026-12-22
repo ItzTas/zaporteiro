@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "665",
+    "X-Hmac-Signature": "6e9a3ef144c8933fac65dd26775cd840977a7a1e005776e73cb2c1e0363a2c1b"
+  },
+  "body": "{\"event\":{\"Announce\":null,\"Delete\":null,\"Demote\":null,\"Ephemeral\":null,\"JID\":\"120363000000000014@g.us\",\"Join\":null,\"JoinReason\":\"\",\"Leave\":[\"10000000000002@lid\"],\"Link\":null,\"Locked\":null,\"MembershipApprovalMode\":null,\"Name\":null,\"NewInviteLink\":null,\"Notify\":\"Fixture Name 42\",\"ParticipantVersionID\":\"9000000000000015\",\"PrevParticipantVersionID\":\"9000000000000016\",\"Promote\":null,\"Sender\":\"10000000000002@lid\",\"SenderPN\":\"550000000011@s.whatsapp.net\",\"Suspended\":false,\"Timestamp\":\"2026-12-21T16:37:16-04:00\",\"Topic\":null,\"UnknownChanges\":null,\"Unlink\":null,\"Unsuspended\":false},\"instanceName\":\"main\",\"type\":\"GroupInfo\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

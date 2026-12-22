@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "909",
+    "X-Hmac-Signature": "349fe49c46e6296e51ad0ef5f52313540abadbb39751cbcaa8b16b1dfc67bfbe"
+  },
+  "body": "{\"event\":{\"DecryptFailMode\":\"\",\"Info\":{\"AddressingMode\":\"\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"10000000002077@lid\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"DD771E6C3934155B52B85E\",\"IsFromMe\":true,\"IsGroup\":false,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 42\",\"RecipientAlt\":\"550000002078@s.whatsapp.net\",\"Sender\":\"10000000000002:3@lid\",\"SenderAlt\":\"\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T18:41:51-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsUnavailable\":true,\"UnavailableType\":\"\"},\"instanceName\":\"main\",\"type\":\"UndecryptableMessage\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

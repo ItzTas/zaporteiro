@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1805",
+    "X-Hmac-Signature": "8e012407d720878d3eb805a897649613556ce2c27875533319b24983574f295a"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000000006@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"23A68CE9BB7A616738E2\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 4004\",\"RecipientAlt\":\"\",\"Sender\":\"1000000002054@lid\",\"SenderAlt\":\"550000002055@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T22:41:22-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"extendedTextMessage\":{\"contextInfo\":{\"mentionedJID\":[\"100000000001962@lid\"],\"participant\":\"10000000001897@lid\",\"quotedMessage\":{\"conversation\":\"sample text 4007\"},\"quotedType\":0,\"stanzaID\":\"0FA7016D808DC639309D97B9027D5AC1\"},\"text\":\"sample text 4009\"},\"messageContextInfo\":{\"messageSecret\":\"xAakuI2EJyruu+mEIHjfITFYqxvnuTOoxLkV7x3ca+0=\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"extendedTextMessage\":{\"contextInfo\":{\"mentionedJID\":[\"100000000001962@lid\"],\"participant\":\"10000000001897@lid\",\"quotedMessage\":{\"conversation\":\"sample text 4007\"},\"quotedType\":0,\"stanzaID\":\"0FA7016D808DC639309D97B9027D5AC1\"},\"text\":\"sample text 4009\"},\"messageContextInfo\":{\"messageSecret\":\"xAakuI2EJyruu+mEIHjfITFYqxvnuTOoxLkV7x3ca+0=\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

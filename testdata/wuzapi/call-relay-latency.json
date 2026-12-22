@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "514",
+    "X-Hmac-Signature": "1d2d1525e376ed8f0bfb6b2585b6b28241a95a6ac7fb0925a3d3e02e98458127"
+  },
+  "body": "{\"event\":{\"CallCreator\":\"100000000000001@lid\",\"CallCreatorAlt\":\"\",\"CallID\":\"96B25AA3AEDE638BD13F2A006FE2C5B0\",\"Data\":{\"Attrs\":{\"call-creator\":\"100000000000001@lid\",\"call-id\":\"96B25AA3AEDE638BD13F2A006FE2C5B0\"},\"Content\":[{\"Attrs\":{\"latency\":\"90000004\",\"relay_name\":\"for2c02\"},\"Content\":\"sample text 35\",\"Tag\":\"te\"}],\"Tag\":\"relaylatency\"},\"From\":\"100000000000001@lid\",\"GroupJID\":\"\",\"Timestamp\":\"2026-11-29T02:39:05-04:00\"},\"instanceName\":\"main\",\"type\":\"CallRelayLatency\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

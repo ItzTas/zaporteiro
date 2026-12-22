@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "516",
+    "X-Hmac-Signature": "31b6b636977f66ac4ea2f3a511e25a5ce41b41f86a84f4c5ccffb22347168f85"
+  },
+  "body": "{\"event\":{\"AddressingMode\":\"\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Chat\":\"100000000000001@lid\",\"IsFromMe\":true,\"IsGroup\":false,\"MessageIDs\":[\"99E2A713077403B2DEC6\",\"4A78AC1462BC1E24D595\",\"CCBDABAA6C8E95401E80\",\"CAE4B86A4E22F6094411\"],\"MessageSender\":\"100000000000001@lid\",\"RecipientAlt\":\"\",\"Sender\":\"10000000000002@lid\",\"SenderAlt\":\"\",\"Timestamp\":\"2026-12-21T16:36:49-04:00\",\"Type\":\"read-self\"},\"instanceName\":\"main\",\"state\":\"ReadSelf\",\"type\":\"ReadReceipt\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

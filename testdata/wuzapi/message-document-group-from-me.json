@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "2220",
+    "X-Hmac-Signature": "6b9ab5f88b4511e5de2a30d405b544bb7582c57d3148c1aaf32bd02f4ac4a88a"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363002034-1203632035@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"B05B8C983FD12F35165157\",\"IsFromMe\":true,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"document\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 42\",\"RecipientAlt\":\"\",\"Sender\":\"10000000000002:9@lid\",\"SenderAlt\":\"\",\"ServerID\":0,\"Timestamp\":\"2026-12-21T16:35:54-04:00\",\"Type\":\"media\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"documentMessage\":{\"URL\":\"https://mmg.whatsapp.net/v/t62.fixture/3922?ccb=11-4\",\"directPath\":\"/v/t62.fixture/3923?ccb=11-4\",\"fileEncSHA256\":\"HSPclXGsBwtl2ABdEkm90H1C5aEyiH41KDCYfyDutnk=\",\"fileLength\":37251,\"fileName\":\"sample text 3925\",\"fileSHA256\":\"0GcwjeWPq79m4ffybNHwFSMrJ09KGX2GXvSZTJHlovA=\",\"mediaKey\":\"Bn8mODOoKaehBvcFbriCD6RM7ZPtzCLT6H5VEvuwIQM=\",\"mediaKeyTimestamp\":1797885351,\"mimetype\":\"text/markdown\",\"title\":\"sample text 3925\"},\"messageContextInfo\":{\"messageSecret\":\"jupBQsNxMNtDBlomw7pONlgE7S+szaesXudhJgYo27g=\",\"reportingTokenVersion\":2}},\"NewsletterMeta\":null,\"RawMessage\":{\"documentMessage\":{\"URL\":\"https://mmg.whatsapp.net/v/t62.fixture/3922?ccb=11-4\",\"directPath\":\"/v/t62.fixture/3923?ccb=11-4\",\"fileEncSHA256\":\"HSPclXGsBwtl2ABdEkm90H1C5aEyiH41KDCYfyDutnk=\",\"fileLength\":37251,\"fileName\":\"sample text 3925\",\"fileSHA256\":\"0GcwjeWPq79m4ffybNHwFSMrJ09KGX2GXvSZTJHlovA=\",\"mediaKey\":\"Bn8mODOoKaehBvcFbriCD6RM7ZPtzCLT6H5VEvuwIQM=\",\"mediaKeyTimestamp\":1797885351,\"mimetype\":\"text/markdown\",\"title\":\"sample text 3925\"},\"messageContextInfo\":{\"messageSecret\":\"jupBQsNxMNtDBlomw7pONlgE7S+szaesXudhJgYo27g=\",\"reportingTokenVersion\":2}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1436",
+    "X-Hmac-Signature": "1d6eb2e4521bb0063e37293cd77c7599b6460b2c9cb371225be012571148ad3a"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000000006@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"8\",\"ID\":\"712C0E87C92EF1FB4597\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":true,\"PushName\":\"Fixture Name 1203\",\"RecipientAlt\":\"\",\"Sender\":\"10000000002050@lid\",\"SenderAlt\":\"550000002059@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-12-21T16:40:24-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"protocolMessage\":{\"key\":{\"ID\":\"97D51B4568D753A2A8F1\",\"fromMe\":false,\"participant\":\"100000000001936@lid\",\"remoteJID\":\"120363000000000006@g.us\"},\"type\":0}},\"NewsletterMeta\":null,\"RawMessage\":{\"protocolMessage\":{\"key\":{\"ID\":\"97D51B4568D753A2A8F1\",\"fromMe\":false,\"participant\":\"100000000001936@lid\",\"remoteJID\":\"120363000000000006@g.us\"},\"type\":0}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

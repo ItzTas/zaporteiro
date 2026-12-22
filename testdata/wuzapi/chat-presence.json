@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "334",
+    "X-Hmac-Signature": "56db754c6a85c2362e3219069f12d88c37c1934f97a542da169a597a1b75cc96"
+  },
+  "body": "{\"event\":{\"AddressingMode\":\"\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Chat\":\"120363000000000006@g.us\",\"IsFromMe\":false,\"IsGroup\":true,\"Media\":\"\",\"RecipientAlt\":\"\",\"Sender\":\"10000000000007@lid\",\"SenderAlt\":\"\",\"State\":\"sample text 40\"},\"instanceName\":\"main\",\"type\":\"ChatPresence\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

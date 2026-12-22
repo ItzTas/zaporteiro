@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "2003",
+    "X-Hmac-Signature": "a74822ca0a83e8c5469c138c388df6dd54c8dad86c04d091c97dfae666f6bc73"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"100000000002028@lid\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"2E70C659790E43D7C7E3\",\"IsFromMe\":false,\"IsGroup\":false,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 3985\",\"RecipientAlt\":\"\",\"Sender\":\"100000000002028@lid\",\"SenderAlt\":\"550000002029@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T18:37:58-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"extendedTextMessage\":{\"contextInfo\":{\"participant\":\"10000000000002@lid\",\"quotedMessage\":{\"conversation\":\"sample text 3986\"},\"quotedType\":0,\"stanzaID\":\"457C787C9325DE9382CC\"},\"text\":\"sample text 3988\"},\"messageContextInfo\":{\"deviceListMetadata\":{\"recipientKeyHash\":\"QWbARprKD9VflA==\",\"recipientTimestamp\":1795862187,\"senderTimestamp\":1795905442},\"deviceListMetadataVersion\":2,\"messageSecret\":\"ESsfwOqSmkDeyv3XFsNQLoBeDkP0W+xtuk7/H6pxP0I=\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"extendedTextMessage\":{\"contextInfo\":{\"participant\":\"10000000000002@lid\",\"quotedMessage\":{\"conversation\":\"sample text 3986\"},\"quotedType\":0,\"stanzaID\":\"457C787C9325DE9382CC\"},\"text\":\"sample text 3988\"},\"messageContextInfo\":{\"deviceListMetadata\":{\"recipientKeyHash\":\"QWbARprKD9VflA==\",\"recipientTimestamp\":1795862187,\"senderTimestamp\":1795905442},\"deviceListMetadataVersion\":2,\"messageSecret\":\"ESsfwOqSmkDeyv3XFsNQLoBeDkP0W+xtuk7/H6pxP0I=\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

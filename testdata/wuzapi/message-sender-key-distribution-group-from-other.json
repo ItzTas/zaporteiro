@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1571",
+    "X-Hmac-Signature": "40d0c364ffcc1851ebd812fef3e872e9d40e6e15217e22aefd8ec4459bfdc2e2"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000000017@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"05BB89216CC83C0F4CE948\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 55\",\"RecipientAlt\":\"\",\"Sender\":\"100000000000018:61@lid\",\"SenderAlt\":\"550000000019:61@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T10:08:27-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"senderKeyDistributionMessage\":{\"axolotlSenderKeyDistributionMessage\":\"cJphhOxBeBtHD9xLxv9n+kJyrLDwgvX1qPU4iEsZOBChQM6Vc05gn+v+BdUvvnXjQVWXLE8JAk9AysfQ3PoxyR1CnCjEHvKpeUcZjVq5JA==\",\"groupID\":\"120363000000000017@g.us\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"senderKeyDistributionMessage\":{\"axolotlSenderKeyDistributionMessage\":\"cJphhOxBeBtHD9xLxv9n+kJyrLDwgvX1qPU4iEsZOBChQM6Vc05gn+v+BdUvvnXjQVWXLE8JAk9AysfQ3PoxyR1CnCjEHvKpeUcZjVq5JA==\",\"groupID\":\"120363000000000017@g.us\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

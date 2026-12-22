@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1803",
+    "X-Hmac-Signature": "43956b75bc8f72c05ab38f30e4114d444a55dd03a3e2927127bd1f817f60be38"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000002023@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"1\",\"ID\":\"D869747AEC923BD717E3\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 3864\",\"RecipientAlt\":\"\",\"Sender\":\"100000000002024@lid\",\"SenderAlt\":\"550000002025@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T17:26:07-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"messageContextInfo\":{\"messageSecret\":\"dWiwVazj+3Cfdb4HlcDppSFfLrY+71QMbQ+7o+49K58=\"},\"protocolMessage\":{\"editedMessage\":{\"conversation\":\"sample text 4130\"},\"key\":{\"ID\":\"1BCDC183B0F35A68D71A\",\"fromMe\":true,\"remoteJID\":\"120363000000002023@g.us\"},\"timestampMS\":1795901167066,\"type\":14}},\"NewsletterMeta\":null,\"RawMessage\":{\"messageContextInfo\":{},\"secretEncryptedMessage\":{\"encIV\":\"e+cpXH3rsFAuTB3h\",\"encPayload\":\"sQuKob4Ua7z6lg5kGIhW5LzepsHJ0DeNnwLR/9oiOLbUNu2Qj/70Fz22mu6KX6cmCQArwIuGS8uChpLrpnGefH/6PzkVQWfHFcTTE9QWQosacL1EOH2SDJs6/Gn9Z/E3RGTsftXuuIQ1Z5znpLvr+5mHniFqNQV4+PbRlPiZ8bsKwQ==\",\"secretEncType\":2,\"targetMessageKey\":{\"ID\":\"1BCDC183B0F35A68D71A\",\"fromMe\":true,\"remoteJID\":\"120363000000002023@g.us\"}}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

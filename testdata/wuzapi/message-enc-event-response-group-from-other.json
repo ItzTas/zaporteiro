@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1637",
+    "X-Hmac-Signature": "8720baaf03c16a72f6d5c559277e498d96c417c923476c06d5922a96e0def464"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000002036@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"02FA6D7A69373F568229\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 3931\",\"RecipientAlt\":\"\",\"Sender\":\"10000000002037@lid\",\"SenderAlt\":\"550000002038@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T17:20:01-04:00\",\"Type\":\"event\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"encEventResponseMessage\":{\"encIV\":\"jKJnDsD4W5zN2wIj\",\"encPayload\":\"wSbXm4cHvS3RTEJRb1mj/DLdBDxGjsgEM9oy\",\"eventCreationMessageKey\":{\"ID\":\"EBEA3C232215126CB90D50\",\"fromMe\":false,\"participant\":\"100000000002039@lid\",\"remoteJID\":\"120363000000002036@g.us\"}}},\"NewsletterMeta\":null,\"RawMessage\":{\"encEventResponseMessage\":{\"encIV\":\"jKJnDsD4W5zN2wIj\",\"encPayload\":\"wSbXm4cHvS3RTEJRb1mj/DLdBDxGjsgEM9oy\",\"eventCreationMessageKey\":{\"ID\":\"EBEA3C232215126CB90D50\",\"fromMe\":false,\"participant\":\"100000000002039@lid\",\"remoteJID\":\"120363000000002036@g.us\"}}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

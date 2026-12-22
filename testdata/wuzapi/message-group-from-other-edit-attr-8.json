@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1848",
+    "X-Hmac-Signature": "3aa7289eaee8564fd3da33538b8cb3878ee5e1603774e692df245ec0eb5cc76b"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000000006@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"8\",\"ID\":\"712C0E87C92EF1FB4597\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":true,\"PushName\":\"Fixture Name 1203\",\"RecipientAlt\":\"\",\"Sender\":\"10000000002050@lid\",\"SenderAlt\":\"550000002059@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-12-21T16:40:24-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"messageContextInfo\":{\"deviceListMetadata\":{\"recipientKeyHash\":\"k2ob4U2cJ5cEmw==\",\"recipientTimestamp\":1797885300},\"deviceListMetadataVersion\":2},\"senderKeyDistributionMessage\":{\"axolotlSenderKeyDistributionMessage\":\"GWOHfzeHp0bSscDqzE3pKFDVlCcdJHTWgNuAaKmbw4SFbccvxh0a6lJqWSbNPxn+/L+Qp9PomPnnJyJoUSPWbpUDEQ46IqBCqE8vQlNm\",\"groupID\":\"120363000000000006@g.us\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"messageContextInfo\":{\"deviceListMetadata\":{\"recipientKeyHash\":\"k2ob4U2cJ5cEmw==\",\"recipientTimestamp\":1797885300},\"deviceListMetadataVersion\":2},\"senderKeyDistributionMessage\":{\"axolotlSenderKeyDistributionMessage\":\"GWOHfzeHp0bSscDqzE3pKFDVlCcdJHTWgNuAaKmbw4SFbccvxh0a6lJqWSbNPxn+/L+Qp9PomPnnJyJoUSPWbpUDEQ46IqBCqE8vQlNm\",\"groupID\":\"120363000000000006@g.us\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

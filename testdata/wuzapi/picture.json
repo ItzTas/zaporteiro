@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "202",
+    "X-Hmac-Signature": "cdf06e9ae4442c78d3a3998e8560c0b1cfd325d066d313b79b3ddefd07d26160"
+  },
+  "body": "{\"event\":{\"Author\":\"\",\"JID\":\"10000000002076@lid\",\"PictureID\":\"\",\"Remove\":true,\"Timestamp\":\"2026-11-28T19:10:15-04:00\"},\"instanceName\":\"main\",\"type\":\"Picture\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

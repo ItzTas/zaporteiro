@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1471",
+    "X-Hmac-Signature": "99e9d7a95085122e0d609e0d129c9ac67c179c5063d72cecd0ca80abf563bd97"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000002045@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"DBC1375B38C840293A7A\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":true,\"PushName\":\"Fixture Name 3964\",\"RecipientAlt\":\"\",\"Sender\":\"10000000002046@lid\",\"SenderAlt\":\"550000002047@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-11-29T00:42:40-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"extendedTextMessage\":{\"contextInfo\":{\"pairedMediaType\":0},\"text\":\"sample text 3967\"},\"messageContextInfo\":{\"messageSecret\":\"JzcNTIpM/P0HNq8tchKZ7IsJDlpE+7Slp7CBk9a1p5s=\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"extendedTextMessage\":{\"contextInfo\":{\"pairedMediaType\":0},\"text\":\"sample text 3967\"},\"messageContextInfo\":{\"messageSecret\":\"JzcNTIpM/P0HNq8tchKZ7IsJDlpE+7Slp7CBk9a1p5s=\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

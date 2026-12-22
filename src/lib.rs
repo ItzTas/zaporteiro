@@ -4,6 +4,7 @@ pub mod contract;
 pub mod crypto;
 pub mod envelope;
 pub mod model;
+pub mod provider;
 pub mod rules;
 pub mod secret;
 pub mod store;

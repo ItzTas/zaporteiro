@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "2233",
+    "X-Hmac-Signature": "78a84af8bcc490460cdec15551f1504ba9362e89526d7121c1091e0137ac390b"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"100000000002028@lid\",\"DeviceSentMeta\":{\"DestinationJID\":\"100000000002028@lid\",\"Phash\":\"\"},\"Edit\":\"1\",\"ID\":\"37138857ED332BDEEAB6\",\"IsFromMe\":true,\"IsGroup\":false,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 42\",\"RecipientAlt\":\"550000002029@s.whatsapp.net\",\"Sender\":\"10000000000002@lid\",\"SenderAlt\":\"\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T23:49:08-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"messageContextInfo\":{\"messageSecret\":\"Wtyehh74GEx5Uj/rsP6Ok8xSQn/wFaH050/tpy2rMoo=\"},\"protocolMessage\":{\"editedMessage\":{\"conversation\":\"sample text 4124\"},\"key\":{\"ID\":\"7DA4DE55C2FB4B092F89\",\"fromMe\":true,\"remoteJID\":\"100000000002028@lid\"},\"timestampMS\":1795924147851,\"type\":14}},\"NewsletterMeta\":null,\"RawMessage\":{\"deviceSentMessage\":{\"destinationJID\":\"100000000002028@lid\",\"message\":{\"messageContextInfo\":{\"deviceListMetadata\":{\"recipientTimestamp\":1795905443,\"senderKeyHash\":\"QWbARprKD9VflA==\",\"senderTimestamp\":1795862187},\"deviceListMetadataVersion\":2},\"secretEncryptedMessage\":{\"encIV\":\"UW0Mb/eSt2UkuHYG\",\"encPayload\":\"3pXNI7mcvz2qU3GXLD5vpOeAKsVRIm5pU1GWzBwSITFbIUf0AR9KH9SwN5P04RmQfljwvCiQM4Ef227T07yG4WqlyJz1w6V6FhCHWlTlz0GAhIe2s0B7NH40wIcaLKYJXMpaL/2DtGuh+OwqUhHJ5r//yxhaz6nD/wE1R3gZV4DZG5w0aMi74PE=\",\"secretEncType\":2,\"targetMessageKey\":{\"ID\":\"7DA4DE55C2FB4B092F89\",\"fromMe\":true,\"remoteJID\":\"100000000002028@lid\"}}}},\"messageContextInfo\":{\"deviceListMetadata\":{\"recipientTimestamp\":1795905443,\"senderKeyHash\":\"QWbARprKD9VflA==\",\"senderTimestamp\":1795862187},\"deviceListMetadataVersion\":2}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

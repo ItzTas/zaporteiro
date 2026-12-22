@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "97",
+    "X-Hmac-Signature": "5531fe729472bd7e6961fbb28ab7a05b88bbaac3fc29106ca0bb01895ec0dc76"
+  },
+  "body": "{\"event\":{},\"instanceName\":\"main\",\"type\":\"Connected\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1605",
+    "X-Hmac-Signature": "96b32d5f8e7d4e783156ce53cd91ec09756ddd0fa91bc4b276d0f3c04426f3d5"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000002040@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"F6205837A809A6DAC990539B7799718D\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 578\",\"RecipientAlt\":\"\",\"Sender\":\"100000000000287@lid\",\"SenderAlt\":\"\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T13:16:11-04:00\",\"Type\":\"reaction\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"encReactionMessage\":{\"encIV\":\"5PbNmb8KokHCSAAR\",\"encPayload\":\"QLTS0W5bL6TQI0HcFO8owNt+lja5rAYAllyhUCY=\",\"targetMessageKey\":{\"ID\":\"C1FE47E051D0840EF7BD\",\"fromMe\":false,\"participant\":\"100000000002041@lid\",\"remoteJID\":\"120363000000002040@g.us\"}}},\"NewsletterMeta\":null,\"RawMessage\":{\"encReactionMessage\":{\"encIV\":\"5PbNmb8KokHCSAAR\",\"encPayload\":\"QLTS0W5bL6TQI0HcFO8owNt+lja5rAYAllyhUCY=\",\"targetMessageKey\":{\"ID\":\"C1FE47E051D0840EF7BD\",\"fromMe\":false,\"participant\":\"100000000002041@lid\",\"remoteJID\":\"120363000000002040@g.us\"}}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "117",
+    "X-Hmac-Signature": "c8b011e8f41a0ab1159faece13bbb17fc8335e76c722b39ed3e73e351f2d904d"
+  },
+  "body": "{\"event\":{\"Count\":0},\"instanceName\":\"main\",\"type\":\"OfflineSyncCompleted\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

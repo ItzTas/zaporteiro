@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1438",
+    "X-Hmac-Signature": "631600d61c84c0fae7a5ef53ee2170c9ddc6cebbfd32cc168fcac5ea0dce79f2"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000000006@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"261533F9A5BCADF41555\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"collection\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 1128\",\"RecipientAlt\":\"\",\"Sender\":\"100000000000472@lid\",\"SenderAlt\":\"550000002021@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-11-28T10:55:25-04:00\",\"Type\":\"media\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"albumMessage\":{\"expectedImageCount\":4,\"expectedVideoCount\":0},\"messageContextInfo\":{\"messageSecret\":\"amDa6GNBi8zyK5HEkomycjRBWhd5U49HUlHgJZQteQs=\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"albumMessage\":{\"expectedImageCount\":4,\"expectedVideoCount\":0},\"messageContextInfo\":{\"messageSecret\":\"amDa6GNBi8zyK5HEkomycjRBWhd5U49HUlHgJZQteQs=\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

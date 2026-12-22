@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1707",
+    "X-Hmac-Signature": "2746291caa9e5b861be9713b6fc9902011475bf98025ffe1ece0791ea57c8d19"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"120363000000002023@g.us\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"7477E6B0972BF19E841D\",\"IsFromMe\":false,\"IsGroup\":true,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Fixture Name 3791\",\"RecipientAlt\":\"\",\"Sender\":\"100000000002052@lid\",\"SenderAlt\":\"550000002053@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-11-29T03:28:07-04:00\",\"Type\":\"text\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"extendedTextMessage\":{\"contextInfo\":{\"participant\":\"100000000002024@lid\",\"quotedMessage\":{\"conversation\":\"sample text 3999\"},\"quotedType\":0,\"stanzaID\":\"4AD7348DEC99A7AB5A15\"},\"text\":\"sample text 4001\"},\"messageContextInfo\":{\"messageSecret\":\"GoYxuS/CHVoCOM2bZ1bnWxoJhnRsy4RA/C5it3t7B+Q=\"}},\"NewsletterMeta\":null,\"RawMessage\":{\"extendedTextMessage\":{\"contextInfo\":{\"participant\":\"100000000002024@lid\",\"quotedMessage\":{\"conversation\":\"sample text 3999\"},\"quotedType\":0,\"stanzaID\":\"4AD7348DEC99A7AB5A15\"},\"text\":\"sample text 4001\"},\"messageContextInfo\":{\"messageSecret\":\"GoYxuS/CHVoCOM2bZ1bnWxoJhnRsy4RA/C5it3t7B+Q=\"}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "279",
+    "X-Hmac-Signature": "75afaeb050bf22778ee4fd4c46c677e98040d5f97edb0d391df0f525f35727d3"
+  },
+  "body": "{\"event\":{\"BusinessName\":\"\",\"ID\":\"550000000011:10@s.whatsapp.net\",\"LID\":\"10000000000002:10@lid\",\"Platform\":\"iphone\",\"Props\":{\"isChatDbLidMigrated\":true,\"isSyncdSnapshotRecoveryEnabled\":true}},\"instanceName\":\"main\",\"type\":\"PairSuccess\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}
