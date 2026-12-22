@@ -406,14 +406,23 @@ fn unparseable(reason: impl Display) -> WebhookError {
     WebhookError::Unparseable(reason.to_string())
 }
 
+fn invalid_json(error: serde_json::Error) -> WebhookError {
+    unparseable(format!(
+        "invalid JSON ({:?}) at line {} column {}",
+        error.classify(),
+        error.line(),
+        error.column()
+    ))
+}
+
 pub(super) fn parse(
     account: &Account,
     body: &[u8],
     received_at: Timestamp,
 ) -> Result<Vec<Envelope>, WebhookError> {
     let text = std::str::from_utf8(body).map_err(unparseable)?;
-    let raw = RawValue::from_string(text.to_owned()).map_err(unparseable)?;
-    let webhook: Webhook = serde_json::from_str(raw.get()).map_err(unparseable)?;
+    let raw = RawValue::from_string(text.to_owned()).map_err(invalid_json)?;
+    let webhook: Webhook = serde_json::from_str(raw.get()).map_err(invalid_json)?;
     let parsed = parse_event(&webhook)?;
     let kind = parsed.event_kind();
     let timestamp = parsed.timestamp.unwrap_or(received_at);
@@ -464,7 +473,7 @@ fn parse_event(webhook: &Webhook) -> Result<Parsed, WebhookError> {
 
 fn event_of<T: for<'de> Deserialize<'de>>(event: Option<&RawValue>) -> Result<T, WebhookError> {
     let event = event.ok_or_else(|| unparseable("the webhook has no event"))?;
-    serde_json::from_str(event.get()).map_err(unparseable)
+    serde_json::from_str(event.get()).map_err(invalid_json)
 }
 
 fn chat_hint(event: Option<&RawValue>) -> Option<ChatId> {
@@ -1461,5 +1470,18 @@ mod tests {
         .unwrap();
         assert_eq!(envelope.kind, EventKind::Other);
         assert_eq!(envelope.chat, Some(ChatId(GROUP.to_owned())));
+    }
+
+    #[tokio::test]
+    async fn unparseable_reason_does_not_quote_the_body() {
+        let result = parse_edited("message-conversation-group-from-other", |body| {
+            body["event"]["Info"]["IsFromMe"] = json!("distinctive-secret-text");
+        })
+        .await;
+        let Err(WebhookError::Unparseable(reason)) = result else {
+            panic!("expected Unparseable");
+        };
+        assert!(!reason.contains("distinctive-secret-text"), "{reason}");
+        assert!(reason.contains("line"), "{reason}");
     }
 }
