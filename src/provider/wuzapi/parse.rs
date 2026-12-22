@@ -54,6 +54,12 @@ struct Info {
     timestamp: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct UndecryptableEvent {
+    info: Info,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Content {
@@ -450,6 +456,7 @@ fn parse_event(webhook: &Webhook) -> Result<Parsed, WebhookError> {
     match kind {
         MESSAGE_TYPE => parse_message(event_of::<MessageEvent>(event)?),
         "ReadReceipt" => parse_receipt(kind, event_of::<ReceiptEvent>(event)?),
+        "UndecryptableMessage" => parse_undecryptable(kind, event_of::<UndecryptableEvent>(event)?),
         "GroupInfo" => parse_group_info(kind, event_of::<GroupInfoEvent>(event)?),
         _ => Ok(Parsed::other(kind, chat_hint(event))),
     }
@@ -513,9 +520,8 @@ fn parse_time(text: Option<&str>) -> Option<Timestamp> {
 fn parse_message(event: MessageEvent) -> Result<Parsed, WebhookError> {
     const NEWSLETTER_ADMIN_EDIT: &str = "3";
     let info = event.info;
-    let chat = required_chat(info.chat)?;
     let content = event.message.unwrap_or_default().unwrap_album_child();
-    let mut parsed = match classify(&content) {
+    let parsed = match classify(&content) {
         Some((event::Kind::Message(_), text)) if info.edit == NEWSLETTER_ADMIN_EDIT => Parsed {
             text: text.clone(),
             ..Parsed::new(event::Kind::MessageEdit(v1::MessageEdit {
@@ -529,7 +535,18 @@ fn parse_message(event: MessageEvent) -> Result<Parsed, WebhookError> {
         },
         None => Parsed::other(MESSAGE_TYPE, None),
     };
-    parsed.chat = Some(chat);
+    with_info(parsed, info)
+}
+
+fn parse_undecryptable(
+    wuzapi_type: &str,
+    event: UndecryptableEvent,
+) -> Result<Parsed, WebhookError> {
+    with_info(Parsed::other(wuzapi_type, None), event.info)
+}
+
+fn with_info(mut parsed: Parsed, info: Info) -> Result<Parsed, WebhookError> {
+    parsed.chat = Some(required_chat(info.chat)?);
     parsed.sender = sender_proto(&info.sender_alt, &info.sender, &info.push_name);
     parsed.message_id = info.id;
     parsed.timestamp = parse_time(info.timestamp.as_deref());
@@ -1291,17 +1308,32 @@ mod tests {
     #[tokio::test]
     async fn unmapped_types_are_other_with_the_chat_when_the_event_names_one() {
         let cases = [
-            ("call-offer", "CallOffer", None),
-            ("pair-success", "PairSuccess", None),
-            ("offline-sync-completed", "OfflineSyncCompleted", None),
-            ("chat-presence", "ChatPresence", Some(GROUP)),
+            ("call-offer", "CallOffer", None, None, false),
+            ("pair-success", "PairSuccess", None, None, false),
+            (
+                "offline-sync-completed",
+                "OfflineSyncCompleted",
+                None,
+                None,
+                false,
+            ),
+            ("chat-presence", "ChatPresence", Some(GROUP), None, false),
+            (
+                "undecryptable-message",
+                "UndecryptableMessage",
+                Some("10000000002077@lid"),
+                Some("10000000000002@lid"),
+                true,
+            ),
             (
                 "joined-group",
                 "JoinedGroup",
                 Some("120363000000000008@g.us"),
+                None,
+                false,
             ),
         ];
-        for (name, wuzapi_type, chat) in cases {
+        for (name, wuzapi_type, chat, sender, from_me) in cases {
             let envelope = parse_fixture(name).await;
             assert_eq!(envelope.kind, EventKind::Other, "{name}");
             assert_eq!(envelope.account_kind, None, "{name}");
@@ -1310,7 +1342,12 @@ mod tests {
                 chat.map(|id| ChatId(id.to_owned())),
                 "{name}"
             );
-            assert_eq!(envelope.sender, None, "{name}");
+            assert_eq!(
+                envelope.sender,
+                sender.map(|id| ChatId(id.to_owned())),
+                "{name}"
+            );
+            assert_eq!(envelope.from_me, from_me, "{name}");
             let Some(event::Kind::Other(other)) = &envelope.event.kind else {
                 panic!("not other: {name}");
             };
