@@ -808,19 +808,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn verifies_hmac_header() {
-        let mut checked = 0;
-        for entry in std::fs::read_dir(fixture_dir()).unwrap() {
-            let name = entry.unwrap().path();
-            let fixture: Fixture = serde_json::from_slice(&std::fs::read(&name).unwrap()).unwrap();
-            let result = deliver(&fixture_headers(&fixture), &fixture.body).await;
-            assert!(result.is_ok(), "{}: {result:?}", name.display());
-            checked += 1;
-        }
-        assert!(checked > 0);
-    }
-
-    #[tokio::test]
     async fn a_flipped_byte_is_a_bad_signature() {
         let fixture = load("message-conversation-group-from-other");
         let flipped = fixture.body.replacen("sample", "samplf", 1);
@@ -928,6 +915,11 @@ mod tests {
             v1::ChatKind::Direct as i32
         );
         assert_eq!(envelope.text.as_deref(), Some("sample text 3959"));
+        assert_eq!(
+            envelope.sender,
+            Some(ChatId("550000000003@s.whatsapp.net".to_owned()))
+        );
+        assert!(!envelope.from_me);
     }
 
     #[tokio::test]
@@ -1045,7 +1037,7 @@ mod tests {
                 .unwrap()
                 .remove("audioStickerMessage");
             message["stickerMessage"] = sticker;
-            body["event"]["IsLottieSticker"] = json!(false);
+            body["event"]["IsAudioSticker"] = json!(true);
         })
         .await
         .unwrap();
@@ -1180,13 +1172,20 @@ mod tests {
 
     #[tokio::test]
     async fn participant_changes_and_subject_changes() {
-        let cases = [
-            ("group-info-join", "120363000000000008@g.us", "added"),
-            ("group-info-leave", "120363000000000014@g.us", "removed"),
-            ("group-info-promote", "120363000000000008@g.us", "promoted"),
-            ("group-info-demote", "120363000000000008@g.us", "demoted"),
+        type Listed = fn(&v1::GroupChange) -> &Vec<String>;
+        let cases: [(&str, &str, Listed); 4] = [
+            ("group-info-join", "120363000000000008@g.us", |c| &c.added),
+            ("group-info-leave", "120363000000000014@g.us", |c| {
+                &c.removed
+            }),
+            ("group-info-promote", "120363000000000008@g.us", |c| {
+                &c.promoted
+            }),
+            ("group-info-demote", "120363000000000008@g.us", |c| {
+                &c.demoted
+            }),
         ];
-        for (name, chat, field) in cases {
+        for (name, chat, listed) in cases {
             let envelope = parse_fixture(name).await;
             assert_eq!(envelope.kind, EventKind::GroupChange, "{name}");
             assert_eq!(envelope.chat, Some(ChatId(chat.to_owned())), "{name}");
@@ -1198,12 +1197,7 @@ mod tests {
             let Some(event::Kind::GroupChange(change)) = &envelope.event.kind else {
                 panic!("not a group change: {name}");
             };
-            let listed = match field {
-                "added" => &change.added,
-                "removed" => &change.removed,
-                "promoted" => &change.promoted,
-                _ => &change.demoted,
-            };
+            let listed = listed(change);
             assert_eq!(listed.len(), 1, "{name}");
             assert!(listed[0].ends_with("@lid"), "{name}");
         }
@@ -1400,20 +1394,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn every_fixture_keeps_its_whole_body_as_raw() {
+    async fn every_fixture_verifies_and_keeps_its_whole_body_as_raw() {
+        let mut checked = 0;
         for entry in std::fs::read_dir(fixture_dir()).unwrap() {
             let path = entry.unwrap().path();
             let fixture: Fixture = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
             let mut envelopes = deliver(&fixture_headers(&fixture), &fixture.body)
                 .await
-                .unwrap();
+                .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
             assert_eq!(
                 envelopes.remove(0).raw.get(),
                 fixture.body,
                 "{}",
                 path.display()
             );
+            checked += 1;
         }
+        assert_eq!(checked, 81);
     }
 
     #[tokio::test]
