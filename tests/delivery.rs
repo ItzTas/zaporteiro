@@ -352,6 +352,35 @@ async fn full_queue_drops_oldest_for_that_bot_only() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn sync_bots_updates_a_kept_bot_in_place() {
+    let Some(h) = harness(256).await else { return };
+    let (old_url, mut old_received) = FakeBot::start(Behavior::Ok).await;
+    let (new_url, mut new_received) = FakeBot::start(Behavior::Ok).await;
+    let original = bot("alpha", Some(old_url), Format::Canonical);
+    h.store.upsert_bot(&original).await.unwrap();
+    h.dispatcher.sync_bots(std::slice::from_ref(&original));
+    h.dispatcher.enqueue(&original, envelope("before"));
+    rows_for(&h.store, "alpha", 1).await;
+    let mut rotated = bot("alpha", Some(new_url), Format::Raw(ProviderKind::WuzApi));
+    rotated.signing_secret = Secret::new("rotated-secret".to_owned());
+
+    h.dispatcher.sync_bots(std::slice::from_ref(&rotated));
+    h.dispatcher.enqueue(&rotated, envelope("after"));
+
+    rows_for(&h.store, "alpha", 2).await;
+    taken(&mut old_received, "the delivery before the update");
+    assert!(old_received.try_recv().is_err());
+    let request = taken(&mut new_received, "the delivery after the update");
+    assert!(verify(
+        &rotated.signing_secret,
+        request.body.as_bytes(),
+        &request.signature
+    ));
+    assert_eq!(json(&request.body)["raw"]["text"], "after");
+    assert_eq!(h.dispatcher.stats()[&bot_id("alpha")].delivered, 2);
+}
+
+#[tokio::test(start_paused = true)]
 async fn bot_without_delivery_is_never_enqueued() {
     let Some(h) = harness(256).await else { return };
     let commands_only = bot("commands", None, Format::Canonical);
