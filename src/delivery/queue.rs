@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use pbjson_types::Timestamp as ProtoTimestamp;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -15,7 +14,7 @@ use crate::envelope::Envelope;
 use crate::model::{Bot, BotId, DeliveryTarget, Format};
 use crate::secret::Secret;
 use crate::store::{DeliveryLogRow, DeliveryStatus, Store};
-use crate::timestamp::Clock;
+use crate::timestamp::{Clock, to_proto};
 
 pub struct QueueSettings {
     pub capacity: usize,
@@ -279,10 +278,7 @@ fn build_body(job: &Job, format: Format) -> Result<String, serde_json::Error> {
         schema_version: SCHEMA_VERSION,
         account_id: envelope.account.0.clone(),
         provider: envelope.provider.to_string(),
-        received_at: Some(ProtoTimestamp {
-            seconds: envelope.received_at.as_second(),
-            nanos: envelope.received_at.subsec_nanosecond(),
-        }),
+        received_at: Some(to_proto(envelope.received_at)),
         event: with_event.then(|| envelope.event.clone()),
     };
     delivery_json(&delivery, with_raw.then_some(&*envelope.raw))

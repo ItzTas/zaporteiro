@@ -10,6 +10,7 @@ use crate::contract::v1::{self, event};
 use crate::envelope::{AccountEventKind, Envelope, EventKind};
 use crate::model::{Account, ChatId, ChatKind, ProviderKind};
 use crate::provider::WebhookError;
+use crate::timestamp::to_proto;
 
 const ACCOUNT_TYPES: [(&str, AccountEventKind); 5] = [
     ("Connected", AccountEventKind::Connected),
@@ -434,10 +435,7 @@ pub(super) fn parse(
         chat: parsed.chat.as_ref().map(chat_proto),
         sender: parsed.sender,
         message_id: parsed.message_id,
-        timestamp: Some(pbjson_types::Timestamp {
-            seconds: timestamp.as_second(),
-            nanos: timestamp.subsec_nanosecond(),
-        }),
+        timestamp: Some(to_proto(timestamp)),
         from_me: parsed.from_me,
         kind: Some(parsed.payload),
     };
