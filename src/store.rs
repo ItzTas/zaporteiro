@@ -66,6 +66,12 @@ pub struct NewRoute {
     pub enabled: bool,
 }
 
+pub struct Routing {
+    pub accounts: Vec<Account>,
+    pub bots: Vec<Bot>,
+    pub rules: RuleSet,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeliveryStatus {
     Delivered,
@@ -151,6 +157,10 @@ impl Store {
 
     pub async fn accounts(&self) -> Result<Vec<Account>> {
         let client = self.pool.get().await?;
+        self.read_accounts(&**client).await
+    }
+
+    async fn read_accounts(&self, client: &impl GenericClient) -> Result<Vec<Account>> {
         let rows = client
             .query(
                 "SELECT id, provider, base_url, token, webhook_secret, enabled FROM accounts ORDER BY id",
@@ -346,7 +356,7 @@ impl Store {
         Ok(())
     }
 
-    pub async fn load_rule_set(&self) -> Result<RuleSet> {
+    pub async fn load_routing(&self) -> Result<Routing> {
         let mut client = self.pool.get().await?;
         let tx = client
             .build_transaction()
@@ -354,10 +364,20 @@ impl Store {
             .read_only(true)
             .start()
             .await?;
-        let reads = tokio::try_join!(self.read_bots(&*tx), read_routes(&*tx), read_grants(&*tx));
+        let reads = tokio::try_join!(
+            self.read_accounts(&*tx),
+            self.read_bots(&*tx),
+            read_routes(&*tx),
+            read_grants(&*tx)
+        );
         tx.commit().await?;
-        let (bots, routes, grants) = reads?;
-        Ok(RuleSet::new(routes, grants, &bots))
+        let (accounts, bots, routes, grants) = reads?;
+        let rules = RuleSet::new(routes, grants, &bots);
+        Ok(Routing {
+            accounts,
+            bots,
+            rules,
+        })
     }
 
     pub async fn log_delivery(&self, row: &DeliveryLogRow) -> Result<()> {

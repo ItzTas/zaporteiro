@@ -266,7 +266,7 @@ async fn route_round_trip_keeps_conditions() {
 }
 
 #[tokio::test]
-async fn load_rule_set_reflects_writes() {
+async fn load_routing_reflects_writes() {
     let Some(db) = TestDb::create().await else {
         return;
     };
@@ -288,8 +288,13 @@ async fn load_rule_set_reflects_writes() {
         .await
         .unwrap();
 
-    let rules = store.load_rule_set().await.unwrap();
+    let routing = store.load_routing().await.unwrap();
 
+    let account_ids: Vec<_> = routing.accounts.iter().map(|account| &account.id).collect();
+    let bot_ids: Vec<_> = routing.bots.iter().map(|bot| &bot.id).collect();
+    assert_eq!(account_ids, [&account_id()]);
+    assert_eq!(bot_ids, [&bot_id("alpha"), &bot_id("beta")]);
+    let rules = routing.rules;
     assert_eq!(
         rules.targets(&message_in(GROUP)).bots,
         BTreeSet::from([bot_id("alpha")])
@@ -302,14 +307,14 @@ async fn load_rule_set_reflects_writes() {
     route.enabled = false;
     store.update_route(&route).await.unwrap();
 
-    let rules = store.load_rule_set().await.unwrap();
+    let rules = store.load_routing().await.unwrap().rules;
 
     assert_eq!(route.id, id);
     assert!(rules.targets(&message_in(GROUP)).bots.is_empty());
 }
 
 #[tokio::test]
-async fn load_rule_set_names_a_route_whose_conditions_no_longer_validate() {
+async fn load_routing_names_a_route_whose_conditions_no_longer_validate() {
     let Some(db) = TestDb::create().await else {
         return;
     };
@@ -331,7 +336,9 @@ async fn load_rule_set_names_a_route_whose_conditions_no_longer_validate() {
         .await
         .unwrap();
 
-    let error = store.load_rule_set().await.unwrap_err();
+    let Err(error) = store.load_routing().await else {
+        panic!("expected the invalid route to be rejected");
+    };
 
     assert!(error.to_string().contains(&format!("route {}", id.0)));
 }

@@ -18,7 +18,7 @@ use crate::inbound;
 use crate::model::{Account, AccountId, Bot, BotId};
 use crate::provider::Providers;
 use crate::rules::RuleSet;
-use crate::store::{Store, StoreError};
+use crate::store::{Routing, Store, StoreError};
 use crate::timestamp::{Clock, system_clock};
 
 const CONFLICT_WARNING_INTERVAL: SignedDuration = SignedDuration::from_hours(1);
@@ -87,8 +87,11 @@ impl AppState {
     pub async fn reload(&self) -> Result<(), StoreError> {
         let _reloading = self.0.reloading.lock().await;
         let store = &self.0.store;
-        let (accounts, bots, rules) =
-            tokio::try_join!(store.accounts(), store.bots(), store.load_rule_set())?;
+        let Routing {
+            accounts,
+            bots,
+            rules,
+        } = store.load_routing().await?;
         self.0.dispatcher.sync_bots(&bots);
         let snapshot = Snapshot {
             accounts: accounts
