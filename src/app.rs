@@ -59,6 +59,7 @@ struct Inner {
     providers: Providers,
     clock: Clock,
     snapshot: RwLock<Arc<Snapshot>>,
+    reloading: tokio::sync::Mutex<()>,
     conflicts_warned: Mutex<HashMap<(AccountId, BotId), Timestamp>>,
 }
 
@@ -78,11 +79,13 @@ impl AppState {
             providers,
             clock,
             snapshot: RwLock::new(Arc::new(Snapshot::empty())),
+            reloading: tokio::sync::Mutex::new(()),
             conflicts_warned: Mutex::new(HashMap::new()),
         }))
     }
 
     pub async fn reload(&self) -> Result<(), StoreError> {
+        let _reloading = self.0.reloading.lock().await;
         let store = &self.0.store;
         let (accounts, bots, rules) =
             tokio::try_join!(store.accounts(), store.bots(), store.load_rule_set())?;
