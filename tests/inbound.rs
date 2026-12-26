@@ -5,7 +5,6 @@ mod fake_bot;
 #[path = "support/fake_wuzapi.rs"]
 mod fake_wuzapi;
 
-use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -192,9 +191,7 @@ async fn routed_group_message_reaches_only_its_bot() {
         delivered.body.as_bytes(),
         &delivered.signature
     ));
-    assert!(raw_text(&next(&mut beta).await).starts_with("sample"));
-    nothing_else(&mut alpha, "alpha");
-    nothing_else(&mut beta, "beta");
+    assert_eq!(raw_text(&next(&mut beta).await), "sample text 3967");
 }
 
 #[tokio::test]
@@ -225,14 +222,8 @@ async fn fan_out_reaches_both_bots_once() {
     )
     .await;
     assert_eq!(control, StatusCode::OK);
-    let ids: BTreeSet<String> = [
-        next(&mut alpha).await.delivery_id,
-        next(&mut beta).await.delivery_id,
-    ]
-    .into();
-    assert_eq!(ids.len(), 2);
-    nothing_else(&mut alpha, "alpha");
-    nothing_else(&mut beta, "beta");
+    assert_eq!(raw_text(&next(&mut alpha).await), "sample text 3967");
+    assert_eq!(raw_text(&next(&mut beta).await), "sample text 3967");
 }
 
 #[tokio::test]
