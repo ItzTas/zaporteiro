@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 use anyhow::Context;
@@ -14,14 +14,13 @@ use crate::crypto::SecretBox;
 use crate::delivery::Deliveries;
 use crate::delivery::http::HttpDelivery;
 use crate::delivery::queue::{Dispatcher, QueueSettings};
-use crate::inbound;
+use crate::inbound::{self, ConflictLimiter};
 use crate::model::{Account, AccountId, Bot, BotId};
 use crate::provider::Providers;
 use crate::rules::RuleSet;
 use crate::store::{Routing, Store, StoreError};
 use crate::timestamp::{Clock, system_clock};
 
-const CONFLICT_WARNING_INTERVAL: SignedDuration = SignedDuration::from_hours(1);
 const LOG_TRIM_INTERVAL: Duration = Duration::from_secs(3600);
 const DELIVERY_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -60,7 +59,7 @@ struct Inner {
     clock: Clock,
     snapshot: RwLock<Arc<Snapshot>>,
     reloading: tokio::sync::Mutex<()>,
-    conflicts_warned: Mutex<HashMap<(AccountId, BotId), Timestamp>>,
+    conflicts: ConflictLimiter,
 }
 
 #[derive(Clone)]
@@ -80,7 +79,7 @@ impl AppState {
             clock,
             snapshot: RwLock::new(Arc::new(Snapshot::empty())),
             reloading: tokio::sync::Mutex::new(()),
-            conflicts_warned: Mutex::new(HashMap::new()),
+            conflicts: ConflictLimiter::default(),
         }))
     }
 
@@ -135,20 +134,8 @@ impl AppState {
         (self.0.clock)()
     }
 
-    pub(crate) fn conflict_due(&self, account: &AccountId, bot: &BotId, now: Timestamp) -> bool {
-        let mut warned = self
-            .0
-            .conflicts_warned
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let key = (account.clone(), bot.clone());
-        let due = warned
-            .get(&key)
-            .is_none_or(|last| now.duration_since(*last) >= CONFLICT_WARNING_INTERVAL);
-        if due {
-            warned.insert(key, now);
-        }
-        due
+    pub(crate) fn conflicts(&self) -> &ConflictLimiter {
+        &self.0.conflicts
     }
 }
 

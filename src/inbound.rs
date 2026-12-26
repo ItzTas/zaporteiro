@@ -1,13 +1,34 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
+use jiff::{SignedDuration, Timestamp};
 
 use crate::app::{AppState, Snapshot};
 use crate::envelope::Envelope;
 use crate::model::{AccountId, BotId};
 use crate::provider::{Provider, WebhookError};
+
+const CONFLICT_WARNING_INTERVAL: SignedDuration = SignedDuration::from_hours(1);
+
+#[derive(Default)]
+pub(crate) struct ConflictLimiter(Mutex<HashMap<(AccountId, BotId), Timestamp>>);
+
+impl ConflictLimiter {
+    fn due(&self, account: &AccountId, bot: &BotId, now: Timestamp) -> bool {
+        let mut warned = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = (account.clone(), bot.clone());
+        let due = warned
+            .get(&key)
+            .is_none_or(|last| now.duration_since(*last) >= CONFLICT_WARNING_INTERVAL);
+        if due {
+            warned.insert(key, now);
+        }
+        due
+    }
+}
 
 pub async fn webhook(
     State(state): State<AppState>,
@@ -74,7 +95,7 @@ fn count_unmatched(state: &AppState, envelope: &Envelope) {
 
 fn warn_format_conflict(state: &AppState, envelope: &Envelope, bot: &BotId) {
     let now = state.now();
-    if !state.conflict_due(&envelope.account, bot, now) {
+    if !state.conflicts().due(&envelope.account, bot, now) {
         return;
     }
     tracing::warn!(
@@ -83,4 +104,45 @@ fn warn_format_conflict(state: &AppState, envelope: &Envelope, bot: &BotId) {
         provider = %envelope.provider,
         "event not delivered: the bot's format does not accept this provider"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::{SignedDuration, Timestamp};
+
+    use super::ConflictLimiter;
+    use crate::model::{AccountId, BotId};
+
+    fn account(id: &str) -> AccountId {
+        AccountId(id.to_owned())
+    }
+
+    fn bot(id: &str) -> BotId {
+        BotId(id.to_owned())
+    }
+
+    fn after(seconds: i64) -> Timestamp {
+        Timestamp::UNIX_EPOCH + SignedDuration::from_secs(seconds)
+    }
+
+    #[test]
+    fn conflict_warning_is_due_once_per_hour() {
+        let limiter = ConflictLimiter::default();
+        let (main, alpha) = (account("main"), bot("alpha"));
+
+        assert!(limiter.due(&main, &alpha, after(0)));
+        assert!(!limiter.due(&main, &alpha, after(0)));
+        assert!(!limiter.due(&main, &alpha, after(3599)));
+        assert!(limiter.due(&main, &alpha, after(3600)));
+        assert!(!limiter.due(&main, &alpha, after(3601)));
+    }
+
+    #[test]
+    fn conflict_warnings_are_limited_per_account_and_bot() {
+        let limiter = ConflictLimiter::default();
+
+        assert!(limiter.due(&account("main"), &bot("alpha"), after(0)));
+        assert!(limiter.due(&account("main"), &bot("beta"), after(0)));
+        assert!(limiter.due(&account("other"), &bot("alpha"), after(0)));
+    }
 }
