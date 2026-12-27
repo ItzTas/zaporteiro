@@ -598,11 +598,19 @@ async fn chat_picker_survives_a_provider_failure() {
     assert!(loading.body.contains(&selected), "{}", loading.body);
     assert_eq!(picker.status, StatusCode::OK);
     assert!(!picker.body.contains("selected"), "{}", picker.body);
-    assert!(picker.body.contains("could not be loaded"));
+    assert!(
+        picker
+            .body
+            .contains(r#"role="alert">The group names could not be loaded"#)
+    );
     assert!(!picker.body.contains("hx-get"), "{}", picker.body);
     let failed = h.get(&session, &path).await;
     assert!(failed.body.contains(&selected), "{}", failed.body);
-    assert!(failed.body.contains("could not be loaded"));
+    assert!(
+        failed
+            .body
+            .contains(r#"role="alert">The group names could not be loaded"#)
+    );
     assert!(!failed.body.contains("/accounts/main/chats"));
     let answer = h
         .post(&session, &path, &borrowed(&submitted(&failed.body)))
@@ -675,6 +683,10 @@ async fn the_route_list_keeps_the_ids_when_the_provider_fails() {
 
     assert_eq!(loaded.status, StatusCode::OK);
     assert!(loaded.body.contains(GROUP));
-    assert!(loaded.body.contains("could not be loaded"));
+    assert!(
+        loaded
+            .body
+            .contains(r#"role="alert">The group names could not be loaded"#)
+    );
     assert!(!loaded.body.contains("hx-get"), "{}", loaded.body);
 }

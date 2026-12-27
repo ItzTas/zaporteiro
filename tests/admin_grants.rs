@@ -721,6 +721,7 @@ async fn a_load_that_fails_answers_in_its_own_place() {
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{path}");
         assert_eq!(answer.header("hx-retarget"), "this", "{path}");
         assert_eq!(answer.header("hx-reswap"), "outerHTML", "{path}");
+        assert!(answer.body.contains(r#" role="alert">"#), "{path}");
     }
     let page = h.get(&session, "/accounts/ghost/grants/alpha").await;
     let written = h

@@ -286,7 +286,9 @@ async fn account_status_shows_why_the_provider_cannot_be_reached() {
 
         assert_eq!(answer.status, StatusCode::OK);
         assert!(
-            answer.body.contains(&format!("Could not check: {class}")),
+            answer
+                .body
+                .contains(&format!(r#"role="alert">Could not check: {class}"#)),
             "{}",
             answer.body
         );

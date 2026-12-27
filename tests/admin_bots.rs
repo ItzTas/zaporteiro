@@ -483,7 +483,7 @@ async fn an_error_on_a_direct_visit_is_a_whole_page() {
     assert_eq!(swapped.status, StatusCode::NOT_FOUND);
     assert_eq!(
         swapped.body,
-        r#"<p class="error card">That no longer exists. Reload the page.</p>"#
+        r#"<p class="error card" role="alert">That no longer exists. Reload the page.</p>"#
     );
 }
 

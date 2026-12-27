@@ -14,4 +14,4 @@
         {% endif %}
         {{ field::problem(prefix, "chat", error) }}
 {% endmacro %}
-{% macro status(prefix, failed, out_of_band) %}<p id="{{ prefix }}-chat-names" class="hint"{% if out_of_band %} hx-swap-oob="true"{% endif %}>{% if failed %}The group names could not be loaded. Type the id below instead.{% endif %}</p>{% endmacro %}
+{% macro status(prefix, failed, out_of_band) %}<p id="{{ prefix }}-chat-names" class="hint"{% if out_of_band %} hx-swap-oob="true"{% endif %}{% if failed %} role="alert"{% endif %}>{% if failed %}The group names could not be loaded. Type the id below instead.{% endif %}</p>{% endmacro %}
