@@ -30,7 +30,7 @@ use zaporteiro::identity::{LidPhone, look_up_lids};
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
-use zaporteiro::provider::Providers;
+use zaporteiro::provider::{LookupError, Provider, Providers};
 use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::{NewRoute, Store};
@@ -611,4 +611,75 @@ async fn an_account_created_again_learns_and_saves_its_pairs_anew() {
     post(&app, "main", &body).await;
 
     h.saved(&[pair(FIRST_LID)]).await;
+}
+
+#[tokio::test]
+async fn a_lookup_reads_each_kind_of_provider_answer() {
+    let plain = lookup_path(PHONE);
+    let paired = || Ok(Some(LidPhone::new(FIRST_LID, PHONE).unwrap()));
+    let device_lid = "100000000000001:5@lid";
+    let cases = [
+        (
+            "",
+            PHONE,
+            (StatusCode::INTERNAL_SERVER_ERROR, String::new()),
+            plain.clone(),
+            Err(LookupError::Status(500)),
+        ),
+        (
+            "",
+            PHONE,
+            (StatusCode::UNAUTHORIZED, String::new()),
+            plain.clone(),
+            Err(LookupError::Status(401)),
+        ),
+        (
+            "",
+            PHONE,
+            (StatusCode::OK, "{".to_owned()),
+            plain.clone(),
+            Err(LookupError::InvalidResponse),
+        ),
+        ("", PHONE, lid_answer(device_lid), plain.clone(), paired()),
+        (
+            "",
+            PHONE,
+            lid_answer(PHONE),
+            plain,
+            Err(LookupError::InvalidResponse),
+        ),
+        (
+            "deep/prefix",
+            PHONE,
+            lid_answer(FIRST_LID),
+            format!("/api/deep/prefix/user/lid/{PHONE}"),
+            paired(),
+        ),
+        (
+            "",
+            "55/00?00@s.whatsapp.net",
+            (StatusCode::NOT_FOUND, String::new()),
+            lookup_path("55%2F00%3F00@s.whatsapp.net"),
+            Ok(None),
+        ),
+    ];
+    let providers = Providers::new(reqwest::Client::new());
+    let wuzapi = providers.for_kind(ProviderKind::WuzApi);
+
+    for (prefix, phone, answer, path, expected) in cases {
+        let (base_url, mut lookups) = FakeWuzApiServer::start(move |_| Some(answer.clone())).await;
+        let account = Account {
+            base_url: base_url.join(prefix).unwrap(),
+            ..account("main")
+        };
+
+        let found = bounded(
+            "the lookup answer",
+            wuzapi.lookup_lid(&account, &ChatId(phone.to_owned())),
+        )
+        .await;
+
+        assert_eq!(requested(&mut lookups).await, path);
+        assert_eq!(found, expected, "{path}");
+    }
 }
