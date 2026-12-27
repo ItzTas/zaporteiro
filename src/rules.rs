@@ -4,6 +4,7 @@ use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
 use crate::envelope::{AccountEventKind, Envelope, EventKind};
+use crate::identity::LidMap;
 use crate::model::{AccountId, Bot, BotId, ChatId, ChatKind, Format, RouteId};
 
 #[derive(Debug, thiserror::Error)]
@@ -25,11 +26,11 @@ pub enum ChatMatcher {
 }
 
 impl ChatMatcher {
-    fn matches(&self, chat: Option<&ChatId>) -> bool {
+    fn matches(&self, chat: Option<&ChatId>, lids: &LidMap) -> bool {
         match (self, chat) {
             (ChatMatcher::Account, chat) => chat.is_none(),
             (_, None) => false,
-            (ChatMatcher::Chat(id), Some(chat)) => id == chat,
+            (ChatMatcher::Chat(id), Some(chat)) => lids.same_person(id, chat),
             (ChatMatcher::AllGroups, Some(chat)) => chat.kind() == ChatKind::Group,
             (ChatMatcher::AllDirect, Some(chat)) => chat.kind() == ChatKind::Direct,
         }
@@ -158,7 +159,7 @@ impl CompiledConditions {
         &self.source
     }
 
-    fn matches(&self, env: &Envelope) -> bool {
+    fn matches(&self, env: &Envelope, lids: &LidMap) -> bool {
         let conditions = &self.source;
         if env.from_me && !conditions.include_from_me {
             return false;
@@ -166,18 +167,17 @@ impl CompiledConditions {
         if !self.accepts_kind(env.kind) || !self.accepts_account_kind(env) {
             return false;
         }
-        if env
-            .sender
-            .as_ref()
-            .is_some_and(|sender| conditions.sender_block.contains(sender))
-        {
+        let sender = env.sender.as_ref();
+        let listed = |list: &BTreeSet<ChatId>| {
+            sender.is_some_and(|sender| list.iter().any(|id| lids.same_person(id, sender)))
+        };
+        if listed(&conditions.sender_block) {
             return false;
         }
-        if let Some(allow) = &conditions.sender_allow
-            && !env
-                .sender
-                .as_ref()
-                .is_some_and(|sender| allow.contains(sender))
+        if conditions
+            .sender_allow
+            .as_ref()
+            .is_some_and(|allow| !listed(allow))
         {
             return false;
         }
@@ -269,7 +269,7 @@ impl RuleSet {
         }
     }
 
-    pub fn targets(&self, env: &Envelope) -> Targets {
+    pub fn targets(&self, env: &Envelope, lids: &LidMap) -> Targets {
         let mut targets = Targets::default();
         let Some(routes) = self.routes.get(&env.account) else {
             return targets;
@@ -277,7 +277,8 @@ impl RuleSet {
         let reached = routes
             .iter()
             .filter(|route| {
-                route.matcher.matches(env.chat.as_ref()) && route.conditions.matches(env)
+                route.matcher.matches(env.chat.as_ref(), lids)
+                    && route.conditions.matches(env, lids)
             })
             .flat_map(|route| &route.bots);
         for bot in reached {
@@ -293,10 +294,10 @@ impl RuleSet {
         targets
     }
 
-    pub fn may_send(&self, bot: &BotId, account: &AccountId, chat: &ChatId) -> bool {
+    pub fn may_send(&self, bot: &BotId, account: &AccountId, chat: &ChatId, lids: &LidMap) -> bool {
         self.grants_of(bot, account)
             .iter()
-            .any(|matcher| matcher.matches(Some(chat)))
+            .any(|matcher| matcher.matches(Some(chat), lids))
     }
 
     pub fn has_any_grant(&self, bot: &BotId, account: &AccountId) -> bool {
@@ -313,6 +314,7 @@ impl RuleSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::identity::LidPhone;
     use crate::model::ProviderKind;
     use crate::secret::Secret;
     use serde_json::value::RawValue;
@@ -343,6 +345,7 @@ mod tests {
             kind: EventKind::Message,
             chat: chat_id.map(chat),
             sender: Some(chat(PERSON)),
+            pairs: Vec::new(),
             text: None,
             account_kind: None,
             from_me: false,
@@ -412,7 +415,10 @@ mod tests {
             text: Some(text.to_owned()),
             ..envelope(Some(GROUP))
         };
-        conditions.validate().unwrap().matches(&envelope)
+        conditions
+            .validate()
+            .unwrap()
+            .matches(&envelope, &LidMap::default())
     }
 
     #[test]
@@ -421,8 +427,16 @@ mod tests {
             vec![route(1, ChatMatcher::AllDirect, &["a"])],
             &bots(&["a"]),
         );
-        assert_eq!(rules.targets(&envelope(Some(PERSON))).bots, bot_set(&["a"]));
-        assert_eq!(rules.targets(&envelope(Some(GROUP))), Targets::default());
+        assert_eq!(
+            rules
+                .targets(&envelope(Some(PERSON)), &LidMap::default())
+                .bots,
+            bot_set(&["a"])
+        );
+        assert_eq!(
+            rules.targets(&envelope(Some(GROUP)), &LidMap::default()),
+            Targets::default()
+        );
     }
 
     #[test]
@@ -435,7 +449,7 @@ mod tests {
             &bots(&["groups", "direct"]),
         );
         assert_eq!(
-            rules.targets(&envelope(Some("status@broadcast"))),
+            rules.targets(&envelope(Some("status@broadcast")), &LidMap::default()),
             Targets::default()
         );
     }
@@ -446,9 +460,14 @@ mod tests {
             vec![route(1, ChatMatcher::Chat(chat(GROUP)), &["a"])],
             &bots(&["a", "b"]),
         );
-        assert_eq!(rules.targets(&envelope(Some(GROUP))).bots, bot_set(&["a"]));
         assert_eq!(
-            rules.targets(&envelope(Some(OTHER_GROUP))),
+            rules
+                .targets(&envelope(Some(GROUP)), &LidMap::default())
+                .bots,
+            bot_set(&["a"])
+        );
+        assert_eq!(
+            rules.targets(&envelope(Some(OTHER_GROUP)), &LidMap::default()),
             Targets::default()
         );
     }
@@ -462,7 +481,12 @@ mod tests {
             ],
             &bots(&["a"]),
         );
-        assert_eq!(rules.targets(&envelope(Some(GROUP))).bots, bot_set(&["a"]));
+        assert_eq!(
+            rules
+                .targets(&envelope(Some(GROUP)), &LidMap::default())
+                .bots,
+            bot_set(&["a"])
+        );
     }
 
     #[test]
@@ -475,7 +499,9 @@ mod tests {
             &bots(&["a", "b"]),
         );
         assert_eq!(
-            rules.targets(&envelope(Some(GROUP))).bots,
+            rules
+                .targets(&envelope(Some(GROUP)), &LidMap::default())
+                .bots,
             bot_set(&["a", "b"])
         );
     }
@@ -485,7 +511,10 @@ mod tests {
         let mut other = route(1, ChatMatcher::AllGroups, &["a"]);
         other.account = AccountId("other".to_owned());
         let rules = rules(vec![other], &bots(&["a"]));
-        assert_eq!(rules.targets(&envelope(Some(GROUP))), Targets::default());
+        assert_eq!(
+            rules.targets(&envelope(Some(GROUP)), &LidMap::default()),
+            Targets::default()
+        );
     }
 
     #[test]
@@ -499,13 +528,21 @@ mod tests {
             bot("c", Format::Canonical, true),
         ];
         let rules = rules(vec![disabled_route, enabled_route], &all_bots);
-        assert_eq!(rules.targets(&envelope(Some(GROUP))).bots, bot_set(&["c"]));
+        assert_eq!(
+            rules
+                .targets(&envelope(Some(GROUP)), &LidMap::default())
+                .bots,
+            bot_set(&["c"])
+        );
     }
 
     #[test]
     fn route_naming_an_unknown_bot_reaches_nobody() {
         let rules = rules(vec![route(1, ChatMatcher::AllGroups, &["ghost"])], &[]);
-        assert_eq!(rules.targets(&envelope(Some(GROUP))), Targets::default());
+        assert_eq!(
+            rules.targets(&envelope(Some(GROUP)), &LidMap::default()),
+            Targets::default()
+        );
     }
 
     #[test]
@@ -518,8 +555,16 @@ mod tests {
             kind: EventKind::Reaction,
             ..envelope(Some(GROUP))
         };
-        assert_eq!(rules.targets(&reaction), Targets::default());
-        assert_eq!(rules.targets(&envelope(Some(GROUP))).bots, bot_set(&["a"]));
+        assert_eq!(
+            rules.targets(&reaction, &LidMap::default()),
+            Targets::default()
+        );
+        assert_eq!(
+            rules
+                .targets(&envelope(Some(GROUP)), &LidMap::default())
+                .bots,
+            bot_set(&["a"])
+        );
     }
 
     #[test]
@@ -537,9 +582,15 @@ mod tests {
                 kind,
                 ..envelope(Some(GROUP))
             };
-            assert_eq!(rules.targets(&env).bots, bot_set(&["a"]));
+            assert_eq!(
+                rules.targets(&env, &LidMap::default()).bots,
+                bot_set(&["a"])
+            );
         }
-        assert_eq!(rules.targets(&envelope(Some(GROUP))), Targets::default());
+        assert_eq!(
+            rules.targets(&envelope(Some(GROUP)), &LidMap::default()),
+            Targets::default()
+        );
     }
 
     #[test]
@@ -566,7 +617,10 @@ mod tests {
             sender: None,
             ..envelope(None)
         };
-        assert_eq!(rules.targets(&logged_out).bots, bot_set(&["acct"]));
+        assert_eq!(
+            rules.targets(&logged_out, &LidMap::default()).bots,
+            bot_set(&["acct"])
+        );
     }
 
     fn account_event(account_kind: AccountEventKind) -> Envelope {
@@ -601,13 +655,16 @@ mod tests {
         );
         for kind in [AccountEventKind::LoggedOut, AccountEventKind::Connected] {
             assert_eq!(
-                rules.targets(&account_event(kind)).bots,
+                rules.targets(&account_event(kind), &LidMap::default()).bots,
                 bot_set(&["filtered", "all"])
             );
         }
         assert_eq!(
             rules
-                .targets(&account_event(AccountEventKind::HistorySync))
+                .targets(
+                    &account_event(AccountEventKind::HistorySync),
+                    &LidMap::default()
+                )
                 .bots,
             bot_set(&["all"])
         );
@@ -624,7 +681,12 @@ mod tests {
             vec![route_with(1, ChatMatcher::AllGroups, conditions, &["a"])],
             &bots(&["a"]),
         );
-        assert_eq!(rules.targets(&envelope(Some(GROUP))).bots, bot_set(&["a"]));
+        assert_eq!(
+            rules
+                .targets(&envelope(Some(GROUP)), &LidMap::default())
+                .bots,
+            bot_set(&["a"])
+        );
     }
 
     #[test]
@@ -676,14 +738,19 @@ mod tests {
             ..envelope(Some(GROUP))
         };
         assert_eq!(
-            rules.targets(&from(Some(PERSON))).bots,
+            rules.targets(&from(Some(PERSON)), &LidMap::default()).bots,
             bot_set(&["allowed"])
         );
         assert_eq!(
-            rules.targets(&from(Some(OTHER_PERSON))).bots,
+            rules
+                .targets(&from(Some(OTHER_PERSON)), &LidMap::default())
+                .bots,
             bot_set(&["unblocked"])
         );
-        assert_eq!(rules.targets(&from(None)).bots, bot_set(&["unblocked"]));
+        assert_eq!(
+            rules.targets(&from(None), &LidMap::default()).bots,
+            bot_set(&["unblocked"])
+        );
     }
 
     #[test]
@@ -732,7 +799,7 @@ mod tests {
         let compiled = text_conditions(TextOp::Contains, "", false)
             .validate()
             .unwrap();
-        assert!(!compiled.matches(&env));
+        assert!(!compiled.matches(&env, &LidMap::default()));
     }
 
     #[test]
@@ -750,7 +817,10 @@ mod tests {
             text: Some("Invoice for March".to_owned()),
             ..envelope(Some(GROUP))
         };
-        assert_eq!(rules.targets(&image_with_caption).bots, bot_set(&["a"]));
+        assert_eq!(
+            rules.targets(&image_with_caption, &LidMap::default()).bots,
+            bot_set(&["a"])
+        );
     }
 
     #[test]
@@ -770,9 +840,14 @@ mod tests {
             from_me: true,
             ..envelope(Some(GROUP))
         };
-        assert_eq!(rules.targets(&mine).bots, bot_set(&["includes"]));
         assert_eq!(
-            rules.targets(&envelope(Some(GROUP))).bots,
+            rules.targets(&mine, &LidMap::default()).bots,
+            bot_set(&["includes"])
+        );
+        assert_eq!(
+            rules
+                .targets(&envelope(Some(GROUP)), &LidMap::default())
+                .bots,
             bot_set(&["skips", "includes"])
         );
     }
@@ -839,7 +914,7 @@ mod tests {
             )],
             &all_bots,
         );
-        let targets = rules.targets(&envelope(Some(GROUP)));
+        let targets = rules.targets(&envelope(Some(GROUP)), &LidMap::default());
         assert_eq!(targets.bots, bot_set(&["canonical", "raw-wuzapi"]));
         assert_eq!(targets.format_conflicts, bot_set(&["both-test"]));
     }
@@ -873,7 +948,9 @@ mod tests {
             grants,
             &bots(&["exact", "groups", "direct", "account"]),
         );
-        let may = |bot: &str, target: &str| rules.may_send(&bot_id(bot), &account(), &chat(target));
+        let may = |bot: &str, target: &str| {
+            rules.may_send(&bot_id(bot), &account(), &chat(target), &LidMap::default())
+        };
 
         assert!(may("exact", GROUP));
         assert!(!may("exact", OTHER_GROUP));
@@ -891,7 +968,8 @@ mod tests {
         assert!(!rules.may_send(
             &bot_id("exact"),
             &AccountId("other".to_owned()),
-            &chat(GROUP)
+            &chat(GROUP),
+            &LidMap::default()
         ));
     }
 
@@ -917,6 +995,91 @@ mod tests {
         }];
         let rules = RuleSet::new(Vec::new(), grants, &[bot("off", Format::Canonical, false)]);
         assert!(!rules.has_any_grant(&bot_id("off"), &account()));
-        assert!(!rules.may_send(&bot_id("off"), &account(), &chat(GROUP)));
+        assert!(!rules.may_send(&bot_id("off"), &account(), &chat(GROUP), &LidMap::default()));
+    }
+
+    const LID: &str = "100000000000001@lid";
+
+    fn known() -> LidMap {
+        let mut lids = LidMap::default();
+        lids.learn(&LidPhone::new(LID, PERSON).unwrap());
+        lids
+    }
+
+    fn direct(chat_id: &str) -> Envelope {
+        Envelope {
+            sender: Some(chat(chat_id)),
+            ..envelope(Some(chat_id))
+        }
+    }
+
+    fn chat_route(chat_id: &str) -> RuleSet {
+        rules(
+            vec![route(1, ChatMatcher::Chat(chat(chat_id)), &["a"])],
+            &bots(&["a"]),
+        )
+    }
+
+    #[test]
+    fn phone_route_matches_direct_chat_that_arrives_as_lid() {
+        let targets = chat_route(PERSON).targets(&direct(LID), &known());
+        assert_eq!(targets.bots, bot_set(&["a"]));
+    }
+
+    #[test]
+    fn lid_route_matches_same_person_by_phone() {
+        let targets = chat_route(LID).targets(&direct(PERSON), &known());
+        assert_eq!(targets.bots, bot_set(&["a"]));
+    }
+
+    #[test]
+    fn unknown_lid_does_not_match_a_phone_rule() {
+        let targets = chat_route(PERSON).targets(&direct(LID), &LidMap::default());
+        assert_eq!(targets, Targets::default());
+    }
+
+    #[test]
+    fn sender_lists_match_either_id() {
+        for (listed, sender) in [(PERSON, LID), (LID, PERSON)] {
+            let allow = Conditions {
+                sender_allow: Some(BTreeSet::from([chat(listed)])),
+                ..Conditions::default()
+            };
+            let block = Conditions {
+                sender_block: BTreeSet::from([chat(listed)]),
+                ..Conditions::default()
+            };
+            let rules = rules(
+                vec![
+                    route_with(1, ChatMatcher::AllGroups, allow, &["allowed"]),
+                    route_with(2, ChatMatcher::AllGroups, block, &["unblocked"]),
+                ],
+                &bots(&["allowed", "unblocked"]),
+            );
+            let from_sender = Envelope {
+                sender: Some(chat(sender)),
+                ..envelope(Some(GROUP))
+            };
+            assert_eq!(
+                rules.targets(&from_sender, &known()).bots,
+                bot_set(&["allowed"]),
+                "{listed}"
+            );
+        }
+    }
+
+    #[test]
+    fn may_send_accepts_either_id() {
+        for (granted, target) in [(PERSON, LID), (LID, PERSON)] {
+            let grant = SendGrant {
+                bot: bot_id("a"),
+                account: account(),
+                matcher: ChatMatcher::Chat(chat(granted)),
+            };
+            let rules = RuleSet::new(Vec::new(), vec![grant], &bots(&["a"]));
+            let may = |lids: &LidMap| rules.may_send(&bot_id("a"), &account(), &chat(target), lids);
+            assert!(may(&known()), "{granted}");
+            assert!(!may(&LidMap::default()), "{granted}");
+        }
     }
 }

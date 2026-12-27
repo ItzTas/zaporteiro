@@ -8,6 +8,7 @@ use serde_json::value::RawValue;
 
 use crate::contract::v1::{self, event};
 use crate::envelope::{AccountEventKind, Envelope, EventKind};
+use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ChatKind, ProviderKind};
 use crate::provider::WebhookError;
 use crate::timestamp::to_proto;
@@ -211,6 +212,24 @@ struct ChatHint {
     chat: Option<String>,
     #[serde(rename = "JID")]
     jid: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+struct Addresses {
+    chat: Option<String>,
+    sender: Option<String>,
+    sender_alt: Option<String>,
+    #[serde(rename = "SenderPN")]
+    sender_pn: Option<String>,
+    recipient_alt: Option<String>,
+    is_from_me: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct AddressedEvent {
+    #[serde(rename = "Info")]
+    info: Option<Addresses>,
 }
 
 #[derive(Serialize)]
@@ -448,6 +467,7 @@ pub(super) fn parse(
         account_kind: parsed.account_kind,
         chat: parsed.chat,
         sender,
+        pairs: proven_pairs(webhook.event.as_deref()),
         text: parsed.text,
         from_me: parsed.from_me,
         raw,
@@ -481,6 +501,35 @@ fn chat_hint(event: Option<&RawValue>) -> Option<ChatId> {
         .flatten()
         .find(|id| !id.is_empty())
         .map(ChatId)
+}
+
+fn addresses(event: Option<&RawValue>) -> Option<Addresses> {
+    let event = event?.get();
+    let message = serde_json::from_str::<AddressedEvent>(event).ok()?;
+    message.info.or_else(|| serde_json::from_str(event).ok())
+}
+
+fn proven_pairs(event: Option<&RawValue>) -> Vec<LidPhone> {
+    let Some(addresses) = addresses(event) else {
+        return Vec::new();
+    };
+    let own_recipient = addresses.is_from_me == Some(true);
+    [
+        (&addresses.sender, &addresses.sender_alt),
+        (&addresses.sender, &addresses.sender_pn),
+        (
+            &addresses.chat,
+            &addresses.recipient_alt.filter(|_| own_recipient),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(one, other)| {
+        LidPhone::new(
+            &without_device(one.as_deref()?),
+            &without_device(other.as_deref()?),
+        )
+    })
+    .collect()
 }
 
 fn required_chat(id: String) -> Result<ChatId, WebhookError> {
@@ -1125,6 +1174,98 @@ mod tests {
             from_device.sender,
             Some(ChatId("550000002063@s.whatsapp.net".to_owned()))
         );
+    }
+
+    fn pair(lid: &str, phone: &str) -> LidPhone {
+        LidPhone::new(lid, phone).unwrap()
+    }
+
+    #[tokio::test]
+    async fn sender_alt_proves_a_pair_in_either_order_without_device_suffixes() {
+        let expected = vec![pair("100000000000001@lid", "5500000000000@s.whatsapp.net")];
+        let lid = "100000000000001:7@lid";
+        let phone = "5500000000000:7@s.whatsapp.net";
+        for (sender, alt) in [(lid, phone), (phone, lid)] {
+            let info = json!({"Chat": GROUP, "Sender": sender, "SenderAlt": alt});
+            let body = json!({"type": "Message", "event": {"Info": info}});
+            let envelope = parse_body(&body.to_string()).await.unwrap();
+            assert_eq!(envelope.pairs, expected, "{sender}");
+        }
+    }
+
+    #[tokio::test]
+    async fn recipient_alt_proves_the_pair_of_the_direct_chat_of_an_own_message() {
+        let expected = vec![pair("100000000000001@lid", "5500000000000@s.whatsapp.net")];
+        let lid = "100000000000001@lid";
+        let phone = "5500000000000@s.whatsapp.net";
+        for (chat, alt) in [(lid, phone), (phone, lid)] {
+            for (from_me, pairs) in [(true, expected.clone()), (false, Vec::new())] {
+                let info = json!({"Chat": chat, "RecipientAlt": alt, "IsFromMe": from_me});
+                let body = json!({"type": "Message", "event": {"Info": info}});
+                let envelope = parse_body(&body.to_string()).await.unwrap();
+                assert_eq!(envelope.pairs, pairs, "{chat} {from_me}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn fixtures_carry_the_pairs_their_events_prove() {
+        let cases = [
+            (
+                "message-extended-text-direct-from-other",
+                "100000000000001@lid",
+                "550000000003@s.whatsapp.net",
+            ),
+            (
+                "message-conversation-direct-from-me",
+                "100000000002028@lid",
+                "550000002029@s.whatsapp.net",
+            ),
+            (
+                "message-image-group-from-other",
+                "100000000001268@lid",
+                "550000002063@s.whatsapp.net",
+            ),
+            (
+                "group-info-join",
+                "10000000000002@lid",
+                "550000000011@s.whatsapp.net",
+            ),
+        ];
+        for (name, lid, phone) in cases {
+            let envelope = parse_fixture(name).await;
+            assert_eq!(envelope.pairs, [pair(lid, phone)], "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn events_without_both_ids_prove_no_pair() {
+        for name in [
+            "message-conversation-group-from-me",
+            "message-conversation-direct-from-other",
+            "read-receipt-read",
+            "connected",
+        ] {
+            assert!(parse_fixture(name).await.pairs.is_empty(), "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn receipts_and_other_events_prove_pairs_too() {
+        for kind in ["ReadReceipt", "ChatPresence"] {
+            let event = json!({
+                "Chat": GROUP,
+                "Sender": "100000000000001@lid",
+                "SenderAlt": "5500000000000@s.whatsapp.net",
+            });
+            let body = json!({"type": kind, "event": event});
+            let envelope = parse_body(&body.to_string()).await.unwrap();
+            assert_eq!(
+                envelope.pairs,
+                [pair("100000000000001@lid", "5500000000000@s.whatsapp.net")],
+                "{kind}"
+            );
+        }
     }
 
     #[tokio::test]

@@ -89,6 +89,7 @@ fn envelope(text: &str) -> Arc<Envelope> {
         account_kind: None,
         chat: Some(ChatId(GROUP.to_owned())),
         sender: None,
+        pairs: Vec::new(),
         text: Some(text.to_owned()),
         from_me: false,
         raw: RawValue::from_string(format!(r#"{{"text":"{text}"}}"#)).unwrap(),

@@ -14,6 +14,7 @@ use crate::crypto::SecretBox;
 use crate::delivery::Deliveries;
 use crate::delivery::http::HttpDelivery;
 use crate::delivery::queue::{Dispatcher, QueueSettings};
+use crate::identity::Directory;
 use crate::inbound::{self, ConflictLimiter};
 use crate::model::{Account, AccountId, Bot, BotId};
 use crate::provider::Providers;
@@ -58,6 +59,7 @@ struct Inner {
     providers: Providers,
     clock: Clock,
     snapshot: RwLock<Arc<Snapshot>>,
+    identities: Directory,
     reloading: tokio::sync::Mutex<()>,
     conflicts: ConflictLimiter,
 }
@@ -78,6 +80,7 @@ impl AppState {
             providers,
             clock,
             snapshot: RwLock::new(Arc::new(Snapshot::empty())),
+            identities: Directory::default(),
             reloading: tokio::sync::Mutex::new(()),
             conflicts: ConflictLimiter::default(),
         }))
@@ -90,8 +93,9 @@ impl AppState {
             accounts,
             bots,
             rules,
-            pairs: _,
+            pairs,
         } = store.load_routing().await?;
+        self.0.identities.merge(pairs);
         self.0.dispatcher.sync_bots(&bots);
         let snapshot = Snapshot {
             accounts: accounts
@@ -117,6 +121,10 @@ impl AppState {
                 .read()
                 .unwrap_or_else(PoisonError::into_inner),
         )
+    }
+
+    pub(crate) fn identities(&self) -> &Directory {
+        &self.0.identities
     }
 
     pub(crate) fn store(&self) -> Arc<Store> {

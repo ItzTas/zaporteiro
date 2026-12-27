@@ -8,6 +8,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::app::{AppState, Snapshot};
 use crate::envelope::Envelope;
+use crate::identity;
 use crate::model::{AccountId, BotId};
 use crate::provider::{Provider, WebhookError};
 
@@ -60,13 +61,18 @@ pub(crate) async fn webhook(
         }
     };
     for envelope in envelopes {
+        for pair in &envelope.pairs {
+            identity::remember(&state, &envelope.account, pair);
+        }
         route(&state, &snapshot, Arc::new(envelope));
     }
     StatusCode::OK
 }
 
 fn route(state: &AppState, snapshot: &Snapshot, envelope: Arc<Envelope>) {
-    let targets = snapshot.rules().targets(&envelope);
+    let targets = state.identities().view(&envelope.account, |lids| {
+        snapshot.rules().targets(&envelope, lids)
+    });
     for bot_id in &targets.format_conflicts {
         warn_format_conflict(state, &envelope, bot_id);
     }

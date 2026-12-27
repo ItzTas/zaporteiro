@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use serde_json::value::RawValue;
 use zaporteiro::crypto::hash_token;
 use zaporteiro::envelope::{Envelope, EventKind};
-use zaporteiro::identity::LidPhone;
+use zaporteiro::identity::{LidMap, LidPhone};
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
@@ -90,6 +90,7 @@ fn message_in(chat_id: &str) -> Envelope {
         account_kind: None,
         chat: Some(chat(chat_id)),
         sender: Some(chat(PERSON)),
+        pairs: Vec::new(),
         text: None,
         from_me: false,
         raw: RawValue::from_string("{}".to_owned()).unwrap(),
@@ -297,12 +298,27 @@ async fn load_routing_reflects_writes() {
     assert_eq!(bot_ids, [&bot_id("alpha"), &bot_id("beta")]);
     let rules = routing.rules;
     assert_eq!(
-        rules.targets(&message_in(GROUP)).bots,
+        rules.targets(&message_in(GROUP), &LidMap::default()).bots,
         BTreeSet::from([bot_id("alpha")])
     );
-    assert!(rules.targets(&message_in(PERSON)).bots.is_empty());
-    assert!(rules.may_send(&bot_id("alpha"), &account_id(), &chat(GROUP)));
-    assert!(!rules.may_send(&bot_id("beta"), &account_id(), &chat(GROUP)));
+    assert!(
+        rules
+            .targets(&message_in(PERSON), &LidMap::default())
+            .bots
+            .is_empty()
+    );
+    assert!(rules.may_send(
+        &bot_id("alpha"),
+        &account_id(),
+        &chat(GROUP),
+        &LidMap::default()
+    ));
+    assert!(!rules.may_send(
+        &bot_id("beta"),
+        &account_id(),
+        &chat(GROUP),
+        &LidMap::default()
+    ));
 
     let mut route = store.routes().await.unwrap().remove(0);
     route.enabled = false;
@@ -311,7 +327,12 @@ async fn load_routing_reflects_writes() {
     let rules = store.load_routing().await.unwrap().rules;
 
     assert_eq!(route.id, id);
-    assert!(rules.targets(&message_in(GROUP)).bots.is_empty());
+    assert!(
+        rules
+            .targets(&message_in(GROUP), &LidMap::default())
+            .bots
+            .is_empty()
+    );
 }
 
 #[tokio::test]

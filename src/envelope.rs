@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::contract::v1::{self, Event};
+use crate::identity::LidPhone;
 use crate::model::{AccountId, ChatId, ProviderKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -50,6 +51,7 @@ pub struct Envelope {
     pub account_kind: Option<AccountEventKind>,
     pub chat: Option<ChatId>,
     pub sender: Option<ChatId>,
+    pub pairs: Vec<LidPhone>,
     pub text: Option<String>,
     pub from_me: bool,
     pub raw: Box<RawValue>,
