@@ -113,7 +113,7 @@ password in the three places where `change-me` stands. The placeholder hash of `
 refused at startup on purpose. Then:
 
 ```sh
-docker compose up -d --wait
+make up
 set -a; . ./.env; set +a
 cargo run --release
 ```
@@ -785,14 +785,13 @@ Prerequisites:
   its version.
 - Docker with Compose.
 
-`make up` starts the development Postgres on `127.0.0.1:5432`, with the password in `.env`. It
-returns before Postgres answers, and the router exits when it cannot reach the database, so the
-commands here use `docker compose up -d --wait`, which returns once the database is healthy. The
-tests that need a database use `TEST_DATABASE_URL` and are skipped without it:
+`make up` starts the development Postgres on `127.0.0.1:5432`, with the password in `.env`, and
+returns once the database is healthy. The tests that need a database use `TEST_DATABASE_URL` and
+are skipped without it:
 
 ```sh
 cp -n .env.example .env
-docker compose up -d --wait
+make up
 export TEST_DATABASE_URL=postgres://zaporteiro:change-me@127.0.0.1:5432/zaporteiro?sslmode=disable
 make check
 ```
@@ -807,7 +806,7 @@ make check
 After a change to the database schema, rebuild the development database. This deletes its data:
 
 ```sh
-docker compose down -v && docker compose up -d --wait
+docker compose down -v && make up
 ```
 
 Modules:
