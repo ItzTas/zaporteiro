@@ -8,7 +8,7 @@ mod lookup;
 
 pub use lookup::look_up_lids;
 
-fn is_lid(id: &str) -> bool {
+pub(crate) fn is_lid(id: &str) -> bool {
     id.ends_with("@lid")
 }
 

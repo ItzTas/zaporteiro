@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 
-use crate::identity::{LidMap, is_phone};
+use crate::identity::{LidMap, is_lid, is_phone};
 use crate::model::{Account, ChatId};
 use crate::provider::{AnyProvider, Provider};
 
@@ -101,27 +101,44 @@ pub(super) fn shown(id: &ChatId, lids: &LidMap) -> String {
     }
 }
 
-fn unknown_lid(id: &ChatId, lids: &LidMap) -> bool {
-    is_phone(&id.0) && lids.lid_of(id).is_none()
+#[derive(Clone, Copy)]
+enum Missing {
+    Lid,
+    Number,
+}
+
+fn missing(id: &ChatId, lids: &LidMap) -> Option<Missing> {
+    if is_phone(&id.0) && lids.lid_of(id).is_none() {
+        return Some(Missing::Lid);
+    }
+    (is_lid(&id.0) && lids.phone_of(id).is_none()).then_some(Missing::Number)
 }
 
 pub(super) fn unmatched_notice(id: &ChatId, lids: &LidMap) -> Option<String> {
-    unknown_lid(id, lids).then(|| {
-        format!(
-            "The router does not know the LID of {} yet, so messages that WhatsApp sends under it \
-             do not match.",
-            shown(id, lids)
-        )
+    let name = shown(id, lids);
+    Some(match missing(id, lids)? {
+        Missing::Lid => format!(
+            "The router does not know the LID of {name} yet, so messages that WhatsApp sends \
+             under it do not match."
+        ),
+        Missing::Number => format!(
+            "The router does not know the phone number of {name} yet, so messages that WhatsApp \
+             sends under the number do not match."
+        ),
     })
 }
 
 pub(super) fn open_block_notice(id: &ChatId, lids: &LidMap) -> Option<String> {
-    unknown_lid(id, lids).then(|| {
-        format!(
-            "The router does not know the LID of {} yet. Until it does, messages that WhatsApp \
-             sends under it still get through.",
-            shown(id, lids)
-        )
+    let name = shown(id, lids);
+    Some(match missing(id, lids)? {
+        Missing::Lid => format!(
+            "The router does not know the LID of {name} yet. Until it does, messages that \
+             WhatsApp sends under it still get through."
+        ),
+        Missing::Number => format!(
+            "The router does not know the phone number of {name} yet. Until it does, messages \
+             that WhatsApp sends under the number still get through."
+        ),
     })
 }
 
@@ -170,12 +187,17 @@ mod tests {
         assert_eq!(shown(&id(PHONE), &lids), "+5500000000000");
         assert_eq!(shown(&id(LID), &lids), LID);
         assert!(unmatched_notice(&id(PHONE), &lids).is_some());
-        assert!(unmatched_notice(&id(LID), &lids).is_none());
+        let unmatched = unmatched_notice(&id(LID), &lids).unwrap();
+        assert!(unmatched.contains(&format!("phone number of {LID} yet")));
+        let open = open_block_notice(&id(LID), &lids).unwrap();
+        assert!(open.contains("sends under the number still get through"));
 
         lids.learn(&LidPhone::new(LID, PHONE).unwrap());
 
         assert_eq!(shown(&id(LID), &lids), "+5500000000000");
         assert!(unmatched_notice(&id(PHONE), &lids).is_none());
         assert!(open_block_notice(&id(PHONE), &lids).is_none());
+        assert!(unmatched_notice(&id(LID), &lids).is_none());
+        assert!(open_block_notice(&id(LID), &lids).is_none());
     }
 }

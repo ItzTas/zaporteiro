@@ -1004,6 +1004,28 @@ async fn person_without_a_known_lid_shows_a_notice() {
 }
 
 #[tokio::test]
+async fn person_without_a_known_phone_number_shows_a_notice() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let users = [("+5500000000001", true, LID)];
+    let _calls = h.provider(Provider::with_users(&users)).await;
+
+    let fields = group_route(&[("sender_block", "+55 00 00000-0001")]);
+    let path = h.create(&session, &fields).await;
+    let page = h.get(&session, &path).await;
+    let list = h.get(&session, "/").await;
+
+    let notice = format!(
+        "The router does not know the phone number of {LID} yet. Until it does, messages that WhatsApp sends under the number still get through."
+    );
+    for body in [&page.body, &list.body] {
+        assert!(unescaped(body).contains(&notice), "{body}");
+    }
+}
+
+#[tokio::test]
 async fn chat_picker_lists_group_names() {
     let now = Arc::new(Mutex::new(Timestamp::now()));
     let shared = now.clone();
