@@ -295,3 +295,11 @@ form:not(:has(input[name="matcher"][value="account"]:checked)) .account-part {
 main > .hint {
   margin-bottom: 1rem;
 }
+
+#grant-list {
+  margin-top: 1rem;
+}
+
+label.check code {
+  font-size: 0.875rem;
+}
