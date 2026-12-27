@@ -12,6 +12,7 @@ use zaporteiro::app::{AppState, router};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
+use zaporteiro::journal::Journal;
 use zaporteiro::model::DeliveryTarget;
 use zaporteiro::provider::Providers;
 use zaporteiro::provider::wuzapi::Limits;
@@ -78,7 +79,7 @@ impl Harness {
         capture_logs();
         let store = Arc::new(db.store().await);
         let dispatcher = Dispatcher::new(
-            store.clone(),
+            Journal::start(store.clone()),
             Deliveries::new(HttpDelivery::new(reqwest::Client::new(), BOUND)),
             clock.clone(),
             queue,

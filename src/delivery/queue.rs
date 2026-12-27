@@ -12,9 +12,10 @@ use crate::contract::v1;
 use crate::contract::{SCHEMA_VERSION, delivery_json};
 use crate::delivery::{Deliveries, Delivery, DeliveryError};
 use crate::envelope::Envelope;
+use crate::journal::{Journal, Record};
 use crate::model::{Bot, BotId, DeliveryTarget, Format};
 use crate::secret::Secret;
-use crate::store::{DeliveryLogRow, DeliveryStatus, Store};
+use crate::store::{DeliveryLogRow, DeliveryStatus};
 use crate::timestamp::{Clock, to_proto};
 
 pub struct QueueSettings {
@@ -153,7 +154,7 @@ impl Drop for Worker {
 }
 
 struct Core {
-    store: Arc<Store>,
+    journal: Journal,
     deliveries: Deliveries,
     clock: Clock,
     settings: QueueSettings,
@@ -166,20 +167,24 @@ pub struct Dispatcher {
 
 impl Dispatcher {
     pub fn new(
-        store: Arc<Store>,
+        journal: Journal,
         deliveries: Deliveries,
         clock: Clock,
         settings: QueueSettings,
     ) -> Self {
         Self {
             core: Arc::new(Core {
-                store,
+                journal,
                 deliveries,
                 clock,
                 settings,
             }),
             workers: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    pub(crate) fn journal(&self) -> &Journal {
+        &self.core.journal
     }
 
     pub fn enqueue(&self, bot: &Bot, envelope: Arc<Envelope>) {
@@ -314,14 +319,7 @@ async fn process(core: &Core, bot: &BotId, shared: &Shared, job: Job) {
         error_class,
         at: (core.clock)(),
     };
-    if let Err(error) = core.store.log_delivery(&row).await {
-        tracing::warn!(
-            bot = %row.bot.0,
-            delivery_id = %row.delivery_id,
-            %error,
-            "could not write the delivery log row"
-        );
-    }
+    core.journal.add(Record::Delivery(row));
 }
 
 async fn attempt(core: &Core, bot: &BotId, shared: &Shared, job: &Job) -> Option<Outcome> {

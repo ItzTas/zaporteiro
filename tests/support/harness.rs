@@ -14,6 +14,7 @@ use zaporteiro::crypto::hash_token;
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
+use zaporteiro::journal::Journal;
 use zaporteiro::model::{Account, AccountId, Bot, BotId, ChatId, Format, ProviderKind};
 use zaporteiro::provider::Providers;
 use zaporteiro::provider::wuzapi::Limits;
@@ -90,7 +91,7 @@ impl Harness {
         store.upsert_bot(&bot("alpha", true)).await.unwrap();
         let clock = system_clock();
         let dispatcher = Dispatcher::new(
-            store.clone(),
+            Journal::start(store.clone()),
             Deliveries::new(HttpDelivery::new(reqwest::Client::new(), BOUND)),
             clock.clone(),
             QueueSettings::default(),

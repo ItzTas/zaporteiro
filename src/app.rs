@@ -21,6 +21,7 @@ use crate::delivery::http::HttpDelivery;
 use crate::delivery::queue::{Audience, Dispatcher, QueueSettings};
 use crate::identity::{Directory, LidPhone, look_up_lids};
 use crate::inbound::{self, ConflictLimiter};
+use crate::journal::Journal;
 use crate::model::{Account, AccountId, Bot, BotId};
 use crate::outbound;
 use crate::provider::Providers;
@@ -305,7 +306,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .context("build the HTTP client")?;
     let clock = system_clock();
     let dispatcher = Dispatcher::new(
-        store.clone(),
+        Journal::start(store.clone()),
         Deliveries::new(HttpDelivery::new(client.clone(), DELIVERY_ATTEMPT_TIMEOUT)),
         clock.clone(),
         QueueSettings::default(),

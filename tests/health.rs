@@ -11,6 +11,7 @@ use zaporteiro::app::{AppState, router};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
+use zaporteiro::journal::Journal;
 use zaporteiro::provider::Providers;
 use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::secret::Secret;
@@ -32,7 +33,7 @@ async fn healthz_answers_ok() {
     let store = Arc::new(db.store().await);
     let clock = system_clock();
     let dispatcher = Dispatcher::new(
-        store.clone(),
+        Journal::start(store.clone()),
         Deliveries::new(HttpDelivery::new(
             reqwest::Client::new(),
             Duration::from_secs(5),

@@ -8,6 +8,7 @@ pub mod delivery;
 pub mod envelope;
 pub mod identity;
 mod inbound;
+pub mod journal;
 pub mod model;
 mod outbound;
 pub mod provider;

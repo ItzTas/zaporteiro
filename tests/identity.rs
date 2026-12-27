@@ -28,6 +28,7 @@ use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::identity::{LidPhone, look_up_lids};
+use zaporteiro::journal::Journal;
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
@@ -109,7 +110,7 @@ struct Harness {
 fn app_state(store: &Arc<Store>) -> AppState {
     let clock = system_clock();
     let dispatcher = Dispatcher::new(
-        store.clone(),
+        Journal::start(store.clone()),
         Deliveries::new(HttpDelivery::new(reqwest::Client::new(), BOUND)),
         clock.clone(),
         QueueSettings::default(),

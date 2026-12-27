@@ -7,6 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::app::{AppState, Snapshot};
 use crate::envelope::Envelope;
+use crate::journal::Record;
 use crate::model::{AccountId, BotId};
 use crate::provider::{Provider, WebhookError};
 
@@ -95,13 +96,10 @@ fn count_unmatched(state: &AppState, envelope: &Envelope) {
     let Some(chat) = envelope.chat.clone() else {
         return;
     };
-    let store = state.store();
-    let account = envelope.account.clone();
-    let at = envelope.received_at;
-    tokio::spawn(async move {
-        if let Err(error) = store.record_unmatched(&account, &chat, at).await {
-            tracing::warn!(account = %account.0, %error, "could not record the unmatched chat");
-        }
+    state.dispatcher().journal().add(Record::Unmatched {
+        account: envelope.account.clone(),
+        chat,
+        at: envelope.received_at,
     });
 }
 

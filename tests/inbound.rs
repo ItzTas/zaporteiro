@@ -23,6 +23,7 @@ use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::envelope::EventKind;
+use zaporteiro::journal::Journal;
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
@@ -101,7 +102,7 @@ impl Harness {
             .unwrap();
         let clock = system_clock();
         let dispatcher = Dispatcher::new(
-            store.clone(),
+            Journal::start(store.clone()),
             Deliveries::new(HttpDelivery::new(reqwest::Client::new(), ATTEMPT_TIMEOUT)),
             clock.clone(),
             QueueSettings::default(),
