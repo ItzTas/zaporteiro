@@ -16,7 +16,7 @@ use crate::crypto::SecretBox;
 use crate::delivery::Deliveries;
 use crate::delivery::http::HttpDelivery;
 use crate::delivery::queue::{Dispatcher, QueueSettings};
-use crate::identity::{self, Directory};
+use crate::identity::{Directory, LidPhone, look_up_lids};
 use crate::inbound::{self, ConflictLimiter};
 use crate::model::{Account, AccountId, Bot, BotId};
 use crate::provider::Providers;
@@ -123,7 +123,7 @@ impl AppState {
             .write()
             .unwrap_or_else(PoisonError::into_inner) = Arc::new(snapshot);
         self.0.reloaded.notify_one();
-        identity::save_in_background(self);
+        self.save_pairs_in_background();
         Ok(())
     }
 
@@ -143,6 +143,23 @@ impl AppState {
 
     pub(crate) fn identities(&self) -> &Directory {
         &self.0.identities
+    }
+
+    pub(crate) fn remember(&self, account: &AccountId, pair: &LidPhone) {
+        if self.0.identities.learn(account, pair) {
+            self.save_pairs_in_background();
+        }
+    }
+
+    pub(crate) fn remember_looked_up(&self, account: &AccountId, pair: &LidPhone) {
+        if self.0.identities.learn_looked_up(account, pair) {
+            self.save_pairs_in_background();
+        }
+    }
+
+    fn save_pairs_in_background(&self) {
+        let state = self.clone();
+        tokio::spawn(async move { state.0.identities.drain(&state.0.store).await });
     }
 
     pub(crate) fn store(&self) -> Arc<Store> {
@@ -206,7 +223,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .reload()
         .await
         .context("load accounts, bots and routes")?;
-    tokio::spawn(identity::look_up_lids(state.clone()));
+    tokio::spawn(look_up_lids(state.clone()));
     let listener = TcpListener::bind(config.listen_addr)
         .await
         .with_context(|| format!("bind {}", config.listen_addr))?;

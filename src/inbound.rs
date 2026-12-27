@@ -8,7 +8,6 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::app::{AppState, Snapshot};
 use crate::envelope::Envelope;
-use crate::identity;
 use crate::model::{AccountId, BotId};
 use crate::provider::{Provider, WebhookError};
 
@@ -62,7 +61,7 @@ pub(crate) async fn webhook(
     };
     for envelope in envelopes {
         for pair in &envelope.pairs {
-            identity::remember(&state, &envelope.account, pair);
+            state.remember(&envelope.account, pair);
         }
         route(&state, &snapshot, Arc::new(envelope));
     }
