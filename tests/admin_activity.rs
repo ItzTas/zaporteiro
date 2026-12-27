@@ -470,6 +470,25 @@ async fn activity_of_a_missing_bot_or_account_is_404() {
 }
 
 #[tokio::test]
+async fn both_activity_pages_say_what_delivered_and_failed_mean() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    for path in ["/activity", "/activity/alpha"] {
+        let page = h.shown(&session, path).await;
+
+        assert_says(
+            &page.body,
+            "Delivered means the bot answered with success. Failed means the router gave up \
+             without getting that answer. The bot may still have received the event, even more \
+             than once, if an attempt timed out, lost the connection or got an error back.",
+        );
+    }
+}
+
+#[tokio::test]
 async fn activity_is_read_only() {
     let Some(h) = Harness::start().await else {
         return;

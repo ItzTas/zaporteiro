@@ -8,6 +8,7 @@
 <p><code>{{ bot }}</code></p>
 <p class="hint">The last 100 deliveries the router finished, the latest first. Events that are still waiting or were dropped are not listed.</p>
 <p class="hint">The time taken covers all attempts and the waits between them, not the wait in the queue.</p>
+{% include "outcomes.html" %}
 <section class="card" aria-label="Deliveries">
   {% block list %}
   <div id="deliveries_list">
