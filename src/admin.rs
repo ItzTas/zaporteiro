@@ -9,6 +9,7 @@ mod grants;
 mod input;
 mod people;
 mod picker;
+mod raw_permissions;
 mod route_form;
 mod route_list;
 mod routes;
@@ -163,6 +164,7 @@ pub fn routes() -> Vec<AdminRoute> {
         action("/accounts/{id}/grants/{bot}", grants::add),
         page("/accounts/{id}/grants/{bot}/list", grants::names),
         action("/accounts/{id}/grants/{bot}/remove", grants::remove),
+        action("/accounts/{id}/grants/{bot}/raw", raw_permissions::save),
         page("/bots", bots::list),
         action("/bots", bots::create),
         page("/bots/{id}", bots::show),

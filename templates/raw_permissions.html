@@ -1,0 +1,32 @@
+{% import "fields.html" as field %}
+{% macro operations(offered) %}
+  {% for choice in offered %}
+  <label class="check"><input type="checkbox" name="operation" value="{{ choice.name }}"{% if choice.chosen %} checked{% endif %}> <code>{{ choice.name }}</code></label>
+  {% endfor %}
+{% endmacro %}
+<section class="card" id="raw-permissions" aria-labelledby="raw-permissions-title">
+  <h2 id="raw-permissions-title">Raw operations</h2>
+  {% include "frame.html" %}
+  <p class="hint">The bot can call only the checked operations through the router's raw WuzAPI path.</p>
+  <form id="raw-form" method="post" action="/accounts/{{ raw.account }}/grants/{{ raw.bot }}/raw" hx-post="/accounts/{{ raw.account }}/grants/{{ raw.bot }}/raw" hx-target="#raw-permissions" hx-swap="outerHTML" hx-sync="closest section:drop" hx-disabled-elt="#raw-permissions button">
+    {{ field::rejected(raw) }}
+    <fieldset id="raw-operation"{{ field::invalid("raw", "operation", raw.errors) }}>
+      <legend>Allowed operations</legend>
+      <fieldset>
+        <legend>Only for chats granted above</legend>
+        <p class="hint">The router refuses a chat that is not granted. A group list holds granted groups only.</p>
+        {{ operations(&raw.limited) }}
+      </fieldset>
+      <fieldset>
+        <legend>Whole account, no grant needed</legend>
+        <p class="hint">These work even when the bot has no grant.</p>
+        {{ operations(&raw.open) }}
+      </fieldset>
+      {{ field::problem("raw", "operation", raw.errors) }}
+    </fieldset>
+    {% for warning in raw.warnings %}
+    <p class="warning">{{ warning }}</p>
+    {% endfor %}
+    <button type="submit">Save raw operations</button>
+  </form>
+</section>

@@ -39,7 +39,7 @@ fn every_route() -> Vec<(Method, String)> {
         .collect();
     assert!(routes.iter().any(|(method, _)| method == Method::GET));
     assert!(routes.iter().any(|(method, _)| method == Method::POST));
-    for path in ["/grants", "/accounts/main/grants/alpha"] {
+    for path in ["/grants", "/accounts/main/grants/alpha/raw"] {
         assert!(routes.iter().any(|(_, listed)| listed == path), "{path}");
     }
     routes

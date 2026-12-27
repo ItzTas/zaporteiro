@@ -2,7 +2,7 @@
 {% block title %}Grants{% endblock %}
 {% block content %}
 <h1>Grants</h1>
-<p class="hint">A bot sends only where a grant allows it.</p>
+<p class="hint">A bot sends only where a grant allows it, and calls only the raw operations checked for it.</p>
 {% for section in sections %}
 {% include "grant_list.html" %}
 {% else %}

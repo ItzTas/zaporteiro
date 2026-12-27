@@ -6,7 +6,7 @@ use serde::de::{Deserializer as _, Error as _, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value, json};
 
 use crate::model::ChatId;
-use crate::provider::{ProviderError, RawAnswer, RawTarget};
+use crate::provider::{ListedRawOperation, ProviderError, RawAnswer, RawReach, RawTarget};
 use crate::rules::RawOperation;
 
 const JID_PARAMETER: &str = "{jid}";
@@ -27,6 +27,7 @@ enum AnswerRule {
     Unchanged,
     GrantedGroups,
     SessionState,
+    AddressBook,
 }
 
 struct Operation {
@@ -54,6 +55,16 @@ impl Operation {
     const fn answering(mut self, answer: AnswerRule) -> Self {
         self.answer = answer;
         self
+    }
+
+    fn reach(&self) -> RawReach {
+        match (self.chat, self.answer) {
+            (ChatSource::Body(_) | ChatSource::Query(_), _) | (_, AnswerRule::GrantedGroups) => {
+                RawReach::GrantedChats
+            }
+            (_, AnswerRule::AddressBook) => RawReach::AddressBook,
+            (ChatSource::LookedUp | ChatSource::Nowhere, _) => RawReach::Account,
+        }
     }
 }
 
@@ -89,8 +100,18 @@ const OPERATIONS: [Operation; 27] = [
     operation("POST /chat/downloadsticker", ChatSource::Nowhere).media(),
     operation("GET /session/status", ChatSource::Nowhere).answering(AnswerRule::SessionState),
     operation("GET /user/lid/{jid}", ChatSource::LookedUp),
-    operation("GET /user/contacts", ChatSource::Nowhere),
+    operation("GET /user/contacts", ChatSource::Nowhere).answering(AnswerRule::AddressBook),
 ];
+
+pub(super) fn listed() -> Vec<ListedRawOperation> {
+    OPERATIONS
+        .iter()
+        .map(|operation| ListedRawOperation {
+            operation: RawOperation(operation.name.to_owned()),
+            reach: operation.reach(),
+        })
+        .collect()
+}
 
 pub struct RawCall {
     operation: &'static Operation,
@@ -156,7 +177,7 @@ impl RawCall {
             return Ok(answer);
         }
         match self.operation.answer {
-            AnswerRule::Unchanged => Ok(answer),
+            AnswerRule::Unchanged | AnswerRule::AddressBook => Ok(answer),
             AnswerRule::GrantedGroups => {
                 rewrite_data(answer, |data| granted_groups(data, retain_granted))
             }
@@ -352,6 +373,46 @@ mod tests {
             segments("user/lid/5500000000000%2540s.whatsapp.net").1,
             Err(NOT_CANONICAL)
         );
+    }
+
+    #[test]
+    fn raw_operations_say_whether_a_grant_limits_them() {
+        let body =
+            json!({"Phone": GROUP, "group": GROUP, "Chat": GROUP, "GroupJID": GROUP}).to_string();
+        let query = "groupJID=120363000000000000%40g.us";
+        let asks_about_listed_groups = |call: &RawCall| {
+            let mut asked = false;
+            let answer = RawAnswer {
+                status: StatusCode::OK,
+                content_type: None,
+                body: json!({"data": {"Groups": [{"JID": GROUP}]}})
+                    .to_string()
+                    .into(),
+            };
+            let _ = call.restrict(answer, |_| asked = true);
+            asked
+        };
+        for (operation, listed) in OPERATIONS.iter().zip(listed()) {
+            let (verb, path) = operation.name.split_once(" /").unwrap();
+            let path = path.replace(JID_PARAMETER, PERSON);
+            let call = RawCall::find(&verb.parse().unwrap(), &path).unwrap();
+            let names_a_chat = matches!(
+                call.target(Some(query), body.as_bytes()),
+                Ok(RawTarget::Chat(_))
+            );
+            let expected = match (
+                names_a_chat || asks_about_listed_groups(&call),
+                path.as_str(),
+            ) {
+                (true, _) => RawReach::GrantedChats,
+                (false, "user/contacts") => RawReach::AddressBook,
+                (false, _) => RawReach::Account,
+            };
+
+            assert_eq!(listed.operation, call.operation());
+            assert_eq!(listed.reach, expected, "{}", operation.name);
+        }
+        assert_eq!(listed().len(), OPERATIONS.len());
     }
 
     #[test]

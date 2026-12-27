@@ -20,7 +20,8 @@ use crate::envelope::Envelope;
 use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ProviderKind};
 use crate::provider::{
-    Capabilities, Connection, ExecuteError, Provider, ProviderError, RawAnswer, WebhookError,
+    Capabilities, Connection, ExecuteError, ListedRawOperation, Provider, ProviderError, RawAnswer,
+    WebhookError,
 };
 
 pub use self::raw::RawCall;
@@ -236,6 +237,10 @@ impl Provider for WuzApi {
 
     fn raw_call(&self, method: &Method, path: &str) -> Option<RawCall> {
         RawCall::find(method, path)
+    }
+
+    fn raw_operations(&self) -> Vec<ListedRawOperation> {
+        raw::listed()
     }
 
     async fn forward_raw(

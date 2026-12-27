@@ -9,7 +9,7 @@ use crate::app::{AppState, Snapshot};
 use crate::identity::LidMap;
 use crate::model::{Account, AccountId, Bot, BotId, ProviderKind, RouteId};
 use crate::provider::AnyProvider;
-use crate::rules::{Route, SendGrant};
+use crate::rules::{RawPermission, Route, SendGrant};
 use crate::store::{NewRoute, StoreError};
 
 use super::{AdminError, Lost};
@@ -58,6 +58,10 @@ impl Gate {
 
     pub(super) async fn grants(&self) -> Result<Vec<SendGrant>, StoreError> {
         self.state.store().grants().await
+    }
+
+    pub(super) async fn raw_permissions(&self) -> Result<Vec<RawPermission>, StoreError> {
+        self.state.store().raw_permissions().await
     }
 
     pub(super) async fn account(&self, id: &AccountId) -> Result<Account, AdminError> {
@@ -137,6 +141,13 @@ impl Writer {
 
     pub(super) async fn delete_grant(&self, grant: &SendGrant) -> Result<(), StoreError> {
         self.state.store().delete_grant(grant).await
+    }
+
+    pub(super) async fn set_raw_permission(
+        &self,
+        permission: &RawPermission,
+    ) -> Result<(), StoreError> {
+        self.state.store().set_raw_permission(permission).await
     }
 
     pub(super) async fn apply(&self) -> Result<Arc<Snapshot>, AdminError> {

@@ -12,6 +12,7 @@ use crate::contract::v1::command_result::Outcome;
 use crate::envelope::Envelope;
 use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
+use crate::rules::RawOperation;
 
 use self::wuzapi::{Timeouts, WuzApi};
 
@@ -70,6 +71,19 @@ pub enum RawTarget {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RawReach {
+    GrantedChats,
+    Account,
+    AddressBook,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ListedRawOperation {
+    pub operation: RawOperation,
+    pub reach: RawReach,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Connection {
     pub connected: bool,
     pub logged_in: bool,
@@ -118,6 +132,8 @@ pub trait Provider {
     ) -> impl Future<Output = Result<Outcome, ExecuteError>> + Send;
 
     fn raw_call(&self, method: &Method, path: &str) -> Option<RawCall>;
+
+    fn raw_operations(&self) -> Vec<ListedRawOperation>;
 
     fn forward_raw(
         &self,
@@ -195,6 +211,10 @@ impl Provider for TestProvider {
 
     fn raw_call(&self, _method: &Method, _path: &str) -> Option<RawCall> {
         None
+    }
+
+    fn raw_operations(&self) -> Vec<ListedRawOperation> {
+        Vec::new()
     }
 
     async fn forward_raw(
@@ -298,6 +318,14 @@ impl Provider for AnyProvider {
             AnyProvider::WuzApi(provider) => provider.raw_call(method, path),
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.raw_call(method, path),
+        }
+    }
+
+    fn raw_operations(&self) -> Vec<ListedRawOperation> {
+        match self {
+            AnyProvider::WuzApi(provider) => provider.raw_operations(),
+            #[cfg(test)]
+            AnyProvider::Test(provider) => provider.raw_operations(),
         }
     }
 

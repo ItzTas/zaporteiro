@@ -26,11 +26,15 @@
       {% endfor %}
     </ul>
     {% endif %}
+    <p>Raw operations: {% if bot.raw_count == 0 %}none{% else %}{{ bot.raw_count }}{% endif %}</p>
     {% for warning in bot.granted.warnings %}
     <p class="warning">{{ warning }}</p>
     {% endfor %}
     {% for notice in bot.granted.notices %}
     <p class="warning">{{ notice }}</p>
+    {% endfor %}
+    {% for warning in bot.raw_warnings %}
+    <p class="warning">{{ warning }}</p>
     {% endfor %}
     <p><a href="/accounts/{{ section.account }}/grants/{{ bot.id }}" aria-describedby="grants-{{ section.account }}-{{ bot.id }}">Edit</a></p>
   </article>

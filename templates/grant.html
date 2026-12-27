@@ -59,4 +59,7 @@
   </form>
 </section>
 {% endblock %}
+{% if let Some(raw) = raw %}
+{% include "raw_permissions.html" %}
+{% endif %}
 {% endblock %}

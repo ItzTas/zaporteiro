@@ -2,12 +2,14 @@ use askama::Template;
 
 use crate::identity::LidMap;
 use crate::model::{Account, Bot, ChatId};
-use crate::rules::{ChatMatcher, SendGrant};
+use crate::provider::Provider;
+use crate::rules::{ChatMatcher, RawPermission, SendGrant};
 
 use super::Admin;
 use super::chats::{Group, Groups, listed};
 use super::people::{self, List};
 use super::picker::chat_title;
+use super::raw_permissions;
 use super::route_list::named;
 
 pub(super) struct Item {
@@ -27,6 +29,13 @@ pub(super) struct Entry {
     pub(super) name: String,
     pub(super) enabled: bool,
     pub(super) granted: Granted,
+    pub(super) raw_count: usize,
+    pub(super) raw_warnings: Vec<&'static str>,
+}
+
+pub(super) struct Rules {
+    pub(super) grants: Vec<SendGrant>,
+    pub(super) raw_permissions: Vec<RawPermission>,
 }
 
 pub(super) struct Section {
@@ -47,20 +56,29 @@ pub(super) fn section(
     admin: &Admin,
     account: &Account,
     bots: &[Bot],
-    grants: &[SendGrant],
+    rules: &Rules,
     names: Option<Groups>,
 ) -> Section {
     let groups = listed(&names);
     let mut sorted: Vec<&Bot> = bots.iter().collect();
     sorted.sort_by(|one, other| one.id.cmp(&other.id));
+    let listed = admin.gate().provider(account.provider).raw_operations();
     let bots = admin.gate().lids(&account.id, |lids| {
         sorted
             .into_iter()
-            .map(|bot| Entry {
-                id: bot.id.0.clone(),
-                name: named(bot),
-                enabled: bot.enabled,
-                granted: granted(account, bot, grants, groups, lids),
+            .map(|bot| {
+                let permitted = raw_permissions::permitted(account, bot, &rules.raw_permissions);
+                let operations = listed
+                    .iter()
+                    .filter(|listed| permitted.contains(&listed.operation));
+                Entry {
+                    id: bot.id.0.clone(),
+                    name: named(bot),
+                    enabled: bot.enabled,
+                    granted: granted(account, bot, &rules.grants, groups, lids),
+                    raw_count: operations.clone().count(),
+                    raw_warnings: raw_permissions::warnings(operations),
+                }
             })
             .collect()
     });

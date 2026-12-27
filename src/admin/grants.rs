@@ -8,14 +8,16 @@ use axum::{Extension, Form};
 
 use crate::model::{Account, AccountId, Bot, BotId, ChatId};
 use crate::rules::{ChatMatcher, SendGrant};
+use crate::store::StoreError;
 
 use super::auth::Session;
 use super::chat_choice::{ChatChoice, ChoiceErrors};
 use super::chats::{Groups, listed};
 use super::gate::Writer;
-use super::grant_list::{self, Granted, Section, SectionFragment};
+use super::grant_list::{self, Granted, Rules, Section, SectionFragment};
 use super::people::{self, Note};
 use super::picker::{Picker, cached_names, load_names, picker};
+use super::raw_permissions::{self, RawSection};
 use super::route_list::named;
 use super::{
     Admin, AdminError, Frame, SectionPage, full_page, rejected_section, render, saved_section,
@@ -52,6 +54,7 @@ struct GrantPage {
     picker: Picker,
     notes: Note,
     unchecked: Option<String>,
+    raw: Option<RawSection>,
 }
 
 impl SectionPage for GrantPage {
@@ -64,18 +67,18 @@ impl SectionPage for GrantPage {
     }
 }
 
-struct Place {
-    account: Account,
-    bot: Bot,
+pub(super) struct Place {
+    pub(super) account: Account,
+    pub(super) bot: Bot,
 }
 
-struct Key {
+pub(super) struct Key {
     account: AccountId,
     bot: BotId,
 }
 
 impl Key {
-    fn of((account, bot): (String, String)) -> Self {
+    pub(super) fn of((account, bot): (String, String)) -> Self {
         Self {
             account: AccountId(account),
             bot: BotId(bot),
@@ -109,14 +112,14 @@ pub(super) async fn list(
     Extension(session): Extension<Session>,
 ) -> Result<Response, AdminError> {
     let gate = admin.gate();
-    let (mut accounts, bots, grants) =
-        tokio::try_join!(gate.accounts(), gate.bots(), gate.grants())?;
+    let (mut accounts, bots, rules) =
+        tokio::try_join!(gate.accounts(), gate.bots(), rules(&admin))?;
     accounts.sort_by(|one, other| one.id.cmp(&other.id));
     let sections = accounts
         .iter()
         .map(|account| {
             let names = cached_names(&admin, &account.id);
-            grant_list::section(&admin, account, &bots, &grants, names)
+            grant_list::section(&admin, account, &bots, &rules, names)
         })
         .collect();
     let frame = Frame {
@@ -132,8 +135,8 @@ pub(super) async fn of_account(
 ) -> Result<Response, AdminError> {
     let (account, names) = load_names(&admin, &AccountId(id)).await?;
     let gate = admin.gate();
-    let (bots, grants) = tokio::try_join!(gate.bots(), gate.grants())?;
-    let section = grant_list::section(&admin, &account, &bots, &grants, Some(names));
+    let (bots, rules) = tokio::try_join!(gate.bots(), rules(&admin))?;
+    let section = grant_list::section(&admin, &account, &bots, &rules, Some(names));
     render(StatusCode::OK, &SectionFragment { section })
 }
 
@@ -144,9 +147,14 @@ pub(super) async fn show(
 ) -> Result<Response, AdminError> {
     let key = Key::of(path);
     let place = place(&admin, &key).await?;
-    let grants = admin.gate().grants().await?;
+    let rules = rules(&admin).await?;
     let names = cached_names(&admin, &key.account);
-    let page = grant_page(&admin, &place, &grants, names, GrantForm::new());
+    let mut page = grant_page(&admin, &place, &rules.grants, names, GrantForm::new());
+    page.raw = Some(raw_permissions::section(
+        &admin,
+        &place,
+        &rules.raw_permissions,
+    ));
     full_page(page, &session)
 }
 
@@ -295,10 +303,19 @@ fn log_write(action: &str, grant: &SendGrant) {
     tracing::info!(bot = %grant.bot.0, account = %grant.account.0, "{action}");
 }
 
-async fn place(admin: &Admin, key: &Key) -> Result<Place, AdminError> {
+pub(super) async fn place(admin: &Admin, key: &Key) -> Result<Place, AdminError> {
     let gate = admin.gate();
     let (account, bot) = tokio::try_join!(gate.account(&key.account), gate.bot(&key.bot))?;
     Ok(Place { account, bot })
+}
+
+async fn rules(admin: &Admin) -> Result<Rules, StoreError> {
+    let gate = admin.gate();
+    let (grants, raw_permissions) = tokio::try_join!(gate.grants(), gate.raw_permissions())?;
+    Ok(Rules {
+        grants,
+        raw_permissions,
+    })
 }
 
 async fn rejected(
@@ -340,6 +357,7 @@ fn grant_page(
         picker: picker(form.choice.chat.clone(), names),
         notes: Note::default(),
         unchecked: None,
+        raw: None,
         form,
     }
 }
