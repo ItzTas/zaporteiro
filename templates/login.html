@@ -3,11 +3,11 @@
 {% block content %}
 <h1>Log in</h1>
 <form method="post" action="/login" class="card">
-  {% if failed %}
-  <p class="error" role="alert" id="password-error">Wrong password. Try again.</p>
+  {% if let Some(problem) = problem %}
+  <p class="error" role="alert" id="password-error">{{ problem }}</p>
   {% endif %}
   <label for="password">Admin password</label>
-  <input type="password" id="password" name="password" autocomplete="current-password" required autofocus{% if failed %} aria-describedby="password-error"{% endif %}>
+  <input type="password" id="password" name="password" autocomplete="current-password" required autofocus{% if problem.is_some() %} aria-describedby="password-error"{% endif %}>
   <button type="submit">Log in</button>
 </form>
 {% endblock %}

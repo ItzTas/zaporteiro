@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use askama::Template;
 use axum::Router;
-use axum::extract::Request;
+use axum::extract::{DefaultBodyLimit, Request};
 use axum::handler::Handler;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
@@ -28,6 +28,9 @@ use self::auth::Sessions;
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
      img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+const LOGIN_BODY_LIMIT: usize = 4 * 1024;
+const LOGINS_AT_ONCE: usize = 4;
+
 const HX_REDIRECT: HeaderName = HeaderName::from_static("hx-redirect");
 const HX_RESWAP: HeaderName = HeaderName::from_static("hx-reswap");
 
@@ -38,6 +41,7 @@ struct Inner {
     state: AppState,
     password_hash: Secret,
     sessions: Sessions,
+    logins: Arc<Semaphore>,
     verifying: Arc<Semaphore>,
     writing: Arc<Mutex<()>>,
 }
@@ -108,6 +112,7 @@ pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
         state,
         password_hash,
         sessions: Sessions::default(),
+        logins: Arc::new(Semaphore::new(LOGINS_AT_ONCE)),
         verifying: Arc::new(Semaphore::new(1)),
         writing: Arc::default(),
     }));
@@ -118,7 +123,9 @@ pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
         })
         .route_layer(from_fn(auth::require_csrf))
         .route_layer(from_fn_with_state(admin.clone(), auth::require_session));
-    let login = Router::new().route("/login", get(auth::login_page).post(auth::log_in));
+    let login = Router::new()
+        .route("/login", get(auth::login_page).post(auth::log_in))
+        .layer(DefaultBodyLimit::max(LOGIN_BODY_LIMIT));
     let pages = guarded.merge(login).route_layer(from_fn(security_headers));
     Router::new()
         .route("/static/htmx.min.js", get(htmx))

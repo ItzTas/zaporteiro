@@ -10,6 +10,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Extension, Form};
 use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
+use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::spawn_blocking;
 
 use crate::crypto;
@@ -78,7 +79,7 @@ impl Sessions {
 #[template(path = "login.html")]
 struct LoginPage {
     csrf: Option<String>,
-    failed: bool,
+    problem: Option<&'static str>,
 }
 
 #[derive(Deserialize)]
@@ -88,35 +89,44 @@ pub(super) struct Login {
 }
 
 pub(super) async fn login_page() -> Result<Response, AdminError> {
-    let page = LoginPage {
-        csrf: None,
-        failed: false,
-    };
-    render(StatusCode::OK, &page)
+    login_form(StatusCode::OK, None)
 }
 
 pub(super) async fn log_in(
     State(admin): State<Admin>,
     Form(login): Form<Login>,
 ) -> Result<Response, AdminError> {
-    if !verify(&admin, login.password).await? {
+    let Ok(place) = admin.0.logins.clone().try_acquire_owned() else {
+        let problem = "Too many attempts at once. Try again in a moment.";
+        return login_form(StatusCode::SERVICE_UNAVAILABLE, Some(problem));
+    };
+    if !verify(&admin, login.password, place).await? {
         tracing::warn!("admin login failed");
-        let page = LoginPage {
-            csrf: None,
-            failed: true,
-        };
-        return render(StatusCode::UNAUTHORIZED, &page);
+        let problem = "Wrong password. Try again.";
+        return login_form(StatusCode::UNAUTHORIZED, Some(problem));
     }
     let id = admin.0.sessions.open(admin.0.state.now());
     let cookie = session_cookie(id.expose(), SESSION_LIFETIME);
     Ok(([(SET_COOKIE, cookie)], Redirect::to("/")).into_response())
 }
 
-async fn verify(admin: &Admin, password: String) -> Result<bool, AdminError> {
+fn login_form(status: StatusCode, problem: Option<&'static str>) -> Result<Response, AdminError> {
+    let page = LoginPage {
+        csrf: None,
+        problem,
+    };
+    render(status, &page)
+}
+
+async fn verify(
+    admin: &Admin,
+    password: String,
+    place: OwnedSemaphorePermit,
+) -> Result<bool, AdminError> {
     let turn = admin.0.verifying.clone().acquire_owned().await;
     let hash = admin.0.password_hash.clone();
     let verified = spawn_blocking(move || {
-        let _turn = turn;
+        let _held = (place, turn);
         crypto::verify_password(&hash, &password)
     });
     Ok(verified.await?)

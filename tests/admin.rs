@@ -1365,3 +1365,59 @@ async fn the_account_list_says_which_accounts_are_disabled() {
         assert!(answer.body.contains(&row), "{state}: {}", answer.body);
     }
 }
+
+#[tokio::test]
+async fn a_login_body_over_4_kib_is_refused() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+
+    let within = h.log_in_with(&"a".repeat(4000)).await;
+    let over = h.log_in_with(&"a".repeat(4096)).await;
+
+    assert_eq!(within.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(over.status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[test]
+fn only_four_logins_wait_at_once() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let Some(h) = Harness::start().await else {
+            return;
+        };
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        tokio::task::spawn_blocking(move || held.recv());
+        let mut waiting: Vec<_> = (0..4)
+            .map(|_| Box::pin(h.log_in_with("wrong-password-guess")))
+            .collect();
+        for attempt in &mut waiting {
+            tokio::select! {
+                biased;
+                _ = attempt => panic!("answered while no thread could verify"),
+                () = std::future::ready(()) => {}
+            }
+        }
+
+        let refused = h.log_in_with(PASSWORD).await;
+
+        assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(
+            refused
+                .body
+                .contains("Too many attempts at once. Try again in a moment.")
+        );
+        assert!(refused.body.contains(r#"name="password""#));
+        assert_eq!(refused.header(SET_COOKIE.as_str()), "");
+
+        release.send(()).unwrap();
+        for attempt in waiting {
+            assert_eq!(attempt.await.status, StatusCode::UNAUTHORIZED);
+        }
+        assert_eq!(h.log_in_with(PASSWORD).await.status, StatusCode::SEE_OTHER);
+    });
+}
