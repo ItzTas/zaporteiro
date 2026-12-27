@@ -23,6 +23,13 @@ pub(super) enum Groups {
     Failed,
 }
 
+pub(super) fn listed(names: &Option<Groups>) -> &[Group] {
+    match names {
+        Some(Groups::Loaded(groups)) => groups,
+        Some(Groups::Failed) | None => &[],
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Slot {
     fetching: tokio::sync::Mutex<()>,

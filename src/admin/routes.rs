@@ -13,9 +13,10 @@ use crate::store::NewRoute;
 
 use super::auth::Session;
 use super::bots::format_name;
-use super::chats::{self, Group, Groups};
+use super::chats::{Group, Groups, listed};
 use super::gate::Writer;
 use super::people::{self, List};
+use super::picker::{Picker, cached_names, chat_title, load_names, picker};
 use super::route_form::{self, ACCOUNT_KINDS, Checked, EVENT_KINDS, Errors, RouteForm, name_of};
 use super::{
     Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, rejected_section, render,
@@ -56,19 +57,6 @@ struct RoutesPage {
 struct SectionFragment {
     frame: Frame,
     section: Section,
-}
-
-struct Picker {
-    current: String,
-    options: Vec<(String, String)>,
-    loading: bool,
-    failed: bool,
-}
-
-#[derive(Template)]
-#[template(path = "chats.html")]
-struct ChatsFragment {
-    picker: Picker,
 }
 
 struct Note {
@@ -162,19 +150,6 @@ pub(super) async fn of_account(
     let fragment = SectionFragment {
         frame: Frame::default(),
         section: section(&admin, &account, &bots, &routes, Some(names)),
-    };
-    render(StatusCode::OK, &fragment)
-}
-
-pub(super) async fn chats(
-    State(admin): State<Admin>,
-    Path(id): Path<String>,
-    Form(pairs): Pairs,
-) -> Result<Response, AdminError> {
-    let (_, names) = load_names(&admin, &AccountId(id)).await?;
-    let current = RouteForm::from_pairs(pairs).chat;
-    let fragment = ChatsFragment {
-        picker: picker(current, Some(names)),
     };
     render(StatusCode::OK, &fragment)
 }
@@ -404,16 +379,6 @@ async fn place(admin: &Admin, target: &Target) -> Result<Place, AdminError> {
     })
 }
 
-async fn load_names(admin: &Admin, id: &AccountId) -> Result<(Account, Groups), AdminError> {
-    let slot = admin.chats().of(id);
-    let account = admin.gate().account(id).await?;
-    let provider = admin.gate().provider(account.provider);
-    let names = slot
-        .load(|| admin.gate().now(), chats::fetch(provider, &account))
-        .await;
-    Ok((account, names))
-}
-
 fn shown_page(
     admin: &Admin,
     account: &Account,
@@ -493,34 +458,6 @@ fn route_page(
     }
 }
 
-fn picker(current: String, names: Option<Groups>) -> Picker {
-    let groups: &[Group] = match &names {
-        Some(Groups::Loaded(groups)) => groups,
-        Some(Groups::Failed) | None => &[],
-    };
-    let mut options: Vec<(String, String)> = groups
-        .iter()
-        .map(|group| {
-            let id = group.id.0.clone();
-            let label = match group.name.is_empty() {
-                true => id.clone(),
-                false => format!("{} ({id})", group.name),
-            };
-            (id, label)
-        })
-        .collect();
-    let listed = options.iter().any(|(id, _)| *id == current);
-    if !current.is_empty() && !listed {
-        options.push((current.clone(), current.clone()));
-    }
-    Picker {
-        current,
-        options,
-        loading: names.is_none(),
-        failed: matches!(names, Some(Groups::Failed)),
-    }
-}
-
 fn notes(field: &str, lids: &LidMap, list: List) -> Note {
     let people: Vec<ChatId> = field
         .lines()
@@ -541,10 +478,6 @@ fn notes(field: &str, lids: &LidMap, list: List) -> Note {
     }
 }
 
-fn cached_names(admin: &Admin, account: &AccountId) -> Option<Groups> {
-    admin.chats().of(account).cached(admin.gate().now())
-}
-
 fn section(
     admin: &Admin,
     account: &Account,
@@ -552,10 +485,7 @@ fn section(
     routes: &[Route],
     names: Option<Groups>,
 ) -> Section {
-    let groups: &[Group] = match &names {
-        Some(Groups::Loaded(groups)) => groups,
-        Some(Groups::Failed) | None => &[],
-    };
+    let groups = listed(&names);
     let routes = admin.gate().lids(&account.id, |lids| {
         routes
             .iter()
@@ -607,20 +537,7 @@ fn title(matcher: &ChatMatcher, groups: &[Group], lids: &LidMap) -> String {
         ChatMatcher::AllDirect => return "All direct chats".to_owned(),
         ChatMatcher::Account => return "Account events".to_owned(),
     };
-    match chat.kind() {
-        ChatKind::Group => groups
-            .iter()
-            .find(|group| group.id == *chat && !group.name.is_empty())
-            .map_or_else(|| "Group".to_owned(), |group| group.name.clone()),
-        ChatKind::Direct => {
-            let shown = people::shown(chat, lids);
-            match shown == chat.0 {
-                true => "Direct chat".to_owned(),
-                false => shown,
-            }
-        }
-        ChatKind::Other => "Chat".to_owned(),
-    }
+    chat_title(chat, groups, lids)
 }
 
 fn summary(matcher: &ChatMatcher, conditions: &Conditions, lids: &LidMap) -> Vec<String> {

@@ -5,6 +5,7 @@ mod chats;
 mod gate;
 mod input;
 mod people;
+mod picker;
 mod route_form;
 mod routes;
 
@@ -147,7 +148,7 @@ pub fn routes() -> Vec<AdminRoute> {
         page("/accounts/{id}/routes", routes::of_account),
         action("/accounts/{id}/routes", routes::create),
         page("/accounts/{id}/routes/new", routes::new),
-        page("/accounts/{id}/chats", routes::chats),
+        page("/accounts/{id}/chats", picker::options),
         page("/routes/{id}", routes::show),
         action("/routes/{id}", routes::update),
         action("/routes/{id}/enabled", routes::enable),
