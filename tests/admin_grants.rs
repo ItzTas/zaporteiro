@@ -22,6 +22,7 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE};
 use axum::http::{Method, Request, StatusCode};
+use jiff::Timestamp;
 use serde_json::json;
 use zaporteiro::crypto::hash_token;
 use zaporteiro::identity::LidPhone;
@@ -606,9 +607,21 @@ async fn slugs_do_not_share_element_ids() {
     h.store.upsert_bot(&titled).await.unwrap();
     h.reload().await;
 
-    for path in ["/", "/grants"] {
+    for account in ["main", "main-alpha", "main-list", "main-title"] {
+        let account = AccountId(account.to_owned());
+        let chat = ChatId("120363000000000000@g.us".to_owned());
+        h.store
+            .record_unmatched(&account, &chat, Timestamp::UNIX_EPOCH)
+            .await
+            .unwrap();
+    }
+
+    for path in ["/", "/grants", "/accounts", "/activity"] {
         assert_ids_are_unambiguous(&h.get(&session, path).await, path);
     }
+    let activity = h.get(&session, "/activity").await;
+    let loading = activity.body.matches(r#" class="hint loading"#).count();
+    assert!(loading >= 4, "{}", activity.body);
 }
 
 #[tokio::test]
