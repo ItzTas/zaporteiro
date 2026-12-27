@@ -2,7 +2,7 @@
 {% macro problem(prefix, name, error) %}{% if let Some(error) = error %}<p class="error" id="{{ prefix }}-{{ name }}-error">{{ error }}</p>{% endif %}{% endmacro %}
 {% macro fields(form) %}
   {% if form.errors != Default::default() %}
-  <p class="error" role="alert">Nothing was saved. Fix the fields below.</p>
+  <p class="error" role="alert" id="{{ form.prefix }}-rejected">Nothing was saved. Fix the fields below.</p>
   {% endif %}
   {% if form.creating %}
   <label for="{{ form.prefix }}-id">Id</label>

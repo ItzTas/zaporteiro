@@ -29,6 +29,7 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; c
      img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 const HX_REDIRECT: HeaderName = HeaderName::from_static("hx-redirect");
+const HX_RESWAP: HeaderName = HeaderName::from_static("hx-reswap");
 
 #[derive(Clone)]
 struct Admin(Arc<Inner>);
@@ -180,6 +181,17 @@ async fn home() -> Redirect {
 
 fn render(status: StatusCode, template: &impl Template) -> Result<Response, AdminError> {
     Ok((status, Html(template.render()?)).into_response())
+}
+
+fn saved_section(section: &impl Template) -> Result<Response, AdminError> {
+    let response = render(StatusCode::OK, section)?;
+    Ok(([(HX_RESWAP, "outerHTML show:top")], response).into_response())
+}
+
+fn rejected_section(section: &impl Template, form: &str) -> Result<Response, AdminError> {
+    let response = render(StatusCode::UNPROCESSABLE_ENTITY, section)?;
+    let reswap = format!("outerHTML show:#{form}-rejected:top");
+    Ok(([(HX_RESWAP, reswap)], response).into_response())
 }
 
 fn error_page(status: StatusCode, message: &'static str) -> Response {

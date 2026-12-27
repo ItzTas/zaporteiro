@@ -1,6 +1,6 @@
 use askama::Template;
 use axum::extract::{Path, State};
-use axum::http::{HeaderName, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Form};
 use serde::Deserialize;
@@ -10,9 +10,9 @@ use crate::model::{Bot, BotId, DeliveryTarget, Format};
 use crate::secret::Secret;
 
 use super::auth::Session;
-use super::{Admin, AdminError, HX_REDIRECT, http_url, is_slug, render};
-
-const HX_RESWAP: HeaderName = HeaderName::from_static("hx-reswap");
+use super::{
+    Admin, AdminError, HX_REDIRECT, http_url, is_slug, rejected_section, render, saved_section,
+};
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -157,7 +157,7 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
             page.new = typed(fields, "new", errors);
             page.new.creating = true;
             page.fragment = true;
-            return render(StatusCode::UNPROCESSABLE_ENTITY, &page.as_section());
+            return rejected_section(&page.as_section(), "new");
         }
     };
     let token = crypto::new_token();
@@ -178,7 +178,7 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
     page.fragment = true;
     page.flash = Some("Bot created.");
     page.secrets = vec![Shown::token(token), Shown::signing_secret(signing_secret)];
-    reveal(render(StatusCode::OK, &page.as_section())?)
+    saved_section(&page.as_section())
 }
 
 pub(super) async fn update(
@@ -201,7 +201,7 @@ async fn update_from(admin: Admin, id: BotId, fields: Fields) -> Result<Response
             page.form = typed(fields, "edit", errors);
             page.form.id = id.0;
             page.fragment = true;
-            return render(StatusCode::UNPROCESSABLE_ENTITY, &page.as_section());
+            return rejected_section(&page.as_section(), "edit");
         }
     };
     let bot = Bot {
@@ -217,7 +217,7 @@ async fn update_from(admin: Admin, id: BotId, fields: Fields) -> Result<Response
     let mut page = page_of(bot);
     page.fragment = true;
     page.flash = Some("Bot saved.");
-    render(StatusCode::OK, &page.as_section())
+    saved_section(&page.as_section())
 }
 
 pub(super) async fn delete(
@@ -281,11 +281,7 @@ fn rotated(bot: Bot, flash: &'static str, shown: Shown) -> Result<Response, Admi
     page.fragment = true;
     page.flash = Some(flash);
     page.secrets = vec![shown];
-    reveal(render(StatusCode::OK, &page.as_section())?)
-}
-
-fn reveal(response: Response) -> Result<Response, AdminError> {
-    Ok(([(HX_RESWAP, "outerHTML show:top")], response).into_response())
+    saved_section(&page.as_section())
 }
 
 async fn find(admin: &Admin, id: &BotId) -> Result<Bot, AdminError> {

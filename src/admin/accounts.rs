@@ -10,7 +10,7 @@ use crate::provider::{Capabilities, Connection, Provider};
 use crate::secret::Secret;
 
 use super::auth::Session;
-use super::{Admin, AdminError, http_url, is_slug, render};
+use super::{Admin, AdminError, http_url, is_slug, rejected_section, render, saved_section};
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -92,7 +92,7 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
             let mut page = load(&admin).await?;
             page.new = typed(fields, "new".to_owned(), errors);
             page.new.creating = true;
-            return rejected(page);
+            return rejected(page, "new");
         }
     };
     store.upsert_account(&account).await?;
@@ -118,11 +118,12 @@ async fn update_from(admin: Admin, id: AccountId, fields: Fields) -> Result<Resp
         Ok(account) => account,
         Err(errors) => {
             let mut page = load(&admin).await?;
+            let prefix = format!("edit-{}", id.0);
             if let Some(row) = page.accounts.iter_mut().find(|row| row.id == id.0) {
                 row.open = true;
-                row.form = typed(fields, row.form.prefix.clone(), errors);
+                row.form = typed(fields, prefix.clone(), errors);
             }
-            return rejected(page);
+            return rejected(page, &prefix);
         }
     };
     admin.0.state.store().upsert_account(&account).await?;
@@ -255,16 +256,16 @@ fn typed(fields: Fields, prefix: String, errors: Errors) -> AccountForm {
     }
 }
 
-fn rejected(mut page: AccountsPage) -> Result<Response, AdminError> {
+fn rejected(mut page: AccountsPage, form: &str) -> Result<Response, AdminError> {
     page.fragment = true;
-    render(StatusCode::UNPROCESSABLE_ENTITY, &page.as_section())
+    rejected_section(&page.as_section(), form)
 }
 
 async fn saved(admin: &Admin, flash: &'static str) -> Result<Response, AdminError> {
     let mut page = load(admin).await?;
     page.fragment = true;
     page.flash = Some(flash);
-    render(StatusCode::OK, &page.as_section())
+    saved_section(&page.as_section())
 }
 
 fn checked_new(fields: &Fields, taken: bool) -> Result<Account, Errors> {

@@ -1287,3 +1287,55 @@ async fn names_are_escaped() {
         assert!(!answer.body.contains("<script>"), "{}", answer.body);
     }
 }
+
+#[tokio::test]
+async fn answers_scroll_their_message_into_view() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = h.wuzapi.to_string();
+    let page = h.get(&session, "/bots").await;
+    assert!(
+        page.body
+            .contains(r#""swapOverride":"innerHTML show:window:top""#)
+    );
+
+    let new_account = account_fields("second", &url, "typed-token", "typed-secret");
+    let account = account_fields("", &url, "", "");
+    let new_bot = bot_fields("beta", "Beta", "", "canonical");
+    let bot = bot_fields("", "Beta", "", "canonical");
+    for (path, fields) in [
+        ("/accounts", &new_account[..]),
+        ("/accounts/second", &account[..]),
+        ("/accounts/second/delete", &[]),
+        ("/bots", &new_bot[..]),
+        ("/bots/beta", &bot[..]),
+        ("/bots/beta/token", &[]),
+        ("/bots/beta/signing-secret", &[]),
+    ] {
+        let answer = h.post(&session, path, fields).await;
+
+        assert_eq!(answer.status, StatusCode::OK, "{path}");
+        assert_eq!(answer.header("hx-reswap"), "outerHTML show:top", "{path}");
+        assert!(answer.body.contains(r#"class="flash""#), "{path}");
+    }
+
+    for (path, form) in [
+        ("/accounts", "new"),
+        ("/accounts/main", "edit-main"),
+        ("/bots", "new"),
+        ("/bots/alpha", "edit"),
+    ] {
+        let answer = h.post(&session, path, &[]).await;
+
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+        assert_eq!(
+            answer.header("hx-reswap"),
+            format!("outerHTML show:#{form}-rejected:top"),
+            "{path}"
+        );
+        let message = format!(r#"id="{form}-rejected""#);
+        assert_eq!(answer.body.matches(&message).count(), 1, "{path}");
+    }
+}
