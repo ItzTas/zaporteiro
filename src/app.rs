@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use jiff::{SignedDuration, Timestamp};
 use tokio::net::TcpListener;
@@ -27,6 +28,7 @@ use crate::timestamp::{Clock, system_clock};
 const LOG_TRIM_INTERVAL: Duration = Duration::from_secs(3600);
 const DELIVERY_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
+const WEBHOOK_BODY_LIMIT: usize = 32 * 1024 * 1024;
 
 pub(crate) struct Snapshot {
     accounts: HashMap<AccountId, Account>,
@@ -184,9 +186,12 @@ impl AppState {
 }
 
 pub fn router(state: AppState) -> Router {
+    let webhooks = Router::new()
+        .route("/webhooks/{account}", post(inbound::webhook))
+        .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT));
     Router::new()
         .route("/healthz", get(healthz))
-        .route("/webhooks/{account}", post(inbound::webhook))
+        .merge(webhooks)
         .with_state(state)
 }
 

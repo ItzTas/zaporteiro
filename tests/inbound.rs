@@ -391,3 +391,20 @@ async fn answers_before_slow_bot_finishes() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(raw_text(&next(&mut slow).await), "sample text 3917");
 }
+
+#[tokio::test]
+async fn large_webhook_is_accepted() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let app = h.serve().await;
+    let body = serde_json::json!({"type": "HistorySync", "data": "x".repeat(3 * 1024 * 1024)});
+
+    let status = post(
+        &app,
+        signed_webhook("main", &webhook_secret(), &body.to_string()),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+}
