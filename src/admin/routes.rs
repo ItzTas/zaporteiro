@@ -779,17 +779,20 @@ mod tests {
         }
     }
 
-    fn list_page(provider: ProviderKind) -> String {
-        let route = Route {
+    fn route() -> Route {
+        Route {
             id: RouteId(1),
             account: AccountId("main".to_owned()),
             matcher: ChatMatcher::Account,
             conditions: Conditions::default().validate().unwrap(),
             bots: [BotId("alpha".to_owned())].into(),
             enabled: true,
-        };
+        }
+    }
+
+    fn list(provider: ProviderKind) -> String {
         let item = item(
-            &route,
+            &route(),
             &account(provider),
             &[bot()],
             &[],
@@ -809,12 +812,31 @@ mod tests {
         fragment.render().unwrap()
     }
 
-    #[test]
-    fn route_page_shows_format_conflict_warning() {
-        let warning = "Alpha bot gets nothing from this route: its format is Raw WuzAPI events, and this \
-                       account uses test.";
+    fn page(provider: ProviderKind) -> String {
+        let route = route();
+        let page = route_page(
+            &account(provider),
+            Some(&route),
+            &[bot()],
+            RouteForm::of(&route),
+            None,
+            &LidMap::default(),
+        );
+        page.render().unwrap()
+    }
 
-        assert!(list_page(ProviderKind::Test).contains(warning));
-        assert!(!list_page(ProviderKind::WuzApi).contains("gets nothing"));
+    const CONFLICT: &str = "Alpha bot gets nothing from this route: its format is Raw WuzAPI \
+                            events, and this account uses test.";
+
+    #[test]
+    fn the_route_list_warns_of_a_format_conflict() {
+        assert!(list(ProviderKind::Test).contains(CONFLICT));
+        assert!(!list(ProviderKind::WuzApi).contains("gets nothing"));
+    }
+
+    #[test]
+    fn the_route_page_warns_of_a_format_conflict() {
+        assert!(page(ProviderKind::Test).contains(CONFLICT));
+        assert!(!page(ProviderKind::WuzApi).contains("gets nothing"));
     }
 }

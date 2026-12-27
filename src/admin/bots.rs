@@ -468,7 +468,7 @@ mod tests {
     use crate::rules::{ChatMatcher, Conditions};
 
     #[test]
-    fn a_route_of_another_provider_is_a_conflict_of_a_raw_bot() {
+    fn the_bot_page_links_the_routes_of_a_format_conflict() {
         let bot = Bot {
             id: BotId("alpha".to_owned()),
             name: "Alpha bot".to_owned(),
@@ -486,13 +486,13 @@ mod tests {
             bots: [bot.id.clone()].into(),
             enabled: true,
         };
-        let routes = |provider| conflicts(&bot, [(provider, &route)].into_iter());
-
-        assert_eq!(routes(ProviderKind::WuzApi), []);
-        let conflict = Conflict {
-            route: 1,
-            account: "main".to_owned(),
+        let page = |provider| {
+            let found = conflicts(&bot, [(provider, &route)].into_iter());
+            page_of(bot.clone(), found).render().unwrap()
         };
-        assert_eq!(routes(ProviderKind::Test), [conflict]);
+        let conflict = r#"<a href="/routes/1">route 1 on main</a>: its format does not fit"#;
+
+        assert!(page(ProviderKind::Test).contains(conflict));
+        assert!(!page(ProviderKind::WuzApi).contains("gets nothing"));
     }
 }
