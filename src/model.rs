@@ -49,6 +49,22 @@ impl ChatId {
             .find(|(suffix, _)| self.0.ends_with(suffix))
             .map_or(ChatKind::Other, |(_, kind)| *kind)
     }
+
+    pub fn is_canonical(&self) -> bool {
+        let digits =
+            |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        let Some((user, server)) = self.0.split_once('@') else {
+            return false;
+        };
+        match server {
+            "g.us" => user.split_once('-').map_or_else(
+                || digits(user),
+                |(creator, created)| digits(creator) && digits(created),
+            ),
+            "s.whatsapp.net" | "lid" | "newsletter" => digits(user),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -177,6 +193,39 @@ mod tests {
         );
         assert_eq!(chat("100000000000000@lid").kind(), ChatKind::Direct);
         assert_eq!(chat("status@broadcast").kind(), ChatKind::Other);
+    }
+
+    #[test]
+    fn only_complete_ids_are_canonical() {
+        for id in [
+            "120363000000000000@g.us",
+            "5500000000000-1600000000@g.us",
+            "5500000000000@s.whatsapp.net",
+            "100000000000000@lid",
+            "900000000000000000@newsletter",
+        ] {
+            assert!(chat(id).is_canonical(), "{id}");
+        }
+        for id in [
+            "",
+            "5500000000000",
+            "+5500000000000@s.whatsapp.net",
+            "5500000000000:3@s.whatsapp.net",
+            "5500000000000.0:3@s.whatsapp.net",
+            "55 00000000000@s.whatsapp.net",
+            " 5500000000000@s.whatsapp.net",
+            "5500000000000@s.whatsapp.net ",
+            "5500000000000@c.us",
+            "5500000000000@@s.whatsapp.net",
+            "5500000000000-1600000000@s.whatsapp.net",
+            "-1600000000@g.us",
+            "5500000000000-@g.us",
+            "1-2-3@g.us",
+            "@lid",
+            "status@broadcast",
+        ] {
+            assert!(!chat(id).is_canonical(), "{id}");
+        }
     }
 
     #[test]

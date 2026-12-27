@@ -36,10 +36,8 @@ impl LidPhone {
         let (lid, phone) = [(&one, &other), (&other, &one)]
             .into_iter()
             .find(|(lid, phone)| is_lid(lid) && is_phone(phone))?;
-        Some(Self {
-            lid: ChatId(lid.clone()),
-            phone: ChatId(phone.clone()),
-        })
+        let (lid, phone) = (ChatId(lid.clone()), ChatId(phone.clone()));
+        (lid.is_canonical() && phone.is_canonical()).then_some(Self { lid, phone })
     }
 }
 
@@ -218,6 +216,10 @@ mod tests {
             assert_eq!(LidPhone::new(FIRST_LID, other), None, "{other}");
         }
         assert_eq!(LidPhone::new(FIRST_PHONE, SECOND_PHONE), None);
+        for malformed in ["+5500000000001@s.whatsapp.net", "55 00@s.whatsapp.net"] {
+            assert_eq!(LidPhone::new(FIRST_LID, malformed), None, "{malformed}");
+        }
+        assert_eq!(LidPhone::new("abc@lid", FIRST_PHONE), None);
     }
 
     #[test]
