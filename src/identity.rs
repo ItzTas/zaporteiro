@@ -1,5 +1,5 @@
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
 use tokio::time::timeout;
@@ -54,7 +54,7 @@ pub struct LidMap {
 
 impl LidMap {
     pub(crate) fn learn(&mut self, pair: &LidPhone) -> bool {
-        if self.phones.get(&pair.lid).and_then(Option::as_ref) == Some(&pair.phone) {
+        if self.holds(pair) {
             return false;
         }
         let old_phone = self
@@ -68,6 +68,10 @@ impl LidMap {
             self.phones.insert(old_lid, None);
         }
         true
+    }
+
+    fn holds(&self, pair: &LidPhone) -> bool {
+        self.phones.get(&pair.lid).and_then(Option::as_ref) == Some(&pair.phone)
     }
 
     fn merge(&mut self, pair: LidPhone) {
@@ -104,20 +108,20 @@ struct Learned {
 
 #[derive(Default)]
 pub(crate) struct Directory {
-    learned: Mutex<Learned>,
+    learned: RwLock<Learned>,
     saving: tokio::sync::Mutex<()>,
 }
 
 impl Directory {
     pub(crate) fn view<T>(&self, account: &AccountId, read: impl FnOnce(&LidMap) -> T) -> T {
-        match self.learned().accounts.get(account) {
+        match self.read().accounts.get(account) {
             Some(lids) => read(lids),
             None => read(&LidMap::default()),
         }
     }
 
     pub(crate) fn merge(&self, stored: Vec<(AccountId, LidPhone)>) {
-        let mut learned = self.learned();
+        let mut learned = self.write();
         for (account, pair) in stored {
             learned.accounts.entry(account).or_default().merge(pair);
         }
@@ -129,7 +133,11 @@ impl Directory {
         pair: &LidPhone,
         accepts: impl FnOnce(&LidMap) -> bool,
     ) -> bool {
-        let mut learned = self.learned();
+        let known = self.view(account, |lids| lids.holds(pair));
+        if known {
+            return false;
+        }
+        let mut learned = self.write();
         let lids = learned.accounts.entry(account.clone()).or_default();
         let changed = accepts(lids) && lids.learn(pair);
         if changed {
@@ -140,7 +148,7 @@ impl Directory {
 
     async fn save_next(&self, store: &Store) {
         let _saving = self.saving.lock().await;
-        let next = self.learned().unsaved.pop_front();
+        let next = self.write().unsaved.pop_front();
         let Some((account, pair)) = next else {
             return;
         };
@@ -149,8 +157,12 @@ impl Directory {
         }
     }
 
-    fn learned(&self) -> MutexGuard<'_, Learned> {
-        self.learned.lock().unwrap_or_else(PoisonError::into_inner)
+    fn read(&self) -> RwLockReadGuard<'_, Learned> {
+        self.learned.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write(&self) -> RwLockWriteGuard<'_, Learned> {
+        self.learned.write().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
