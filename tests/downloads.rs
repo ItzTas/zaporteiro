@@ -671,3 +671,28 @@ async fn a_connection_that_reads_slowly_is_kept() {
     assert!(started.elapsed() > UNREAD_CONNECTION);
     assert_eq!(answer.body.len(), answer.declared);
 }
+
+#[tokio::test]
+async fn media_of_exactly_48_mib_is_answered_whole() {
+    let encoded = usize::try_from(MEDIA_LIMIT).unwrap() / 3 * 4;
+    let answer = Arc::new(downloaded(encoded));
+    let largest = move |_: &str, _: &str| ready((*answer).clone());
+    let Some(downloads) = Downloads::limited(largest, Limits::default(), NEVER_IN_A_TEST).await
+    else {
+        return;
+    };
+    let address = listening(downloads.h.app.clone()).await;
+
+    let body = raw_download(MEDIA_LIMIT);
+    let answer = Unread::post(address, RAW_DOWNLOAD, &body)
+        .await
+        .answer()
+        .await;
+
+    assert!(answer.head.starts_with("HTTP/1.1 200 "), "{}", answer.head);
+    assert!(answer.body.len() > encoded);
+    let answer = Unread::post(address, COMMANDS, &download(MEDIA_LIMIT)).await;
+    let answer = answer.answer().await;
+    assert!(answer.head.starts_with("HTTP/1.1 200 "), "{}", answer.head);
+    assert!(answer.body.len() > encoded);
+}

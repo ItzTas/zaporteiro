@@ -209,7 +209,7 @@ the first, so a router that stays away longer loses those events for good.
 | One body larger than its limit above | | 413 |
 | One download request body | 64 KiB | 413 |
 | A body still arriving after 30 s | | 408 |
-| One answer from WuzAPI | 64 MiB | 502 `COMMAND_ERROR_CODE_PROVIDER_ERROR` |
+| One answer from WuzAPI | 65 MiB | 502 `COMMAND_ERROR_CODE_PROVIDER_ERROR` |
 | Media downloads at once | 2 | Other downloads wait for their turn. |
 | Media in one download | 48 MiB | 422 `COMMAND_ERROR_CODE_INVALID`, and WuzAPI is not called. |
 | A download answer the bot stops reading | 30 s | The connection breaks before the answer is whole. |
@@ -229,8 +229,7 @@ when its turn comes.
 The router reads the media size from `mediaRef`, or from `FileLength` in a raw body. Whoever sent
 the message wrote that number. The limit keeps large files away from WuzAPI, but a sender who
 declares a small size for a large file gets past it: WuzAPI takes the whole file into memory, and
-the router then refuses an answer over 64 MiB with 502. A file of exactly 48 MiB passes the size
-check and gets 502 too, because the JSON around it takes the answer over 64 MiB.
+the router then refuses an answer over 65 MiB with 502.
 
 A bot has to keep reading its download answer. After 30 s in which it takes none of it, the router
 frees the answer's memory and its turn. A bot that reads 50 KiB a second or more keeps the answer.
@@ -583,7 +582,7 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 413 | `COMMAND_ERROR_CODE_INVALID` | The body is over 64 MiB, or over 64 KiB for a download. |
 | 422 | `COMMAND_ERROR_CODE_INVALID` | The command is not valid. `message` says why. |
 | 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI lacks none of them. |
-| 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 64 MiB. |
+| 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 65 MiB. |
 
 The router waits 10 s for WuzAPI, or 30 s for `sendMedia`, `downloadMedia` and the raw operations
 that send or download media. A download's wait for its turn is not part of those 30 s, so give the

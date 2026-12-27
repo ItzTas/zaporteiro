@@ -38,11 +38,6 @@ use crate::timestamp::{Clock, system_clock};
 const RELOAD_RETRY_PAUSE: Duration = Duration::from_secs(5);
 const LOG_TRIM_INTERVAL: Duration = Duration::from_secs(3600);
 const DELIVERY_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
-const WUZAPI_LIMITS: Limits = Limits {
-    command: Duration::from_secs(10),
-    media: Duration::from_secs(30),
-    answer_bytes: 64 * 1024 * 1024,
-};
 const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
 const WEBHOOK_BODY_LIMIT: u32 = 32 * 1024 * 1024;
 const API_BODY_LIMIT: u32 = 64 * 1024 * 1024;
@@ -370,7 +365,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let state = AppState::new(
         store,
         dispatcher,
-        Providers::new(client, WUZAPI_LIMITS),
+        Providers::new(client, Limits::default()),
         clock,
         DownloadSettings::default(),
     );

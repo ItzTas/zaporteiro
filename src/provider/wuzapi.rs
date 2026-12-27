@@ -39,6 +39,16 @@ pub struct Limits {
     pub answer_bytes: usize,
 }
 
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            command: Duration::from_secs(10),
+            media: Duration::from_secs(30),
+            answer_bytes: 65 * 1024 * 1024,
+        }
+    }
+}
+
 pub struct WuzApi {
     client: Client,
     limits: Limits,
