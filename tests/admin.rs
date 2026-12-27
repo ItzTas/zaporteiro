@@ -22,7 +22,7 @@ use serde_json::json;
 use tokio::net::TcpSocket;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
-use tokio_postgres::NoTls;
+use tokio_postgres::{Client, NoTls};
 use tower::ServiceExt;
 use zaporteiro::admin::routes;
 use zaporteiro::app::{AppState, router};
@@ -270,12 +270,17 @@ impl Harness {
         self.send(request).await.status
     }
 
-    async fn break_routing(&self) {
+    async fn connection(&self) -> Client {
         let (client, connection) = tokio_postgres::connect(&self.db.url(), NoTls)
             .await
             .unwrap();
         tokio::spawn(connection);
         client
+    }
+
+    async fn break_routing(&self) {
+        self.connection()
+            .await
             .batch_execute(
                 "INSERT INTO routes (account, matcher, conditions, enabled)
                  VALUES ('main', 'account', '{\"version\": 99}', true)",
@@ -801,7 +806,8 @@ async fn a_created_account_applies_immediately() {
     let answer = h.post(&session, "/accounts", &fields).await;
 
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
-    assert!(answer.body.contains("/webhooks/second"));
+    let main = answer.body.find("/webhooks/main").unwrap();
+    assert!(main < answer.body.find("/webhooks/second").unwrap());
     assert_eq!(h.account("second").await.token.expose(), "typed-token");
     assert_eq!(h.webhook("second", "typed-secret").await, StatusCode::OK);
     assert!(logged().contains("account created account=second"));
@@ -1420,4 +1426,56 @@ fn only_four_logins_wait_at_once() {
         }
         assert_eq!(h.log_in_with(PASSWORD).await.status, StatusCode::SEE_OTHER);
     });
+}
+
+async fn lock_waited_for(watcher: &Client, table: &str) {
+    let waiting =
+        "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = $1::text::regclass";
+    timeout(BOUND, async {
+        while watcher
+            .query_one(waiting, &[&table])
+            .await
+            .unwrap()
+            .get::<_, i64>(0)
+            == 0
+        {}
+    })
+    .await
+    .expect("timed out: a session waiting for the lock");
+}
+
+#[tokio::test]
+async fn a_write_answers_from_what_it_applied() {
+    for (table, path) in [("bots", "/bots"), ("accounts", "/accounts")] {
+        let Some(h) = Harness::start().await else {
+            return;
+        };
+        let session = h.log_in().await;
+        let url = h.wuzapi.to_string();
+        let fields = match table {
+            "bots" => bot_fields("second", "Second bot", "", "canonical"),
+            _ => account_fields("second", &url, "typed-token", "typed-secret"),
+        };
+        let holder = h.connection().await;
+        let renamer = h.connection().await;
+        let watcher = h.connection().await;
+        holder
+            .batch_execute("BEGIN; LOCK TABLE lid_phones IN ACCESS EXCLUSIVE MODE")
+            .await
+            .unwrap();
+        let rename = format!("ALTER TABLE {table} RENAME TO {table}_gone");
+
+        let (answer, ()) = tokio::join!(h.post(&session, path, &fields), async {
+            lock_waited_for(&watcher, "lid_phones").await;
+            let (renamed, ()) = tokio::join!(renamer.batch_execute(&rename), async {
+                lock_waited_for(&watcher, table).await;
+                holder.batch_execute("COMMIT").await.unwrap();
+            });
+            renamed.unwrap();
+        });
+
+        assert_eq!(answer.status, StatusCode::OK, "{table}: {}", answer.body);
+        assert!(answer.body.contains("second"), "{table}: {}", answer.body);
+        assert_eq!(answer.body.contains("bot-token"), table == "bots");
+    }
 }

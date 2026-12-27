@@ -19,7 +19,7 @@ use reqwest::Url;
 use tokio::sync::{Mutex, Semaphore};
 use tokio::task::{JoinError, spawn};
 
-use crate::app::AppState;
+use crate::app::{AppState, Snapshot};
 use crate::secret::Secret;
 use crate::store::StoreError;
 
@@ -161,8 +161,13 @@ impl Admin {
         done.await?
     }
 
-    async fn apply(&self) -> Result<(), AdminError> {
-        self.0.state.reload().await.map_err(AdminError::NotApplied)
+    async fn apply(&self) -> Result<Arc<Snapshot>, AdminError> {
+        self.0
+            .state
+            .reload()
+            .await
+            .map_err(AdminError::NotApplied)?;
+        Ok(self.0.state.snapshot())
     }
 }
 

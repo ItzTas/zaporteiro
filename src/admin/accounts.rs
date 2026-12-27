@@ -5,6 +5,7 @@ use axum::response::Response;
 use axum::{Extension, Form};
 use serde::Deserialize;
 
+use crate::app::Snapshot;
 use crate::model::{Account, AccountId, ProviderKind};
 use crate::provider::{Capabilities, Connection, Provider};
 use crate::secret::Secret;
@@ -98,8 +99,8 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
     };
     store.upsert_account(&account).await?;
     tracing::info!(account = %account.id.0, "account created");
-    admin.apply().await?;
-    saved(&admin, "Account created.").await
+    let applied = admin.apply().await?;
+    saved(&admin, &applied, "Account created.")
 }
 
 pub(super) async fn update(
@@ -129,8 +130,8 @@ async fn update_from(admin: Admin, id: AccountId, fields: Fields) -> Result<Resp
     };
     admin.0.state.store().upsert_account(&account).await?;
     tracing::info!(account = %id.0, "account updated");
-    admin.apply().await?;
-    saved(&admin, "Account saved.").await
+    let applied = admin.apply().await?;
+    saved(&admin, &applied, "Account saved.")
 }
 
 pub(super) async fn delete(
@@ -147,8 +148,8 @@ async fn delete_by(admin: Admin, id: AccountId) -> Result<Response, AdminError> 
     find(&admin, &id).await?;
     admin.0.state.store().delete_account(&id).await?;
     tracing::info!(account = %id.0, "account deleted");
-    admin.apply().await?;
-    saved(&admin, "Account deleted.").await
+    let applied = admin.apply().await?;
+    saved(&admin, &applied, "Account deleted.")
 }
 
 pub(super) async fn status(
@@ -191,8 +192,14 @@ async fn find(admin: &Admin, id: &AccountId) -> Result<Account, AdminError> {
 
 async fn load(admin: &Admin) -> Result<AccountsPage, AdminError> {
     let accounts = admin.0.state.store().accounts().await?;
+    Ok(page_of(admin, accounts.iter()))
+}
+
+fn page_of<'a>(admin: &Admin, accounts: impl Iterator<Item = &'a Account>) -> AccountsPage {
+    let mut accounts: Vec<&Account> = accounts.collect();
+    accounts.sort_by(|one, other| one.id.cmp(&other.id));
     let rows = accounts.into_iter().map(|account| row(admin, account));
-    Ok(AccountsPage {
+    AccountsPage {
         csrf: None,
         fragment: false,
         flash: None,
@@ -205,12 +212,12 @@ async fn load(admin: &Admin) -> Result<AccountsPage, AdminError> {
             enabled: true,
             errors: Errors::default(),
         },
-    })
+    }
 }
 
-fn row(admin: &Admin, account: Account) -> Row {
+fn row(admin: &Admin, account: &Account) -> Row {
     let provider = admin.0.state.providers().for_kind(account.provider);
-    let id = account.id.0;
+    let id = account.id.0.clone();
     Row {
         enabled: account.enabled,
         capabilities: capability_names(provider.capabilities()),
@@ -263,8 +270,8 @@ fn rejected(mut page: AccountsPage, form: &str) -> Result<Response, AdminError> 
     rejected_section(&page.as_section(), form)
 }
 
-async fn saved(admin: &Admin, flash: &'static str) -> Result<Response, AdminError> {
-    let mut page = load(admin).await?;
+fn saved(admin: &Admin, applied: &Snapshot, flash: &'static str) -> Result<Response, AdminError> {
+    let mut page = page_of(admin, applied.accounts());
     page.fragment = true;
     page.flash = Some(flash);
     saved_section(&page.as_section())

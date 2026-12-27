@@ -173,8 +173,8 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
     };
     store.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot created");
-    admin.apply().await?;
-    let mut page = load_list(&admin).await?;
+    let applied = admin.apply().await?;
+    let mut page = list_of(applied.bots());
     page.fragment = true;
     page.flash = Some("Bot created.");
     page.secrets = vec![Shown::token(token), Shown::signing_secret(signing_secret)];
@@ -293,7 +293,13 @@ async fn find(admin: &Admin, id: &BotId) -> Result<Bot, AdminError> {
 
 async fn load_list(admin: &Admin) -> Result<BotsPage, AdminError> {
     let bots = admin.0.state.store().bots().await?;
-    Ok(BotsPage {
+    Ok(list_of(bots.iter()))
+}
+
+fn list_of<'a>(bots: impl Iterator<Item = &'a Bot>) -> BotsPage {
+    let mut bots: Vec<&Bot> = bots.collect();
+    bots.sort_by(|one, other| one.id.cmp(&other.id));
+    BotsPage {
         csrf: None,
         fragment: false,
         flash: None,
@@ -309,15 +315,15 @@ async fn load_list(admin: &Admin) -> Result<BotsPage, AdminError> {
             enabled: true,
             errors: Errors::default(),
         },
-    })
+    }
 }
 
-fn row(bot: Bot) -> Row {
+fn row(bot: &Bot) -> Row {
     Row {
-        id: bot.id.0,
-        name: bot.name,
+        id: bot.id.0.clone(),
+        name: bot.name.clone(),
         enabled: bot.enabled,
-        delivery: delivery_url(bot.delivery).unwrap_or_else(|| "None".to_owned()),
+        delivery: delivery_url(bot.delivery.clone()).unwrap_or_else(|| "None".to_owned()),
         format: bot.format.to_string(),
     }
 }
