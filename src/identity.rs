@@ -146,14 +146,18 @@ impl Directory {
         changed
     }
 
-    async fn save_next(&self, store: &Store) {
+    pub(crate) async fn drain(&self, store: &Store) {
         let _saving = self.saving.lock().await;
-        let next = self.write().unsaved.pop_front();
-        let Some((account, pair)) = next else {
-            return;
-        };
-        if store.save_lid_phone(&account, &pair).await.is_err() {
-            tracing::warn!(account = %account.0, "could not save a LID and phone number pair");
+        loop {
+            let next = self.read().unsaved.front().cloned();
+            let Some((account, pair)) = next else {
+                return;
+            };
+            if store.save_lid_phone(&account, &pair).await.is_err() {
+                tracing::warn!("could not save a LID and phone number pair");
+                return;
+            }
+            self.write().unsaved.pop_front();
         }
     }
 
@@ -179,11 +183,11 @@ fn remember_looked_up(state: &AppState, account: &AccountId, pair: &LidPhone) {
     }
 }
 
-fn save_in_background(state: &AppState) {
+pub(crate) fn save_in_background(state: &AppState) {
     let state = state.clone();
     tokio::spawn(async move {
         let store = state.store();
-        state.identities().save_next(&store).await;
+        state.identities().drain(&store).await;
     });
 }
 

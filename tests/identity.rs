@@ -10,7 +10,7 @@ mod fake_wuzapi_server;
 use std::cell::RefCell;
 use std::future::Future;
 use std::io::{self, Write};
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use axum::Router;
@@ -149,6 +149,40 @@ impl Harness {
             .unwrap();
     }
 
+    async fn connect(&self) -> tokio_postgres::Client {
+        let (client, connection) = tokio_postgres::connect(&self.db.url(), tokio_postgres::NoTls)
+            .await
+            .unwrap();
+        tokio::spawn(connection);
+        client
+    }
+
+    async fn sql(&self, statement: &str) {
+        self.connect().await.batch_execute(statement).await.unwrap();
+    }
+
+    async fn saved(&self, expected: &[(AccountId, LidPhone)]) {
+        let client = self.connect().await;
+        let select = "SELECT account, lid, phone FROM lid_phones ORDER BY account, lid";
+        bounded("the saved pairs", async {
+            loop {
+                let rows = client.query(select, &[]).await.unwrap();
+                let saved: Vec<_> = rows
+                    .iter()
+                    .map(|row| {
+                        let pair = LidPhone::new(row.get("lid"), row.get("phone")).unwrap();
+                        (AccountId(row.get("account")), pair)
+                    })
+                    .collect();
+                if saved == expected {
+                    return;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+    }
+
     async fn serve(&self) -> Router {
         bounded("the reload", self.state.reload()).await.unwrap();
         router(self.state.clone())
@@ -195,12 +229,15 @@ impl Write for ThreadLog {
 }
 
 fn capture_logs() {
-    let subscriber = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .without_time()
-        .with_writer(|| ThreadLog)
-        .finish();
-    tracing::subscriber::set_global_default(subscriber).expect("install the log capture once");
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .without_time()
+            .with_writer(|| ThreadLog)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).expect("install the log capture");
+    });
 }
 
 fn logged() -> String {
@@ -293,10 +330,7 @@ async fn reload_keeps_pairs_learned_meanwhile() {
     h.store.save_lid_phone(&account, &stored).await.unwrap();
     h.route("main", PHONE).await;
     let app = h.serve().await;
-    let (lock, connection) = tokio_postgres::connect(&h.db.url(), tokio_postgres::NoTls)
-        .await
-        .unwrap();
-    tokio::spawn(connection);
+    let lock = h.connect().await;
     lock.batch_execute("BEGIN; LOCK TABLE lid_phones IN EXCLUSIVE MODE")
         .await
         .unwrap();
@@ -338,12 +372,7 @@ async fn recycled_phone_stays_with_its_new_lid_across_a_restart() {
         &direct_message(SECOND_LID, Some(PHONE), "new owner"),
     )
     .await;
-    bounded("the saved pair", async {
-        while h.store.load_routing().await.unwrap().pairs != [pair(SECOND_LID)] {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await;
+    h.saved(&[pair(SECOND_LID)]).await;
     h.state = app_state(&h.store);
     let app = h.serve().await;
     post(&app, "main", &direct_message(FIRST_LID, None, "stale")).await;
@@ -503,4 +532,64 @@ async fn a_looked_up_pair_does_not_replace_one_an_event_taught_meanwhile() {
 
     assert_eq!(h.delivered_text().await, "taught");
     assert_eq!(h.delivered_text().await, "control");
+}
+
+#[tokio::test]
+async fn a_pair_whose_write_failed_is_saved_by_a_later_drain_in_learning_order() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    capture_logs();
+    let app = h.serve().await;
+    h.sql("ALTER TABLE lid_phones ADD CONSTRAINT refused CHECK (false) NOT VALID")
+        .await;
+    let third_lid = "100000000000003@lid";
+    let second_phone = "5500000000001@s.whatsapp.net";
+
+    for (lid, phone) in [
+        (FIRST_LID, PHONE),
+        (SECOND_LID, PHONE),
+        (third_lid, second_phone),
+    ] {
+        post(&app, "main", &direct_message(lid, Some(phone), "taught")).await;
+    }
+    bounded("the failed writes", async {
+        while logged().matches("could not save a LID").count() < 3 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    h.sql("ALTER TABLE lid_phones DROP CONSTRAINT refused")
+        .await;
+    bounded("the reload", h.state.reload()).await.unwrap();
+
+    let third = LidPhone::new(third_lid, second_phone).unwrap();
+    h.saved(&[pair(SECOND_LID), (AccountId("main".to_owned()), third)])
+        .await;
+    assert!(!logged().contains("550000000000"));
+}
+
+#[tokio::test]
+async fn a_pair_of_a_deleted_account_does_not_block_the_pairs_behind_it() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    h.store.upsert_account(&account("other")).await.unwrap();
+    let app = h.serve().await;
+    h.sql("DELETE FROM accounts WHERE id = 'other'").await;
+
+    post(
+        &app,
+        "other",
+        &direct_message(FIRST_LID, Some(PHONE), "gone"),
+    )
+    .await;
+    post(
+        &app,
+        "main",
+        &direct_message(SECOND_LID, Some(PHONE), "kept"),
+    )
+    .await;
+
+    h.saved(&[pair(SECOND_LID)]).await;
 }

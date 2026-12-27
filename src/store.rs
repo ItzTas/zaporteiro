@@ -394,7 +394,8 @@ impl Store {
                      RETURNING 1
                  )
                  INSERT INTO lid_phones (account, lid, phone)
-                 SELECT $1, $2, $3 FROM (SELECT count(*) FROM replaced) AS removed",
+                 SELECT $1, $2, $3 FROM (SELECT count(*) FROM replaced) AS removed
+                 WHERE EXISTS (SELECT 1 FROM accounts WHERE id = $1)",
                 &[&account.0, &pair.lid.0, &pair.phone.0],
             )
             .await?;

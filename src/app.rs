@@ -9,6 +9,7 @@ use jiff::{SignedDuration, Timestamp};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::Notify;
+use tokio::time::timeout;
 
 use crate::config::Config;
 use crate::crypto::SecretBox;
@@ -25,6 +26,7 @@ use crate::timestamp::{Clock, system_clock};
 
 const LOG_TRIM_INTERVAL: Duration = Duration::from_secs(3600);
 const DELIVERY_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
+const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
 
 pub(crate) struct Snapshot {
     accounts: HashMap<AccountId, Account>,
@@ -118,6 +120,7 @@ impl AppState {
             .write()
             .unwrap_or_else(PoisonError::into_inner) = Arc::new(snapshot);
         self.0.reloaded.notify_one();
+        identity::save_in_background(self);
         Ok(())
     }
 
@@ -205,10 +208,16 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("bind {}", config.listen_addr))?;
     tracing::info!(listen_addr = %config.listen_addr, "listening");
-    axum::serve(listener, router(state))
+    let served = axum::serve(listener, router(state.clone()))
         .with_graceful_shutdown(shutdown)
         .await
-        .context("serve")
+        .context("serve");
+    let store = state.store();
+    let saving = state.identities().drain(&store);
+    if timeout(SHUTDOWN_SAVE_LIMIT, saving).await.is_err() {
+        tracing::warn!("stopped before every LID and phone number pair was saved");
+    }
+    served
 }
 
 async fn trim_delivery_log_hourly(store: Arc<Store>, clock: Clock, retention: SignedDuration) {

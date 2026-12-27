@@ -573,4 +573,9 @@ async fn lid_pairs_round_trip_and_replace() {
         .await
         .unwrap();
     assert!(store.load_routing().await.unwrap().pairs.is_empty());
+
+    let orphan = pair("100000000000001@lid", "5500000000001@s.whatsapp.net");
+    store.save_lid_phone(&account_id(), &orphan).await.unwrap();
+
+    assert!(store.load_routing().await.unwrap().pairs.is_empty());
 }
