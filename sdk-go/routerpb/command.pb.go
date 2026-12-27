@@ -31,6 +31,7 @@ const (
 	CommandErrorCode_COMMAND_ERROR_CODE_PROVIDER_ERROR          CommandErrorCode = 3
 	CommandErrorCode_COMMAND_ERROR_CODE_INVALID                 CommandErrorCode = 4
 	CommandErrorCode_COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT         CommandErrorCode = 5
+	CommandErrorCode_COMMAND_ERROR_CODE_UNAUTHENTICATED         CommandErrorCode = 6
 )
 
 // Enum value maps for CommandErrorCode.
@@ -42,6 +43,7 @@ var (
 		3: "COMMAND_ERROR_CODE_PROVIDER_ERROR",
 		4: "COMMAND_ERROR_CODE_INVALID",
 		5: "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
+		6: "COMMAND_ERROR_CODE_UNAUTHENTICATED",
 	}
 	CommandErrorCode_value = map[string]int32{
 		"COMMAND_ERROR_CODE_UNSPECIFIED":             0,
@@ -50,6 +52,7 @@ var (
 		"COMMAND_ERROR_CODE_PROVIDER_ERROR":          3,
 		"COMMAND_ERROR_CODE_INVALID":                 4,
 		"COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT":         5,
+		"COMMAND_ERROR_CODE_UNAUTHENTICATED":         6,
 	}
 )
 
@@ -1833,14 +1836,15 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"get_avatar\x18\x12 \x01(\v2\x1f.zaporteiro.v1.GetAvatar.ResultH\x00R\tgetAvatar\x12L\n" +
 	"\x0edownload_media\x18\x13 \x01(\v2#.zaporteiro.v1.DownloadMedia.ResultH\x00R\rdownloadMediaB\t\n" +
-	"\aoutcome*\xf9\x01\n" +
+	"\aoutcome*\xa1\x02\n" +
 	"\x10CommandErrorCode\x12\"\n" +
 	"\x1eCOMMAND_ERROR_CODE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eCOMMAND_ERROR_CODE_NOT_GRANTED\x10\x01\x12.\n" +
 	"*COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER\x10\x02\x12%\n" +
 	"!COMMAND_ERROR_CODE_PROVIDER_ERROR\x10\x03\x12\x1e\n" +
 	"\x1aCOMMAND_ERROR_CODE_INVALID\x10\x04\x12&\n" +
-	"\"COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT\x10\x05*\xb1\x01\n" +
+	"\"COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT\x10\x05\x12&\n" +
+	"\"COMMAND_ERROR_CODE_UNAUTHENTICATED\x10\x06*\xb1\x01\n" +
 	"\x11ParticipantAction\x12\"\n" +
 	"\x1ePARTICIPANT_ACTION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16PARTICIPANT_ACTION_ADD\x10\x01\x12\x1d\n" +
