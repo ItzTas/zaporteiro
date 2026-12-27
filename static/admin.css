@@ -273,6 +273,10 @@ form:not(:has(input[name="matcher"][value="account"]:checked)) .account-part {
   padding-left: 1.25rem;
 }
 
+.route li {
+  white-space: pre-wrap;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
