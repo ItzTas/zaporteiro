@@ -1,4 +1,0 @@
-<option value="">No group</option>
-{% for (value, label) in picker.options %}
-<option{% if *value == picker.current %} id="route-chat-current"{% endif %} value="{{ value }}"{% if *value == picker.current %} selected{% endif %}>{{ label }}</option>
-{% endfor %}

@@ -22,6 +22,7 @@ pub(super) struct Picker {
 #[derive(Template)]
 #[template(path = "chats.html")]
 struct ChatsFragment {
+    prefix: &'static str,
     picker: Picker,
 }
 
@@ -37,6 +38,7 @@ pub(super) async fn options(
     }
     let current = choice.chat;
     let fragment = ChatsFragment {
+        prefix: "route",
         picker: picker(current, Some(names)),
     };
     render(StatusCode::OK, &fragment)

@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% import "fields.html" as field %}
+{% import "chat_picker.html" as chat_picker %}
 {% block title %}{{ heading }}{% endblock %}
 {% macro choices(name, kind, offered) %}
   {% for choice in offered %}
@@ -18,9 +19,7 @@
 <div id="route">
   <h1>{{ heading }}</h1>
   {% include "frame.html" %}
-  {% if let Some(notice) = unchecked %}
-  <p class="warning">{{ notice }}</p>
-  {% endif %}
+  {% include "unchecked.html" %}
   {% for warning in warnings %}
   <p class="warning">{{ warning }}</p>
   {% endfor %}
@@ -35,16 +34,7 @@
       <legend>For chats (not used for Account events)</legend>
       <fieldset>
         <legend>Chat (only for One chat)</legend>
-        <label for="route-chat">Group</label>
-        <select id="route-chat" name="chat"{{ field::invalid("route", "chat", form.errors.which.chat) }}>
-          {% include "chat_options.html" %}
-        </select>
-        {% if picker.loading %}
-        <p id="route-chat-names" class="hint" hx-get="/accounts/{{ account }}/chats" hx-trigger="load" hx-include="#route-chat" hx-target="#route-chat" hx-swap="beforeend" hx-disabled-elt="this">Loading the group names...</p>
-        {% else %}
-        <p id="route-chat-names" class="hint">{% if picker.failed %}The group names could not be loaded. Type the id below instead.{% endif %}</p>
-        {% endif %}
-        {{ field::problem("route", "chat", form.errors.which.chat) }}
+        {{ chat_picker::select("route", account, picker, form.errors.which.chat) }}
         {% call field::text_field("route", "chat_typed", "Phone number or id", form.which.chat_typed, "For a direct chat, or a chat that is not in the list.", form.errors.which.chat_typed) %}type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
         {% let notes = chat_notes %}
         {% include "people.html" %}

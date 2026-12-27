@@ -1,0 +1,17 @@
+{% import "fields.html" as field %}
+{% macro select(prefix, account, picker, error) %}
+        <label for="{{ prefix }}-chat">Group</label>
+        <select id="{{ prefix }}-chat" name="chat"{{ field::invalid(prefix, "chat", error) }}>
+          <option value="">No group</option>
+          {% for (value, label) in picker.options %}
+          <option{% if *value == picker.current %} id="{{ prefix }}-chat-current"{% endif %} value="{{ value }}"{% if *value == picker.current %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        {% if picker.loading %}
+        <p id="{{ prefix }}-chat-names" class="hint" hx-get="/accounts/{{ account }}/chats" hx-trigger="load" hx-include="#{{ prefix }}-chat" hx-target="#{{ prefix }}-chat" hx-swap="beforeend" hx-disabled-elt="this">Loading the group names...</p>
+        {% else %}
+        {{ status(prefix, picker.failed, false) }}
+        {% endif %}
+        {{ field::problem(prefix, "chat", error) }}
+{% endmacro %}
+{% macro status(prefix, failed, out_of_band) %}<p id="{{ prefix }}-chat-names" class="hint"{% if out_of_band %} hx-swap-oob="true"{% endif %}>{% if failed %}The group names could not be loaded. Type the id below instead.{% endif %}</p>{% endmacro %}
