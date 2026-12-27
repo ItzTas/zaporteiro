@@ -1680,3 +1680,62 @@ async fn no_two_elements_share_an_id() {
     ids.dedup();
     assert_eq!(ids.len(), all, "{}", listed_with_secrets.body);
 }
+
+#[tokio::test]
+async fn an_unrouted_method_needs_a_session_too() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+
+    for (method, path) in [(Method::PUT, "/bots"), (Method::DELETE, "/bots/alpha")] {
+        let answer = h.send(request(method.clone(), path, &[])).await;
+
+        assert_sent_to_login(&answer, &format!("{method} {path}"));
+    }
+}
+
+#[tokio::test]
+async fn a_rejected_bot_form_keeps_the_typed_values() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = "http://bot.example.invalid/typed";
+
+    for (path, id) in [("/bots", "typed-id"), ("/bots/alpha", "")] {
+        let fields = [
+            ("id", id),
+            ("name", ""),
+            ("delivery_url", url),
+            ("format", "raw:wuzapi"),
+        ];
+
+        let answer = h.post(&session, path, &fields).await;
+
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+        assert!(answer.body.contains(&format!(r#"value="{url}""#)), "{path}");
+        assert!(
+            answer
+                .body
+                .contains(r#"<option value="raw:wuzapi" selected>"#)
+        );
+        assert!(!answer.body.contains(r#"name="enabled" checked"#), "{path}");
+        assert!(id.is_empty() || answer.body.contains(r#"value="typed-id""#));
+    }
+}
+
+#[tokio::test]
+async fn a_rejected_account_edit_stays_open() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let before = h.get(&session, "/accounts").await;
+
+    let answer = h
+        .post(&session, "/accounts/main", &[("base_url", "nope")])
+        .await;
+
+    assert!(!before.body.contains("<details open>"));
+    assert_eq!(answer.body.matches("<details open>").count(), 1);
+}
