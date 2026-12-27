@@ -680,13 +680,12 @@ fn parse_group_info(wuzapi_type: &str, event: GroupInfoEvent) -> Result<Parsed, 
 
 #[cfg(test)]
 mod tests {
-    use base64::Engine;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
     use axum::http::{HeaderMap, HeaderName, HeaderValue};
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use serde_json::{Value, json};
 
     use super::*;
