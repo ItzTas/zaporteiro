@@ -1739,3 +1739,30 @@ async fn a_rejected_account_edit_stays_open() {
     assert!(!before.body.contains("<details open>"));
     assert_eq!(answer.body.matches("<details open>").count(), 1);
 }
+
+#[tokio::test]
+async fn a_write_is_finished_when_its_client_goes_away() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = h.wuzapi.to_string();
+    let fields = account_fields("second", &url, "typed-token", "typed-secret");
+    let holder = h.connection().await;
+    let watcher = h.connection().await;
+    holder
+        .batch_execute("BEGIN; LOCK TABLE lid_phones IN ACCESS EXCLUSIVE MODE")
+        .await
+        .unwrap();
+
+    tokio::select! {
+        answer = h.post(&session, "/accounts", &fields) => panic!("answered {}", answer.status),
+        () = lock_waited_for(&watcher, "lid_phones") => {}
+    }
+    holder.batch_execute("COMMIT").await.unwrap();
+    let next = h.post(&session, "/accounts", &[]).await;
+
+    assert_eq!(next.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(h.account("second").await.token.expose(), "typed-token");
+    assert_eq!(h.webhook("second", "typed-secret").await, StatusCode::OK);
+}
