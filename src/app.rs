@@ -90,6 +90,7 @@ impl AppState {
             accounts,
             bots,
             rules,
+            pairs: _,
         } = store.load_routing().await?;
         self.0.dispatcher.sync_bots(&bots);
         let snapshot = Snapshot {

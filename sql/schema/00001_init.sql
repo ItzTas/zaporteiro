@@ -43,6 +43,14 @@ CREATE TABLE send_grants (
 
 CREATE UNIQUE INDEX send_grants_unique ON send_grants (bot, account, matcher, coalesce(chat_id, ''));
 
+CREATE TABLE lid_phones (
+    account text NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    lid text NOT NULL,
+    phone text NOT NULL,
+    PRIMARY KEY (account, lid),
+    UNIQUE (account, phone)
+);
+
 CREATE TABLE delivery_log (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     bot text NOT NULL,

@@ -9,6 +9,7 @@ use tokio_postgres::{GenericClient, IsolationLevel, NoTls, Row};
 
 use crate::crypto::{CryptoError, SecretBox};
 use crate::envelope::EventKind;
+use crate::identity::LidPhone;
 use crate::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ModelError, ProviderKind,
     RouteId,
@@ -70,6 +71,7 @@ pub struct Routing {
     pub accounts: Vec<Account>,
     pub bots: Vec<Bot>,
     pub rules: RuleSet,
+    pub pairs: Vec<(AccountId, LidPhone)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -368,16 +370,35 @@ impl Store {
             self.read_accounts(&*tx),
             self.read_bots(&*tx),
             read_routes(&*tx),
-            read_grants(&*tx)
+            read_grants(&*tx),
+            read_lid_phones(&*tx)
         );
         tx.commit().await?;
-        let (accounts, bots, routes, grants) = reads?;
+        let (accounts, bots, routes, grants, pairs) = reads?;
         let rules = RuleSet::new(routes, grants, &bots);
         Ok(Routing {
             accounts,
             bots,
             rules,
+            pairs,
         })
+    }
+
+    pub async fn save_lid_phone(&self, account: &AccountId, pair: &LidPhone) -> Result<()> {
+        let client = self.pool.get().await?;
+        client
+            .execute(
+                "WITH replaced AS (
+                     DELETE FROM lid_phones
+                     WHERE account = $1 AND (lid = $2 OR phone = $3)
+                     RETURNING 1
+                 )
+                 INSERT INTO lid_phones (account, lid, phone)
+                 SELECT $1, $2, $3 FROM (SELECT count(*) FROM replaced) AS removed",
+                &[&account.0, &pair.lid.0, &pair.phone.0],
+            )
+            .await?;
+        Ok(())
     }
 
     pub async fn log_delivery(&self, row: &DeliveryLogRow) -> Result<()> {
@@ -546,6 +567,25 @@ async fn read_grants(client: &impl GenericClient) -> Result<Vec<SendGrant>> {
             })
         })
         .collect()
+}
+
+async fn read_lid_phones(client: &impl GenericClient) -> Result<Vec<(AccountId, LidPhone)>> {
+    let rows = client
+        .query(
+            "SELECT account, lid, phone FROM lid_phones ORDER BY account, lid",
+            &[],
+        )
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let pair = LidPhone {
+                lid: ChatId(row.get("lid")),
+                phone: ChatId(row.get("phone")),
+            };
+            (AccountId(row.get("account")), pair)
+        })
+        .collect())
 }
 
 fn route_from(row: &Row) -> Result<Route> {

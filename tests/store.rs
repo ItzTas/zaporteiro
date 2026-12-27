@@ -8,6 +8,7 @@ use jiff::Timestamp;
 use serde_json::value::RawValue;
 use zaporteiro::crypto::hash_token;
 use zaporteiro::envelope::{Envelope, EventKind};
+use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
@@ -505,4 +506,50 @@ async fn unmatched_counts_accumulate() {
             .unwrap()
             .is_empty()
     );
+}
+
+fn pair(lid: &str, phone: &str) -> LidPhone {
+    LidPhone::new(lid, phone).unwrap()
+}
+
+#[tokio::test]
+async fn lid_pairs_round_trip_and_replace() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let other = Account {
+        id: AccountId("other".to_owned()),
+        ..account()
+    };
+    store.upsert_account(&other).await.unwrap();
+    let first = pair("100000000000001@lid", "5500000000001@s.whatsapp.net");
+    let second = pair("100000000000002@lid", "5500000000002@s.whatsapp.net");
+    for stored in [&first, &second] {
+        store.save_lid_phone(&account_id(), stored).await.unwrap();
+    }
+    store.save_lid_phone(&other.id, &first).await.unwrap();
+    store.save_lid_phone(&account_id(), &first).await.unwrap();
+    assert_eq!(
+        store.load_routing().await.unwrap().pairs,
+        [
+            (account_id(), first.clone()),
+            (account_id(), second.clone()),
+            (other.id.clone(), first.clone()),
+        ]
+    );
+
+    let crossed = pair("100000000000001@lid", "5500000000002@s.whatsapp.net");
+    store.save_lid_phone(&account_id(), &crossed).await.unwrap();
+
+    assert_eq!(
+        store.load_routing().await.unwrap().pairs,
+        [(account_id(), crossed), (other.id, first)]
+    );
+    raw(&db)
+        .await
+        .execute("DELETE FROM accounts", &[])
+        .await
+        .unwrap();
+    assert!(store.load_routing().await.unwrap().pairs.is_empty());
 }
