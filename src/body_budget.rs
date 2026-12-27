@@ -66,22 +66,50 @@ async fn buffer(mut body: Body, size: usize) -> Result<Bytes, StatusCode> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    use axum::Router;
+    use axum::routing::post;
+    use tokio::net::TcpListener;
+    use tokio::sync::mpsc::unbounded_channel;
+
     use super::*;
 
-    fn without_length(body: &'static str) -> Request {
-        Request::new(Body::from_stream(Body::from(body).into_data_stream()))
-    }
+    const BOUND: Duration = Duration::from_secs(10);
 
-    async fn read(budget: &BodyBudget, request: Request) -> Result<Bytes, StatusCode> {
-        budget.read(request).await.map(|(body, _)| body)
+    async fn read_in_chunks(budget: u32, chunks: &'static str) -> Result<Bytes, StatusCode> {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let budget = Arc::new(BodyBudget::new(budget));
+        let (read, mut results) = unbounded_channel();
+        let handler = move |request: Request| {
+            let (budget, read) = (Arc::clone(&budget), read.clone());
+            async move {
+                let body = budget.read(request).await.map(|(body, _)| body);
+                read.send(body).unwrap();
+            }
+        };
+        let app = Router::new().route("/", post(handler));
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).unwrap();
+            let head = "POST / HTTP/1.1\r\nhost: router.invalid\r\ntransfer-encoding: chunked";
+            let request = format!("{head}\r\n\r\n{chunks}0\r\n\r\n");
+            stream.write_all(request.as_bytes()).unwrap();
+            stream.set_read_timeout(Some(BOUND)).unwrap();
+            let _ = stream.read(&mut [0; 1]);
+        });
+        timeout(BOUND, results.recv())
+            .await
+            .expect("timed out: the read")
+            .unwrap()
     }
 
     #[tokio::test]
-    async fn a_body_without_a_length_is_read_up_to_the_budget() {
-        let budget = BodyBudget::new(4);
-
-        let fitting = read(&budget, without_length("abcd")).await;
-        let over = read(&budget, without_length("abcde")).await;
+    async fn a_body_without_a_length_is_read_up_to_the_budget_over_all_its_chunks() {
+        let fitting = read_in_chunks(4, "1\r\na\r\n3\r\nbcd\r\n").await;
+        let over = read_in_chunks(4, "4\r\nabcd\r\n1\r\ne\r\n").await;
 
         assert_eq!(fitting, Ok(Bytes::from("abcd")));
         assert_eq!(over, Err(StatusCode::PAYLOAD_TOO_LARGE));
