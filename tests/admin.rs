@@ -1,5 +1,7 @@
 #[path = "support/db.rs"]
 mod db;
+#[path = "support/fake_wuzapi.rs"]
+mod fake_wuzapi;
 #[path = "support/fake_wuzapi_server.rs"]
 mod fake_wuzapi_server;
 #[path = "support/log_capture.rs"]
@@ -14,8 +16,11 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, SET_COOK
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use jiff::{SignedDuration, Timestamp};
 use reqwest::Url;
+use serde_json::json;
+use tokio::net::TcpListener;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
+use tokio_postgres::NoTls;
 use tower::ServiceExt;
 use zaporteiro::admin::routes;
 use zaporteiro::app::{AppState, router};
@@ -31,6 +36,7 @@ use zaporteiro::store::Store;
 use zaporteiro::timestamp::Clock;
 
 use db::TestDb;
+use fake_wuzapi::{fixture_body, signed_webhook};
 use fake_wuzapi_server::FakeWuzApiServer;
 use log_capture::{capture_logs, logged};
 
@@ -49,11 +55,13 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; st
      frame-ancestors 'none'";
 
 struct Harness {
-    _db: TestDb,
+    db: TestDb,
     store: Arc<Store>,
+    state: AppState,
     app: Router,
     now: Arc<Mutex<Timestamp>>,
-    _requests: UnboundedReceiver<Request<String>>,
+    wuzapi: Url,
+    requests: UnboundedReceiver<Request<String>>,
 }
 
 struct Session {
@@ -98,6 +106,30 @@ fn bot() -> Bot {
     }
 }
 
+fn wuzapi(path: &str) -> (StatusCode, String) {
+    if path != "/api/session/status" {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "provider-token".to_owned(),
+        );
+    }
+    let data = json!({
+        "connected": true,
+        "loggedIn": false,
+        "token": "provider-token",
+        "qrcode": "pairing-data"
+    });
+    let body = json!({"code": 200, "success": true, "data": data});
+    (StatusCode::OK, body.to_string())
+}
+
+async fn closed_port() -> Url {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    format!("http://{address}/").parse().unwrap()
+}
+
 fn form(fields: &[(&str, &str)]) -> String {
     let mut url: Url = "http://form.invalid/".parse().unwrap();
     url.query_pairs_mut().extend_pairs(fields);
@@ -135,9 +167,11 @@ impl Harness {
         let db = TestDb::create().await?;
         let store = Arc::new(db.store().await);
         let (base_url, requests) =
-            FakeWuzApiServer::start(|_, _| std::future::ready((StatusCode::OK, String::new())))
-                .await;
-        store.upsert_account(&account(base_url)).await.unwrap();
+            FakeWuzApiServer::start(|path, _| std::future::ready(wuzapi(path))).await;
+        store
+            .upsert_account(&account(base_url.clone()))
+            .await
+            .unwrap();
         store.upsert_bot(&bot()).await.unwrap();
         let now = Arc::new(Mutex::new(Timestamp::now()));
         let shared = now.clone();
@@ -154,23 +188,60 @@ impl Harness {
             Providers::new(reqwest::Client::new(), TIMEOUTS),
             clock,
         );
-        timeout(BOUND, state.reload())
-            .await
-            .expect("timed out: the reload")
-            .unwrap();
-        let app = router(state, Secret::new(PASSWORD_HASH.to_owned()));
-        Some(Self {
-            _db: db,
+        let app = router(state.clone(), Secret::new(PASSWORD_HASH.to_owned()));
+        let harness = Self {
+            db,
             store,
             app,
             now,
-            _requests: requests,
-        })
+            wuzapi: base_url,
+            requests,
+            state,
+        };
+        harness.reload().await;
+        Some(harness)
+    }
+
+    async fn webhook(&self, account: &str, secret: &str) -> StatusCode {
+        let secret = Secret::new(secret.to_owned());
+        let body = fixture_body("message-conversation-group-from-other");
+        self.send(signed_webhook(account, &secret, &body))
+            .await
+            .status
+    }
+
+    async fn account(&self, id: &str) -> Account {
+        let accounts = self.store.accounts().await.unwrap();
+        accounts
+            .into_iter()
+            .find(|account| account.id.0 == id)
+            .expect("the account is stored")
+    }
+
+    async fn break_routing(&self) {
+        let (client, connection) = tokio_postgres::connect(&self.db.url(), NoTls)
+            .await
+            .unwrap();
+        tokio::spawn(connection);
+        client
+            .batch_execute(
+                "INSERT INTO routes (account, matcher, conditions, enabled)
+                 VALUES ('main', 'account', '{\"version\": 99}', true)",
+            )
+            .await
+            .unwrap();
     }
 
     fn advance(&self, by: SignedDuration) {
         let mut now = self.now.lock().unwrap();
         *now = now.checked_add(by).unwrap();
+    }
+
+    async fn reload(&self) {
+        timeout(BOUND, self.state.reload())
+            .await
+            .expect("timed out: the reload")
+            .unwrap();
     }
 
     async fn send(&self, request: Request<Body>) -> Answer {
@@ -511,4 +582,353 @@ async fn static_files_need_no_session_and_are_never_served_stale() {
         assert_eq!(answer.header("x-content-type-options"), "nosniff");
         assert!(!answer.body.is_empty());
     }
+}
+
+const SECRETS: [&str; 6] = [
+    "provider-token",
+    "fixture-secret",
+    "typed-token",
+    "typed-secret",
+    "pairing-data",
+    "alpha-signing",
+];
+
+fn assert_no_secret(text: &str) {
+    for secret in SECRETS {
+        assert!(!text.contains(secret), "{secret} in {text}");
+    }
+}
+
+fn account_fields<'a>(
+    id: &'a str,
+    base_url: &'a str,
+    token: &'a str,
+    webhook_secret: &'a str,
+) -> [(&'a str, &'a str); 5] {
+    [
+        ("id", id),
+        ("base_url", base_url),
+        ("token", token),
+        ("webhook_secret", webhook_secret),
+        ("enabled", "on"),
+    ]
+}
+
+#[tokio::test]
+async fn account_secrets_are_never_rendered() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = h.wuzapi.to_string();
+
+    let list = h.get(&session, "/accounts").await;
+    let saved = h
+        .post(
+            &session,
+            "/accounts/main",
+            &account_fields("", &url, "typed-token", "typed-secret"),
+        )
+        .await;
+    let rejected_edit = h
+        .post(
+            &session,
+            "/accounts/main",
+            &account_fields("", "nope", "typed-token", "typed-secret"),
+        )
+        .await;
+    let rejected_create = h
+        .post(
+            &session,
+            "/accounts",
+            &account_fields("second", "nope", "typed-token", "typed-secret"),
+        )
+        .await;
+
+    for (answer, status) in [
+        (&list, StatusCode::OK),
+        (&saved, StatusCode::OK),
+        (&rejected_edit, StatusCode::UNPROCESSABLE_ENTITY),
+        (&rejected_create, StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        assert_eq!(answer.status, status, "{}", answer.body);
+        assert_no_secret(&answer.body);
+        assert_no_secret(&format!("{:?}", answer.headers));
+    }
+    assert!(list.body.contains("/webhooks/main"));
+    assert!(list.body.contains(r#"hx-get="/accounts/main/status""#));
+    assert!(list.body.contains("groups, reactions, polls"));
+    assert!(rejected_create.body.contains(r#"value="second""#));
+    assert!(rejected_create.body.contains(r#"value="nope""#));
+    assert_no_secret(&logged());
+}
+
+#[tokio::test]
+async fn editing_an_account_without_secrets_keeps_them() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = h.wuzapi.to_string();
+
+    let answer = h
+        .post(&session, "/accounts/main", &[("base_url", &url)])
+        .await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let kept = h.account("main").await;
+    assert_eq!(kept.token.expose(), "provider-token");
+    assert_eq!(kept.webhook_secret.expose(), "fixture-secret");
+    assert!(!kept.enabled);
+    assert_eq!(
+        h.webhook("main", "fixture-secret").await,
+        StatusCode::NOT_FOUND
+    );
+
+    let fields = account_fields("", &url, "typed-token", "typed-secret");
+    h.post(&session, "/accounts/main", &fields).await;
+
+    let replaced = h.account("main").await;
+    assert_eq!(replaced.token.expose(), "typed-token");
+    assert_eq!(replaced.webhook_secret.expose(), "typed-secret");
+    assert!(replaced.enabled);
+    assert_eq!(h.webhook("main", "typed-secret").await, StatusCode::OK);
+    assert!(logged().contains("account updated account=main"));
+}
+
+#[tokio::test]
+async fn a_new_base_url_needs_the_token_again() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let before = h.stored().await;
+    let moved = "http://elsewhere.example.invalid:8080/";
+
+    let refused = h
+        .post(
+            &session,
+            "/accounts/main",
+            &account_fields("", moved, "", ""),
+        )
+        .await;
+
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(refused.body.contains("Type the token again"));
+    assert_eq!(h.stored().await, before);
+
+    let fields = account_fields("", moved, "typed-token", "");
+    let saved = h.post(&session, "/accounts/main", &fields).await;
+
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(h.account("main").await.base_url.as_str(), moved);
+}
+
+#[tokio::test]
+async fn a_created_account_applies_immediately() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = h.wuzapi.to_string();
+
+    let fields = account_fields("second", &url, "typed-token", "typed-secret");
+    let answer = h.post(&session, "/accounts", &fields).await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert!(answer.body.contains("/webhooks/second"));
+    assert_eq!(h.account("second").await.token.expose(), "typed-token");
+    assert_eq!(h.webhook("second", "typed-secret").await, StatusCode::OK);
+    assert!(logged().contains("account created account=second"));
+}
+
+#[tokio::test]
+async fn deleting_an_account_applies_immediately() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    assert_eq!(h.webhook("main", "fixture-secret").await, StatusCode::OK);
+    let list = h.get(&session, "/accounts").await;
+    assert!(
+        list.body
+            .contains("Its routes and grants are deleted with it.")
+    );
+
+    let answer = h.post(&session, "/accounts/main/delete", &[]).await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert!(!answer.body.contains("/webhooks/main"));
+    assert!(h.store.accounts().await.unwrap().is_empty());
+    assert_eq!(
+        h.webhook("main", "fixture-secret").await,
+        StatusCode::NOT_FOUND
+    );
+    assert!(logged().contains("account deleted account=main"));
+}
+
+#[tokio::test]
+async fn an_unknown_account_is_404() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let before = h.stored().await;
+    let url = h.wuzapi.to_string();
+    let fields = account_fields("ghost", &url, "typed-token", "typed-secret");
+
+    for answer in [
+        h.post(&session, "/accounts/ghost", &fields).await,
+        h.post(&session, "/accounts/ghost/delete", &[]).await,
+        h.get(&session, "/accounts/ghost/status").await,
+    ] {
+        assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(h.stored().await, before);
+}
+
+#[tokio::test]
+async fn account_status_shows_the_provider_answer() {
+    let Some(mut h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    let answer = h.get(&session, "/accounts/main/status").await;
+
+    assert_eq!(answer.status, StatusCode::OK);
+    assert!(answer.body.contains("Connected, not logged in"));
+    assert_no_secret(&answer.body);
+    let request = h.requests.try_recv().expect("WuzAPI received a request");
+    assert_eq!(request.method(), Method::GET);
+    assert_eq!(request.uri().path(), "/api/session/status");
+    assert_eq!(request.headers()["token"], "provider-token");
+}
+
+#[tokio::test]
+async fn account_status_shows_why_the_provider_cannot_be_reached() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    for (base_url, class) in [
+        (closed_port().await, "connect"),
+        (h.wuzapi.join("failing/").unwrap(), "status 500"),
+    ] {
+        h.store.upsert_account(&account(base_url)).await.unwrap();
+        h.reload().await;
+
+        let answer = h.get(&session, "/accounts/main/status").await;
+
+        assert_eq!(answer.status, StatusCode::OK);
+        assert!(
+            answer.body.contains(&format!("Could not check: {class}")),
+            "{}",
+            answer.body
+        );
+        assert_no_secret(&answer.body);
+    }
+}
+
+#[tokio::test]
+async fn invalid_forms_are_422_and_change_nothing() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let before = h.stored().await;
+    let url = h.wuzapi.to_string();
+    let url = url.as_str();
+    let long = "a".repeat(41);
+    let token = "typed-token";
+    let secret = "typed-secret";
+    let slug = "Use 1 to 40 lowercase letters, digits or hyphens.";
+    let address = "Enter an http or https URL, such as http://wuzapi:8080.";
+    let credentials = "Remove the user name and password from the URL.";
+    let spaces = "Remove the spaces at the start or end.";
+
+    let cases = [
+        ("/accounts", account_fields("", url, token, secret), slug),
+        (
+            "/accounts",
+            account_fields("Second", url, token, secret),
+            slug,
+        ),
+        ("/accounts", account_fields("a b", url, token, secret), slug),
+        ("/accounts", account_fields(&long, url, token, secret), slug),
+        (
+            "/accounts",
+            account_fields("main", url, token, secret),
+            "An account with this id already exists. Choose another id.",
+        ),
+        (
+            "/accounts",
+            account_fields("second", "", token, secret),
+            address,
+        ),
+        (
+            "/accounts",
+            account_fields("second", "ftp://example.invalid/", token, secret),
+            address,
+        ),
+        (
+            "/accounts",
+            account_fields("second", "http://user@example.invalid/", token, secret),
+            credentials,
+        ),
+        (
+            "/accounts/main",
+            account_fields("", "http://:pass@example.invalid/", token, secret),
+            credentials,
+        ),
+        (
+            "/accounts",
+            account_fields("second", url, "", secret),
+            "Enter the WuzAPI token.",
+        ),
+        (
+            "/accounts",
+            account_fields("second", url, token, ""),
+            "Enter the webhook secret.",
+        ),
+        (
+            "/accounts",
+            account_fields("second", url, " x", secret),
+            spaces,
+        ),
+        ("/accounts/main", account_fields("", url, "x ", ""), spaces),
+        ("/accounts/main", account_fields("", url, "", " "), spaces),
+    ];
+    for (path, fields, message) in cases {
+        let answer = h.post(&session, path, &fields).await;
+
+        assert_eq!(
+            answer.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{fields:?}"
+        );
+        assert!(answer.body.contains(message), "{fields:?}: {}", answer.body);
+    }
+    assert_eq!(h.stored().await, before);
+}
+
+#[tokio::test]
+async fn a_write_that_cannot_be_applied_says_it_was_saved() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = h.wuzapi.to_string();
+    h.break_routing().await;
+
+    let fields = account_fields("second", &url, "typed-token", "typed-secret");
+    let answer = h.post(&session, "/accounts", &fields).await;
+
+    assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(answer.body.contains("saved, but it is not applied yet"));
+    assert_eq!(h.account("second").await.token.expose(), "typed-token");
+    let logs = logged();
+    assert!(logs.contains("ERROR"), "{logs}");
+    assert_no_secret(&logs);
 }

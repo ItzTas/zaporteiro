@@ -1,0 +1,70 @@
+{% extends "layout.html" %}
+{% block title %}Accounts{% endblock %}
+{% macro invalid(prefix, name, error) %}{% if error.is_some() %} aria-invalid="true" aria-describedby="{{ prefix }}-{{ name }}-error"{% endif %}{% endmacro %}
+{% macro problem(prefix, name, error) %}{% if let Some(error) = error %}<p class="error" id="{{ prefix }}-{{ name }}-error">{{ error }}</p>{% endif %}{% endmacro %}
+{% macro fields(form) %}
+  {% if form.errors != Default::default() %}
+  <p class="error" role="alert">Nothing was saved. Fix the fields below.</p>
+  {% endif %}
+  {% if form.creating %}
+  <label for="{{ form.prefix }}-id">Id</label>
+  <input type="text" id="{{ form.prefix }}-id" name="id" value="{{ form.id }}" autocomplete="off" autocapitalize="none" spellcheck="false"{{ invalid(form.prefix, "id", form.errors.id) }}>
+  <p class="hint">Lowercase letters, digits and hyphens. It can't be changed later.</p>
+  {{ problem(form.prefix, "id", form.errors.id) }}
+  {% endif %}
+  <label for="{{ form.prefix }}-base_url">WuzAPI base URL</label>
+  <input type="text" id="{{ form.prefix }}-base_url" name="base_url" value="{{ form.base_url }}" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"{{ invalid(form.prefix, "base_url", form.errors.base_url) }}>
+  {{ problem(form.prefix, "base_url", form.errors.base_url) }}
+  <label for="{{ form.prefix }}-token">WuzAPI token</label>
+  <input type="password" id="{{ form.prefix }}-token" name="token" autocomplete="new-password"{{ invalid(form.prefix, "token", form.errors.token) }}>
+  {% if !form.creating %}
+  <p class="hint">Leave empty to keep the current token.</p>
+  {% endif %}
+  {{ problem(form.prefix, "token", form.errors.token) }}
+  <label for="{{ form.prefix }}-webhook_secret">Webhook secret</label>
+  <input type="password" id="{{ form.prefix }}-webhook_secret" name="webhook_secret" autocomplete="new-password"{{ invalid(form.prefix, "webhook_secret", form.errors.webhook_secret) }}>
+  {% if !form.creating %}
+  <p class="hint">Leave empty to keep the current secret.</p>
+  {% endif %}
+  {{ problem(form.prefix, "webhook_secret", form.errors.webhook_secret) }}
+  <label class="check"><input type="checkbox" name="enabled"{% if form.enabled %} checked{% endif %}> Enabled</label>
+{% endmacro %}
+{% block content %}
+<h1>Accounts</h1>
+{% block section %}
+{% if fragment %}<div id="notice" hx-swap-oob="innerHTML"></div>{% endif %}
+<div id="accounts">
+  {% if let Some(flash) = flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+  {% for account in accounts %}
+  <section class="card" aria-labelledby="account-{{ account.id }}">
+    <h2 id="account-{{ account.id }}">{{ account.id }}</h2>
+    <dl>
+      <dt>Status</dt>
+      <dd><span hx-get="/accounts/{{ account.id }}/status" hx-trigger="load" hx-target="this" hx-swap="outerHTML">Checking...</span></dd>
+      <dt>Webhook path</dt>
+      <dd><code>/webhooks/{{ account.id }}</code></dd>
+      <dt>Capabilities</dt>
+      <dd>{{ account.capabilities }}</dd>
+    </dl>
+    <details{% if account.open %} open{% endif %}>
+      <summary>Edit</summary>
+      <form method="post" action="/accounts/{{ account.id }}" hx-post="/accounts/{{ account.id }}" hx-target="#accounts" hx-swap="outerHTML" hx-disabled-elt="find button">
+        {{ fields(account.form) }}
+        <button type="submit">Save account</button>
+      </form>
+    </details>
+    <button type="button" class="danger" hx-post="/accounts/{{ account.id }}/delete" hx-target="#accounts" hx-swap="outerHTML" hx-confirm="Delete account {{ account.id }}? Its routes and grants are deleted with it.">Delete account</button>
+  </section>
+  {% else %}
+  <p>No accounts yet.</p>
+  {% endfor %}
+  <section class="card" aria-labelledby="new-account">
+    <h2 id="new-account">New account</h2>
+    <form method="post" action="/accounts" hx-post="/accounts" hx-target="#accounts" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {{ fields(new) }}
+      <button type="submit">Create account</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% endblock %}

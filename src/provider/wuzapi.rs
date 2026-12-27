@@ -19,7 +19,7 @@ use crate::envelope::Envelope;
 use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
 use crate::provider::{
-    Capabilities, ExecuteError, Provider, ProviderError, RawAnswer, WebhookError,
+    Capabilities, Connection, ExecuteError, Provider, ProviderError, RawAnswer, WebhookError,
 };
 
 pub use self::raw::RawCall;
@@ -46,6 +46,13 @@ struct Answer<T> {
 #[derive(Deserialize)]
 struct LidData {
     lid: String,
+}
+
+#[derive(Deserialize)]
+struct SessionData {
+    connected: bool,
+    #[serde(rename = "loggedIn")]
+    logged_in: bool,
 }
 
 impl WuzApi {
@@ -155,6 +162,15 @@ impl Provider for WuzApi {
         LidPhone::new(&data.lid, &phone.0)
             .map(Some)
             .ok_or(ProviderError::InvalidResponse)
+    }
+
+    async fn connection(&self, account: &Account) -> Result<Connection, ProviderError> {
+        let request = self.client.get(endpoint(account, &["session", "status"])?);
+        let data: SessionData = self.call(account, request, self.timeouts.command).await?;
+        Ok(Connection {
+            connected: data.connected,
+            logged_in: data.logged_in,
+        })
     }
 
     async fn execute(&self, account: &Account, command: &Kind) -> Result<Outcome, ExecuteError> {

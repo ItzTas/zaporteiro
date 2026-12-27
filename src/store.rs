@@ -200,6 +200,14 @@ impl Store {
         Ok(())
     }
 
+    pub async fn delete_account(&self, id: &AccountId) -> Result<()> {
+        let client = self.pool.get().await?;
+        client
+            .execute("DELETE FROM accounts WHERE id = $1", &[&id.0])
+            .await?;
+        Ok(())
+    }
+
     pub async fn bots(&self) -> Result<Vec<Bot>> {
         let client = self.pool.get().await?;
         self.read_bots(&**client).await

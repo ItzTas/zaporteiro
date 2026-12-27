@@ -1,3 +1,4 @@
+mod accounts;
 mod auth;
 
 use std::sync::Arc;
@@ -13,11 +14,13 @@ use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{MethodRouter, get, post};
 use axum::{Extension, Router};
-use tokio::sync::Semaphore;
-use tokio::task::JoinError;
+use reqwest::Url;
+use tokio::sync::{Mutex, Semaphore};
+use tokio::task::{JoinError, spawn};
 
 use crate::app::AppState;
 use crate::secret::Secret;
+use crate::store::StoreError;
 
 use self::auth::{Session, Sessions};
 
@@ -32,10 +35,17 @@ struct Inner {
     password_hash: Secret,
     sessions: Sessions,
     verifying: Arc<Semaphore>,
+    writing: Arc<Mutex<()>>,
 }
 
 #[derive(Debug, thiserror::Error)]
 enum AdminError {
+    #[error("not found")]
+    NotFound,
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("the change was saved but could not be applied")]
+    NotApplied(#[source] StoreError),
     #[error("could not render the page")]
     Render(#[from] askama::Error),
     #[error("a background task did not finish")]
@@ -77,7 +87,15 @@ fn action<T: 'static>(path: &'static str, handler: impl Handler<T, Admin>) -> Ad
 }
 
 pub fn routes() -> Vec<AdminRoute> {
-    vec![page("/", home), action("/logout", auth::log_out)]
+    vec![
+        page("/", home),
+        page("/accounts", accounts::list),
+        action("/accounts", accounts::create),
+        action("/accounts/{id}", accounts::update),
+        action("/accounts/{id}/delete", accounts::delete),
+        page("/accounts/{id}/status", accounts::status),
+        action("/logout", auth::log_out),
+    ]
 }
 
 pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
@@ -86,6 +104,7 @@ pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
         password_hash,
         sessions: Sessions::default(),
         verifying: Arc::new(Semaphore::new(1)),
+        writing: Arc::default(),
     }));
     let guarded = routes()
         .into_iter()
@@ -115,6 +134,40 @@ async fn security_headers(request: Request, next: Next) -> Response {
         headers.insert(name, HeaderValue::from_static(value));
     }
     response
+}
+
+impl Admin {
+    async fn exclusively(
+        &self,
+        work: impl Future<Output = Result<Response, AdminError>> + Send + 'static,
+    ) -> Result<Response, AdminError> {
+        let turn = self.0.writing.clone().lock_owned().await;
+        let done = spawn(async move {
+            let _turn = turn;
+            work.await
+        });
+        done.await?
+    }
+
+    async fn apply(&self) -> Result<(), AdminError> {
+        self.0.state.reload().await.map_err(AdminError::NotApplied)
+    }
+}
+
+fn is_slug(id: &str) -> bool {
+    let allowed = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
+    (1..=40).contains(&id.len()) && id.bytes().all(allowed)
+}
+
+fn http_url(typed: &str) -> Result<Url, &'static str> {
+    let url = Url::parse(typed)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+        .ok_or("Enter an http or https URL, such as http://wuzapi:8080.")?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("Remove the user name and password from the URL.");
+    }
+    Ok(url)
 }
 
 async fn home(Extension(session): Extension<Session>) -> Result<Response, AdminError> {
@@ -156,10 +209,35 @@ fn static_file(content_type: &'static str, body: &'static [u8]) -> Response {
 
 impl IntoResponse for AdminError {
     fn into_response(self) -> Response {
-        tracing::error!(error = %self, "admin request failed");
-        error_page(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Something went wrong. Check the server log.",
-        )
+        let status = StatusCode::INTERNAL_SERVER_ERROR;
+        match self {
+            AdminError::NotFound => error_page(
+                StatusCode::NOT_FOUND,
+                "That no longer exists. Reload the page.",
+            ),
+            AdminError::NotApplied(error) => {
+                log_not_applied(&error);
+                error_page(
+                    status,
+                    "Your change was saved, but it is not applied yet. Check the server log. \
+                     If you were creating or rotating a secret, rotate it again.",
+                )
+            }
+            error => {
+                tracing::error!(%error, "admin request failed");
+                error_page(status, "Something went wrong. Check the server log.")
+            }
+        }
     }
+}
+
+fn log_not_applied(error: &StoreError) {
+    if let StoreError::InvalidConditions { route, .. } = error {
+        tracing::error!(
+            route,
+            "admin change not applied: a route has conditions that no longer validate"
+        );
+        return;
+    }
+    tracing::error!(%error, "admin change saved but not applied");
 }

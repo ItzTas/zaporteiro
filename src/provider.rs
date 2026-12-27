@@ -69,6 +69,12 @@ pub enum RawTarget {
     NoChat,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Connection {
+    pub connected: bool,
+    pub logged_in: bool,
+}
+
 pub struct RawAnswer {
     pub status: StatusCode,
     pub content_type: Option<HeaderValue>,
@@ -93,6 +99,11 @@ pub trait Provider {
         account: &Account,
         phone: &ChatId,
     ) -> impl Future<Output = Result<Option<LidPhone>, ProviderError>> + Send;
+
+    fn connection(
+        &self,
+        account: &Account,
+    ) -> impl Future<Output = Result<Connection, ProviderError>> + Send;
 
     fn execute(
         &self,
@@ -157,6 +168,10 @@ impl Provider for TestProvider {
         _phone: &ChatId,
     ) -> Result<Option<LidPhone>, ProviderError> {
         Ok(None)
+    }
+
+    async fn connection(&self, _account: &Account) -> Result<Connection, ProviderError> {
+        Err(ProviderError::InvalidResponse)
     }
 
     async fn execute(&self, _account: &Account, _command: &Kind) -> Result<Outcome, ExecuteError> {
@@ -233,6 +248,14 @@ impl Provider for AnyProvider {
             AnyProvider::WuzApi(provider) => provider.lookup_lid(account, phone).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.lookup_lid(account, phone).await,
+        }
+    }
+
+    async fn connection(&self, account: &Account) -> Result<Connection, ProviderError> {
+        match self {
+            AnyProvider::WuzApi(provider) => provider.connection(account).await,
+            #[cfg(test)]
+            AnyProvider::Test(provider) => provider.connection(account).await,
         }
     }
 
