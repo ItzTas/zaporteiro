@@ -530,7 +530,7 @@ pub struct CommandError {
 pub struct CommandResult {
     #[prost(
         oneof = "command_result::Outcome",
-        tags = "1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19"
+        tags = "10, 11, 12, 13, 14, 15, 16, 17, 18, 19"
     )]
     pub outcome: ::core::option::Option<command_result::Outcome>,
 }
@@ -538,8 +538,6 @@ pub struct CommandResult {
 pub mod command_result {
     #[derive(Clone, PartialEq, ::prost::Oneof)]
     pub enum Outcome {
-        #[prost(message, tag = "1")]
-        Error(super::CommandError),
         #[prost(message, tag = "10")]
         SendText(super::send_text::Result),
         #[prost(message, tag = "11")]
@@ -1469,9 +1467,6 @@ impl serde::Serialize for CommandResult {
         let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.CommandResult", len)?;
         if let Some(v) = self.outcome.as_ref() {
             match v {
-                command_result::Outcome::Error(v) => {
-                    struct_ser.serialize_field("error", v)?;
-                }
                 command_result::Outcome::SendText(v) => {
                     struct_ser.serialize_field("sendText", v)?;
                 }
@@ -1514,7 +1509,6 @@ impl<'de> serde::Deserialize<'de> for CommandResult {
         D: serde::Deserializer<'de>,
     {
         const FIELDS: &[&str] = &[
-            "error",
             "send_text",
             "sendText",
             "send_media",
@@ -1539,7 +1533,6 @@ impl<'de> serde::Deserialize<'de> for CommandResult {
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
-            Error,
             SendText,
             SendMedia,
             SendReaction,
@@ -1571,7 +1564,6 @@ impl<'de> serde::Deserialize<'de> for CommandResult {
                         E: serde::de::Error,
                     {
                         match value {
-                            "error" => Ok(GeneratedField::Error),
                             "sendText" | "send_text" => Ok(GeneratedField::SendText),
                             "sendMedia" | "send_media" => Ok(GeneratedField::SendMedia),
                             "sendReaction" | "send_reaction" => Ok(GeneratedField::SendReaction),
@@ -1604,13 +1596,6 @@ impl<'de> serde::Deserialize<'de> for CommandResult {
                 let mut outcome__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
-                        GeneratedField::Error => {
-                            if outcome__.is_some() {
-                                return Err(serde::de::Error::duplicate_field("error"));
-                            }
-                            outcome__ = map_.next_value::<::std::option::Option<_>>()?.map(command_result::Outcome::Error)
-;
-                        }
                         GeneratedField::SendText => {
                             if outcome__.is_some() {
                                 return Err(serde::de::Error::duplicate_field("sendText"));
