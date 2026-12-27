@@ -19,8 +19,8 @@ services:
         max-size: 10m
         max-file: "3"
     restart: unless-stopped
-    # The router gives requests in flight 60 s, and the last save 5 s.
-    stop_grace_period: 70s
+    # The router gives requests in flight 20 s and the last save 5 s. The rest is spare.
+    stop_grace_period: 30s
     read_only: true
     cap_drop:
       - ALL

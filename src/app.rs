@@ -41,7 +41,7 @@ const WUZAPI_LIMITS: Limits = Limits {
     media: Duration::from_secs(30),
     answer_bytes: 64 * 1024 * 1024,
 };
-const SHUTDOWN_DRAIN_LIMIT: Duration = Duration::from_secs(60);
+const SHUTDOWN_DRAIN_LIMIT: Duration = Duration::from_secs(20);
 const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
 const WEBHOOK_BODY_LIMIT: u32 = 32 * 1024 * 1024;
 const API_BODY_LIMIT: u32 = 64 * 1024 * 1024;

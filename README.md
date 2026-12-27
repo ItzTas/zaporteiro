@@ -184,8 +184,11 @@ Give the admin page a host name of its own. Browsers send a cookie to every port
 so another service on that host name would receive the session cookie. The stack file serves the
 page over plain HTTP, so the password crosses the LAN unencrypted.
 
-On `docker stop`, the router waits up to 60 s for the requests in flight and then stops all the
-same; the stack file gives it 70 s. Events still queued for delivery are lost.
+On `docker stop`, the router refuses new webhooks at once, waits up to 20 s for the requests in
+flight and then stops all the same. The whole stop takes at most 25 s, and the stack file gives it
+30 s. Events still queued for delivery are lost. A media command still running after 20 s is cut
+off, though its message may have been sent. WuzAPI, set up as below, makes its last try 35 s after
+the first, so a router that stays away longer loses those events for good.
 
 ### Size and memory
 
