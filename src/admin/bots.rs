@@ -173,7 +173,7 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
     };
     store.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot created");
-    let applied = admin.apply().await?;
+    let applied = admin.apply_new_secret().await?;
     let mut page = list_of(applied.bots());
     page.fragment = true;
     page.flash = Some("Bot created.");
@@ -251,7 +251,7 @@ async fn replace_token(admin: Admin, id: BotId) -> Result<Response, AdminError> 
     bot.token_hash = crypto::hash_token(token.expose());
     admin.0.state.store().upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot token rotated");
-    admin.apply().await?;
+    admin.apply_new_secret().await?;
     rotated(bot, "Token rotated.", Shown::token(token))
 }
 
@@ -271,7 +271,7 @@ async fn replace_signing_secret(admin: Admin, id: BotId) -> Result<Response, Adm
     bot.signing_secret = signing_secret.clone();
     admin.0.state.store().upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot signing secret rotated");
-    admin.apply().await?;
+    admin.apply_new_secret().await?;
     let shown = Shown::signing_secret(signing_secret);
     rotated(bot, "Signing secret rotated.", shown)
 }

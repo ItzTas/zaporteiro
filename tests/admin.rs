@@ -1048,6 +1048,7 @@ async fn a_write_that_cannot_be_applied_says_it_was_saved() {
 
     assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(answer.body.contains("saved, but it is not applied yet"));
+    assert!(!answer.body.contains("otate"), "{}", answer.body);
     assert_eq!(h.account("second").await.token.expose(), "typed-token");
     let logs = logged();
     assert!(logs.contains("ERROR"), "{logs}");
@@ -1505,4 +1506,34 @@ async fn an_error_on_a_direct_visit_is_a_whole_page() {
         swapped.body,
         r#"<p class="error card">That no longer exists. Reload the page.</p>"#
     );
+}
+
+#[tokio::test]
+async fn an_unapplied_write_that_lost_a_secret_says_to_rotate_it() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    h.break_routing().await;
+    let created = bot_fields("beta", "Beta", "", "canonical");
+    let edited = bot_fields("", "Renamed", "", "canonical");
+
+    for (path, fields, lost) in [
+        ("/bots", &created[..], true),
+        ("/bots/alpha/token", &[], true),
+        ("/bots/alpha/signing-secret", &[], true),
+        ("/bots/alpha", &edited[..], false),
+        ("/bots/alpha/delete", &[], false),
+    ] {
+        let answer = h.post(&session, path, fields).await;
+
+        assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR, "{path}");
+        assert!(answer.body.contains("saved, but it is not applied yet"));
+        assert_eq!(
+            answer.body.contains("Rotate it again"),
+            lost,
+            "{path}: {}",
+            answer.body
+        );
+    }
 }
