@@ -48,20 +48,26 @@ const LIMITS: Limits = Limits {
 const EVENTS: usize = 300;
 const POOL_SIZE: usize = 4;
 const MIGRATION_LOCK: &str = "SELECT pg_advisory_xact_lock(7203394012)";
-const SHORT: StoreLimits = StoreLimits {
-    answer: Duration::from_secs(2),
-    migration: BOUND,
-};
 const SHORT_MIGRATION: StoreLimits = StoreLimits {
     answer: Duration::from_secs(2),
     migration: Duration::from_secs(2),
 };
 
+fn short_answers() -> StoreLimits {
+    StoreLimits {
+        answer: Duration::from_secs(2),
+        ..StoreLimits::default()
+    }
+}
+
 async fn connected(url: String, limits: StoreLimits) -> Result<Store, StoreError> {
     let url = Secret::new(url);
-    timeout(2 * BOUND, Store::connect(&url, secret_box(), limits))
-        .await
-        .expect("timed out: the connection to the store")
+    timeout(
+        limits.migration + BOUND,
+        Store::connect(&url, secret_box(), limits),
+    )
+    .await
+    .expect("timed out: the connection to the store")
 }
 
 async fn raw(url: &str) -> tokio_postgres::Client {
@@ -144,7 +150,7 @@ impl Harness {
         direct.insert_route(route).await.unwrap();
         let relay = Relay::start(&db.url()).await;
         let store = Arc::new(
-            connected(relay.url.clone(), SHORT)
+            connected(relay.url.clone(), short_answers())
                 .await
                 .expect("connect the store through the relay"),
         );
@@ -322,7 +328,7 @@ async fn a_call_that_gave_up_leaves_nothing_waiting_in_the_database() {
     };
     let name = format!("given-up-{}", std::process::id());
     let url = format!("{}&application_name={name}", db.url());
-    let store = connected(url, SHORT).await.unwrap();
+    let store = connected(url, short_answers()).await.unwrap();
     let holder = raw(&db.url()).await;
     holder
         .batch_execute("BEGIN; LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE")
@@ -350,7 +356,7 @@ async fn a_transaction_the_router_cannot_close_is_ended_by_the_database() {
     };
     let name = format!("abandoned-{}", std::process::id());
     let relay = Relay::start(&format!("{}&application_name={name}", db.url())).await;
-    let store = Arc::new(connected(relay.url.clone(), SHORT).await.unwrap());
+    let store = Arc::new(connected(relay.url.clone(), short_answers()).await.unwrap());
     let watching = raw(&db.url()).await;
     let open = "SELECT count(*) FROM pg_stat_activity
                 WHERE application_name = $1 AND state = 'idle in transaction'";
@@ -383,7 +389,7 @@ async fn a_second_router_waits_for_the_migration_longer_than_for_an_answer() {
     let url = format!("{}&application_name={name}", db.url());
     let limits = StoreLimits {
         answer: Duration::from_millis(500),
-        migration: BOUND,
+        ..StoreLimits::default()
     };
     let holder = raw(&db.url()).await;
     holder
