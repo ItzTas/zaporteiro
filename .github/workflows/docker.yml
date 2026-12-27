@@ -1,0 +1,105 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: zaporteiro
+          POSTGRES_USER: zaporteiro
+          POSTGRES_PASSWORD: zaporteiro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zaporteiro -d zaporteiro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://zaporteiro:zaporteiro@localhost:5432/zaporteiro?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.27.2
+
+      # make check-generated compiles the .proto files with the system protoc.
+      - name: Install protoc
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - name: make check
+        run: make check
+
+      - name: make check-generated
+        run: make check-generated
+
+      - name: go vet
+        run: go vet ./...
+        working-directory: sdk-go
+
+  image:
+    name: Build and publish the image
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Nothing is published until the owner sets the repository variable PUBLISH_IMAGE to true.
+      PUBLISH: ${{ github.event_name != 'pull_request' && vars.PUBLISH_IMAGE == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,priority=300
+
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ env.PUBLISH }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=min
