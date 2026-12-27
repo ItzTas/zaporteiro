@@ -3,7 +3,7 @@ use crate::admin_harness::Answer;
 pub fn assert_field_error(answer: &Answer, path: &str, field: &str, message: &str) {
     let prefix = match path {
         "/accounts" | "/bots" => "new",
-        "/accounts/main" => "edit-main",
+        "/accounts/main" => "edit-main_form",
         _ => "edit",
     };
     let error = format!("{prefix}-{field}-error");

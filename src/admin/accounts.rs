@@ -141,7 +141,7 @@ async fn update_from(
         Ok(account) => account,
         Err(errors) => {
             let mut page = load(&admin).await?;
-            let prefix = format!("edit-{}", id.0);
+            let prefix = format!("edit-{}_form", id.0);
             if let Some(row) = page.accounts.iter_mut().find(|row| row.id == id.0) {
                 row.open = true;
                 row.form = typed(fields, prefix.clone(), errors);
@@ -237,7 +237,7 @@ fn row(admin: &Admin, account: &Account) -> Row {
         capabilities: capability_names(provider.capabilities()),
         open: false,
         form: AccountForm {
-            prefix: format!("edit-{id}"),
+            prefix: format!("edit-{id}_form"),
             creating: false,
             id: id.clone(),
             base_url: account.base_url.to_string(),

@@ -452,7 +452,7 @@ async fn answers_scroll_their_message_into_view() {
         assert_scrolls_to_the_flash(&answer, path);
     }
 
-    for (path, form) in [("/accounts", "new"), ("/accounts/main", "edit-main")] {
+    for (path, form) in [("/accounts", "new"), ("/accounts/main", "edit-main_form")] {
         let answer = h.post(&session, path, &[]).await;
 
         assert_scrolls_to_the_rejection(&answer, path, form);
