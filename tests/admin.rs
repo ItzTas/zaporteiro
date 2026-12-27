@@ -1537,3 +1537,26 @@ async fn an_unapplied_write_that_lost_a_secret_says_to_rotate_it() {
         );
     }
 }
+
+#[tokio::test]
+async fn buttons_that_write_cannot_be_pressed_twice() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    for path in ["/accounts", "/bots/alpha"] {
+        let page = h.get(&session, path).await;
+        let writers = page
+            .body
+            .split('<')
+            .filter(|tag| tag.starts_with("form ") || tag.starts_with("button "))
+            .filter(|tag| tag.contains("hx-post=") && !tag.contains(r#"hx-post="/logout""#));
+        let mut found = 0;
+        for tag in writers {
+            found += 1;
+            assert!(tag.contains("hx-disabled-elt="), "{path}: {tag}");
+        }
+        assert!(found > 0, "{path}");
+    }
+}

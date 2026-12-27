@@ -55,7 +55,7 @@
         <button type="submit">Save account</button>
       </form>
     </details>
-    <button type="button" class="danger" hx-post="/accounts/{{ account.id }}/delete" hx-target="#accounts" hx-swap="outerHTML" hx-confirm="Delete account {{ account.id }}? Its routes and grants are deleted with it.">Delete account</button>
+    <button type="button" class="danger" hx-post="/accounts/{{ account.id }}/delete" hx-target="#accounts" hx-swap="outerHTML" hx-disabled-elt="this" hx-confirm="Delete account {{ account.id }}? Its routes and grants are deleted with it.">Delete account</button>
   </section>
   {% else %}
   <p>No accounts yet.</p>
