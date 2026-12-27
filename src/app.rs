@@ -189,11 +189,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .context("serve")
 }
 
-async fn trim_delivery_log_hourly(store: Arc<Store>, clock: Clock, retention: Duration) {
-    let Ok(retention) = SignedDuration::try_from(retention) else {
-        tracing::warn!("delivery log not trimmed: the retention is out of range");
-        return;
-    };
+async fn trim_delivery_log_hourly(store: Arc<Store>, clock: Clock, retention: SignedDuration) {
     let mut ticks = tokio::time::interval(LOG_TRIM_INTERVAL);
     loop {
         ticks.tick().await;

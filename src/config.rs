@@ -1,16 +1,15 @@
 use std::net::SocketAddr;
-use std::time::Duration;
 
 use argon2::PasswordHash;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use jiff::{SignedDuration, Timestamp};
 use reqwest::Url;
 
 use crate::secret::Secret;
 
 const SECRETS_KEY_LEN: usize = 32;
-const DEFAULT_RETENTION_DAYS: u32 = 7;
-const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
+const DEFAULT_RETENTION: SignedDuration = SignedDuration::from_hours(7 * 24);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -29,7 +28,7 @@ pub struct Config {
     pub admin_password_hash: Secret,
     pub secrets_key: Secret,
     pub public_base_url: Option<Url>,
-    pub delivery_log_retention: Duration,
+    pub delivery_log_retention: SignedDuration,
 }
 
 impl Config {
@@ -54,10 +53,10 @@ impl Config {
         let public_base_url = get("PUBLIC_BASE_URL")
             .map(|raw| parse_public_base_url(&raw))
             .transpose()?;
-        let retention_days = get("DELIVERY_LOG_RETENTION_DAYS")
+        let delivery_log_retention = get("DELIVERY_LOG_RETENTION_DAYS")
             .map(|raw| parse_retention_days(&raw))
             .transpose()?
-            .unwrap_or(DEFAULT_RETENTION_DAYS);
+            .unwrap_or(DEFAULT_RETENTION);
 
         Ok(Self {
             database_url: Secret::new(database_url),
@@ -65,9 +64,7 @@ impl Config {
             admin_password_hash: Secret::new(admin_password_hash),
             secrets_key: Secret::new(secrets_key),
             public_base_url,
-            delivery_log_retention: Duration::from_secs(
-                u64::from(retention_days) * SECONDS_PER_DAY,
-            ),
+            delivery_log_retention,
         })
     }
 }
@@ -112,13 +109,15 @@ fn parse_public_base_url(raw: &str) -> Result<Url, ConfigError> {
     })
 }
 
-fn parse_retention_days(raw: &str) -> Result<u32, ConfigError> {
-    raw.parse()
+fn parse_retention_days(raw: &str) -> Result<SignedDuration, ConfigError> {
+    raw.parse::<u32>()
         .ok()
         .filter(|days| *days > 0)
+        .map(|days| SignedDuration::from_hours(i64::from(days) * 24))
+        .filter(|retention| Timestamp::now().checked_sub(*retention).is_ok())
         .ok_or(ConfigError::Invalid {
             name: "DELIVERY_LOG_RETENTION_DAYS",
-            reason: "expected a positive number of days",
+            reason: "expected a positive number of days within the calendar",
         })
 }
 
@@ -126,7 +125,8 @@ fn parse_retention_days(raw: &str) -> Result<u32, ConfigError> {
 mod tests {
     use std::collections::HashMap;
     use std::net::SocketAddr;
-    use std::time::Duration;
+
+    use jiff::SignedDuration;
 
     use super::{Config, ConfigError};
 
@@ -190,9 +190,19 @@ mod tests {
         assert_eq!(config.listen_addr, SocketAddr::from(([0, 0, 0, 0], 8080)));
         assert_eq!(
             config.delivery_log_retention,
-            Duration::from_secs(7 * 24 * 60 * 60)
+            SignedDuration::from_secs(7 * 24 * 60 * 60)
         );
         assert!(config.public_base_url.is_none());
+    }
+
+    #[test]
+    fn rejects_a_retention_reaching_before_the_earliest_instant() {
+        let mut vars = required();
+        vars.insert("DELIVERY_LOG_RETENTION_DAYS", "5000000".to_owned());
+
+        let message = load_error(&vars).to_string();
+
+        assert!(message.contains("DELIVERY_LOG_RETENTION_DAYS"));
     }
 
     #[test]
