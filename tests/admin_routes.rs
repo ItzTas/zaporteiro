@@ -2,6 +2,8 @@
 mod admin_disabling;
 #[path = "support/admin_harness.rs"]
 mod admin_harness;
+#[path = "support/admin_seed.rs"]
+mod admin_seed;
 #[path = "support/admin_writes.rs"]
 mod admin_writes;
 #[path = "support/db.rs"]
@@ -34,7 +36,8 @@ use zaporteiro::rules::{ChatMatcher, Conditions};
 use zaporteiro::secret::Secret;
 
 use admin_disabling::assert_writers_disable_themselves;
-use admin_harness::{BOUND, Harness, bot};
+use admin_harness::{BOUND, Harness};
+use admin_seed::bot;
 use admin_writes::{
     assert_no_secret, assert_scrolls_errors_to_the_top, assert_scrolls_to_the_flash, break_routing,
     connect, lock_waited_for, post_while_the_table_vanishes, start_with_database,

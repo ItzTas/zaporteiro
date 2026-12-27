@@ -6,6 +6,8 @@ mod admin_fields;
 mod admin_harness;
 #[path = "support/admin_rejections.rs"]
 mod admin_rejections;
+#[path = "support/admin_seed.rs"]
+mod admin_seed;
 #[path = "support/admin_writes.rs"]
 mod admin_writes;
 #[path = "support/db.rs"]
@@ -24,8 +26,10 @@ use zaporteiro::model::Account;
 
 use admin_disabling::assert_writers_disable_themselves;
 use admin_fields::assert_field_error;
-use admin_harness::{Harness, account, wuzapi};
+use admin_harness::Harness;
 use admin_rejections::assert_scrolls_to_the_rejection;
+use admin_seed::account;
+use admin_seed::wuzapi;
 use admin_writes::{
     assert_no_secret, assert_scrolls_errors_to_the_top, assert_scrolls_to_the_flash, break_routing,
     connect, lock_waited_for, post_while_the_table_vanishes, start_with_database,

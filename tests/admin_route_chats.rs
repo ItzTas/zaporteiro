@@ -4,6 +4,8 @@ mod admin_disabling;
 mod admin_harness;
 #[path = "support/admin_rejections.rs"]
 mod admin_rejections;
+#[path = "support/admin_seed.rs"]
+mod admin_seed;
 #[path = "support/db.rs"]
 mod db;
 #[path = "support/fake_provider.rs"]
@@ -28,8 +30,9 @@ use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{AccountId, ChatId};
 
 use admin_disabling::assert_writers_disable_themselves;
-use admin_harness::{Harness, bot};
+use admin_harness::Harness;
 use admin_rejections::assert_scrolls_to_the_rejection;
+use admin_seed::bot;
 use fake_provider::Provider;
 use form_reader::{borrowed, submitted, values};
 use log_capture::logged;

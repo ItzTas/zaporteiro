@@ -1,5 +1,7 @@
 #[path = "support/admin_harness.rs"]
 mod admin_harness;
+#[path = "support/admin_seed.rs"]
+mod admin_seed;
 #[path = "support/db.rs"]
 mod db;
 #[path = "support/fake_wuzapi_server.rs"]

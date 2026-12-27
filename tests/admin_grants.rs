@@ -4,6 +4,8 @@ mod admin_disabling;
 mod admin_harness;
 #[path = "support/admin_rejections.rs"]
 mod admin_rejections;
+#[path = "support/admin_seed.rs"]
+mod admin_seed;
 #[path = "support/db.rs"]
 mod db;
 #[path = "support/fake_provider.rs"]
@@ -27,8 +29,9 @@ use zaporteiro::model::{AccountId, BotId, ChatId};
 use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission, SendGrant};
 
 use admin_disabling::assert_writers_disable_themselves;
-use admin_harness::{Answer, Harness, Session, account, bot, request};
+use admin_harness::{Answer, Harness, Session, request};
 use admin_rejections::assert_scrolls_to_the_rejection;
+use admin_seed::{account, bot};
 use fake_provider::Provider;
 use log_capture::logged;
 use unescape::unescaped;

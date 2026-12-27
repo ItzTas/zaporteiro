@@ -5,17 +5,14 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
-use jiff::Timestamp;
 use reqwest::Url;
-use serde_json::json;
 use tokio::time::timeout;
 use tower::ServiceExt;
 use zaporteiro::app::{AppState, router};
-use zaporteiro::crypto::hash_token;
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
-use zaporteiro::model::{Account, AccountId, Bot, BotId, DeliveryTarget, Format, ProviderKind};
+use zaporteiro::model::DeliveryTarget;
 use zaporteiro::provider::Providers;
 use zaporteiro::provider::wuzapi::Timeouts;
 use zaporteiro::secret::Secret;
@@ -23,7 +20,6 @@ use zaporteiro::store::Store;
 use zaporteiro::timestamp::Clock;
 
 use crate::db::TestDb;
-use crate::fake_wuzapi_server::FakeWuzApiServer;
 use crate::log_capture::capture_logs;
 
 pub const BOUND: Duration = Duration::from_secs(10);
@@ -62,51 +58,6 @@ impl Answer {
     }
 }
 
-pub fn account(base_url: Url) -> Account {
-    Account {
-        id: AccountId("main".to_owned()),
-        provider: ProviderKind::WuzApi,
-        base_url,
-        token: Secret::new("provider-token".to_owned()),
-        webhook_secret: Secret::new("fixture-secret".to_owned()),
-        enabled: true,
-    }
-}
-
-pub fn bot() -> Bot {
-    Bot {
-        id: BotId("alpha".to_owned()),
-        name: "Alpha bot".to_owned(),
-        delivery: None,
-        format: Format::Canonical,
-        token_hash: hash_token("alpha-token"),
-        signing_secret: Secret::new("alpha-signing".to_owned()),
-        enabled: true,
-    }
-}
-
-pub fn wuzapi(path: &str) -> (StatusCode, String) {
-    if path == "/api/chat/send/text" {
-        let data = json!({"Details": "Sent", "Timestamp": 1700000000, "Id": "3EB0SENT"});
-        let body = json!({"code": 200, "success": true, "data": data});
-        return (StatusCode::OK, body.to_string());
-    }
-    if path != "/api/session/status" {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "provider-token".to_owned(),
-        );
-    }
-    let data = json!({
-        "connected": true,
-        "loggedIn": false,
-        "token": "provider-token",
-        "qrcode": "pairing-data"
-    });
-    let body = json!({"code": 200, "success": true, "data": data});
-    (StatusCode::OK, body.to_string())
-}
-
 fn form(fields: &[(&str, &str)]) -> String {
     let mut url: Url = "http://form.invalid/".parse().unwrap();
     url.query_pairs_mut().extend_pairs(fields);
@@ -122,27 +73,9 @@ pub fn request(method: Method, path: &str, headers: &[(&str, &str)]) -> Request<
 }
 
 impl Harness {
-    pub async fn start() -> Option<Self> {
-        let now = Timestamp::now();
-        Self::with_clock(Arc::new(move || now)).await
-    }
-
-    pub async fn with_clock(clock: Clock) -> Option<Self> {
-        let db = TestDb::create().await?;
-        Some(Self::on(db, clock).await)
-    }
-
-    pub async fn on(db: TestDb, clock: Clock) -> Self {
-        Self::seeded(db, clock, QueueSettings::default()).await
-    }
-
-    pub async fn seeded(db: TestDb, clock: Clock, queue: QueueSettings) -> Self {
+    pub async fn empty(db: TestDb, clock: Clock, queue: QueueSettings) -> Self {
         capture_logs();
         let store = Arc::new(db.store().await);
-        let (base_url, _) =
-            FakeWuzApiServer::start(|path, _| std::future::ready(wuzapi(path))).await;
-        store.upsert_account(&account(base_url)).await.unwrap();
-        store.upsert_bot(&bot()).await.unwrap();
         let dispatcher = Dispatcher::new(
             store.clone(),
             Deliveries::new(HttpDelivery::new(reqwest::Client::new(), BOUND)),

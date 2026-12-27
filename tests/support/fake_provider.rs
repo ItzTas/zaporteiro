@@ -6,7 +6,8 @@ use tokio::sync::Semaphore;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
-use crate::admin_harness::{self, BOUND, Harness};
+use crate::admin_harness::{BOUND, Harness};
+use crate::admin_seed;
 use crate::fake_wuzapi_server::FakeWuzApiServer;
 
 #[derive(Clone)]
@@ -104,7 +105,7 @@ impl Harness {
             }
         })
         .await;
-        let account = admin_harness::account(base_url);
+        let account = admin_seed::account(base_url);
         self.store.upsert_account(&account).await.unwrap();
         self.reload().await;
         Calls(calls)

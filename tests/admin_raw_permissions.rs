@@ -1,5 +1,7 @@
 #[path = "support/admin_harness.rs"]
 mod admin_harness;
+#[path = "support/admin_seed.rs"]
+mod admin_seed;
 #[path = "support/db.rs"]
 mod db;
 #[path = "support/fake_wuzapi_server.rs"]
@@ -16,7 +18,8 @@ use serde_json::json;
 use zaporteiro::model::{AccountId, BotId, ChatId};
 use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission, SendGrant};
 
-use admin_harness::{Answer, Harness, account, bot};
+use admin_harness::{Answer, Harness};
+use admin_seed::{account, bot};
 use log_capture::logged;
 use unescape::unescaped;
 

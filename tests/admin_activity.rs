@@ -1,5 +1,7 @@
 #[path = "support/admin_harness.rs"]
 mod admin_harness;
+#[path = "support/admin_seed.rs"]
+mod admin_seed;
 #[path = "support/db.rs"]
 mod db;
 #[path = "support/fake_bot.rs"]
@@ -30,7 +32,8 @@ use zaporteiro::rules::{ChatMatcher, Conditions};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, NewRoute};
 
-use admin_harness::{Answer, BOUND, Harness, Session, account, bot, request};
+use admin_harness::{Answer, BOUND, Harness, Session, request};
+use admin_seed::{account, bot};
 use db::TestDb;
 use fake_bot::FakeBot;
 use fake_wuzapi::{fixture_body, signed_webhook};
