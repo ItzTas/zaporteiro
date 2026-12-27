@@ -11,7 +11,10 @@ use crate::provider::{Capabilities, Connection, Provider};
 use crate::secret::Secret;
 
 use super::auth::Session;
-use super::{Admin, AdminError, http_url, is_slug, rejected_section, render, saved_section};
+use super::{
+    Admin, AdminError, Frame, SectionPage, full_page, http_url, is_slug, rejected_section, render,
+    saved_section,
+};
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -51,11 +54,19 @@ struct Row {
 #[derive(Template)]
 #[template(path = "accounts.html", blocks = ["section"])]
 struct AccountsPage {
-    csrf: Option<String>,
-    fragment: bool,
-    flash: Option<&'static str>,
+    frame: Frame,
     accounts: Vec<Row>,
     new: AccountForm,
+}
+
+impl SectionPage for AccountsPage {
+    fn frame_mut(&mut self) -> &mut Frame {
+        &mut self.frame
+    }
+
+    fn render_section(&self) -> Result<String, askama::Error> {
+        self.as_section().render()
+    }
 }
 
 #[derive(Template)]
@@ -69,9 +80,7 @@ pub(super) async fn list(
     State(admin): State<Admin>,
     Extension(session): Extension<Session>,
 ) -> Result<Response, AdminError> {
-    let mut page = load(&admin).await?;
-    page.csrf = Some(session.csrf().to_owned());
-    render(StatusCode::OK, &page)
+    full_page(load(&admin).await?, &session)
 }
 
 pub(super) async fn create(
@@ -94,7 +103,7 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
             let mut page = load(&admin).await?;
             page.new = typed(fields, "new".to_owned(), errors);
             page.new.creating = true;
-            return rejected(page, "new");
+            return rejected_section(page, "new");
         }
     };
     store.upsert_account(&account).await?;
@@ -125,7 +134,7 @@ async fn update_from(admin: Admin, id: AccountId, fields: Fields) -> Result<Resp
                 row.open = true;
                 row.form = typed(fields, prefix.clone(), errors);
             }
-            return rejected(page, &prefix);
+            return rejected_section(page, &prefix);
         }
     };
     admin.0.state.store().upsert_account(&account).await?;
@@ -200,9 +209,7 @@ fn page_of<'a>(admin: &Admin, accounts: impl Iterator<Item = &'a Account>) -> Ac
     accounts.sort_by(|one, other| one.id.cmp(&other.id));
     let rows = accounts.into_iter().map(|account| row(admin, account));
     AccountsPage {
-        csrf: None,
-        fragment: false,
-        flash: None,
+        frame: Frame::default(),
         accounts: rows.collect(),
         new: AccountForm {
             prefix: "new".to_owned(),
@@ -265,16 +272,8 @@ fn typed(fields: Fields, prefix: String, errors: Errors) -> AccountForm {
     }
 }
 
-fn rejected(mut page: AccountsPage, form: &str) -> Result<Response, AdminError> {
-    page.fragment = true;
-    rejected_section(&page.as_section(), form)
-}
-
 fn saved(admin: &Admin, applied: &Snapshot, flash: &'static str) -> Result<Response, AdminError> {
-    let mut page = page_of(admin, applied.accounts());
-    page.fragment = true;
-    page.flash = Some(flash);
-    saved_section(&page.as_section())
+    saved_section(page_of(admin, applied.accounts()), flash)
 }
 
 fn checked_new(fields: &Fields, taken: bool) -> Result<Account, Errors> {

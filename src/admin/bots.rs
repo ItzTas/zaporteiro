@@ -11,7 +11,8 @@ use crate::secret::Secret;
 
 use super::auth::Session;
 use super::{
-    Admin, AdminError, HX_REDIRECT, http_url, is_slug, rejected_section, render, saved_section,
+    Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, http_url, is_slug,
+    rejected_section, saved_section,
 };
 
 #[derive(Default, Deserialize)]
@@ -95,9 +96,7 @@ struct Row {
 #[derive(Template)]
 #[template(path = "bots.html", blocks = ["section"])]
 struct BotsPage {
-    csrf: Option<String>,
-    fragment: bool,
-    flash: Option<&'static str>,
+    frame: Frame,
     secrets: Vec<Shown>,
     bots: Vec<Row>,
     new: BotForm,
@@ -106,21 +105,37 @@ struct BotsPage {
 #[derive(Template)]
 #[template(path = "bot.html", blocks = ["section"])]
 struct BotPage {
-    csrf: Option<String>,
-    fragment: bool,
-    flash: Option<&'static str>,
+    frame: Frame,
     secrets: Vec<Shown>,
     name: String,
     form: BotForm,
+}
+
+impl SectionPage for BotsPage {
+    fn frame_mut(&mut self) -> &mut Frame {
+        &mut self.frame
+    }
+
+    fn render_section(&self) -> Result<String, askama::Error> {
+        self.as_section().render()
+    }
+}
+
+impl SectionPage for BotPage {
+    fn frame_mut(&mut self) -> &mut Frame {
+        &mut self.frame
+    }
+
+    fn render_section(&self) -> Result<String, askama::Error> {
+        self.as_section().render()
+    }
 }
 
 pub(super) async fn list(
     State(admin): State<Admin>,
     Extension(session): Extension<Session>,
 ) -> Result<Response, AdminError> {
-    let mut page = load_list(&admin).await?;
-    page.csrf = Some(session.csrf().to_owned());
-    render(StatusCode::OK, &page)
+    full_page(load_list(&admin).await?, &session)
 }
 
 pub(super) async fn show(
@@ -128,9 +143,7 @@ pub(super) async fn show(
     Extension(session): Extension<Session>,
     Path(id): Path<String>,
 ) -> Result<Response, AdminError> {
-    let mut page = page_of(find(&admin, &BotId(id)).await?);
-    page.csrf = Some(session.csrf().to_owned());
-    render(StatusCode::OK, &page)
+    full_page(page_of(find(&admin, &BotId(id)).await?), &session)
 }
 
 pub(super) async fn create(
@@ -156,8 +169,7 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
             let mut page = load_list(&admin).await?;
             page.new = typed(fields, "new", errors);
             page.new.creating = true;
-            page.fragment = true;
-            return rejected_section(&page.as_section(), "new");
+            return rejected_section(page, "new");
         }
     };
     let token = crypto::new_token();
@@ -175,10 +187,8 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
     tracing::info!(bot = %bot.id.0, "bot created");
     let applied = admin.apply_new_secret().await?;
     let mut page = list_of(applied.bots());
-    page.fragment = true;
-    page.flash = Some("Bot created.");
     page.secrets = vec![Shown::token(token), Shown::signing_secret(signing_secret)];
-    saved_section(&page.as_section())
+    saved_section(page, "Bot created.")
 }
 
 pub(super) async fn update(
@@ -200,8 +210,7 @@ async fn update_from(admin: Admin, id: BotId, fields: Fields) -> Result<Response
             let mut page = page_of(current);
             page.form = typed(fields, "edit", errors);
             page.form.id = id.0;
-            page.fragment = true;
-            return rejected_section(&page.as_section(), "edit");
+            return rejected_section(page, "edit");
         }
     };
     let bot = Bot {
@@ -214,10 +223,7 @@ async fn update_from(admin: Admin, id: BotId, fields: Fields) -> Result<Response
     admin.0.state.store().upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot updated");
     admin.apply().await?;
-    let mut page = page_of(bot);
-    page.fragment = true;
-    page.flash = Some("Bot saved.");
-    saved_section(&page.as_section())
+    saved_section(page_of(bot), "Bot saved.")
 }
 
 pub(super) async fn delete(
@@ -278,10 +284,8 @@ async fn replace_signing_secret(admin: Admin, id: BotId) -> Result<Response, Adm
 
 fn rotated(bot: Bot, flash: &'static str, shown: Shown) -> Result<Response, AdminError> {
     let mut page = page_of(bot);
-    page.fragment = true;
-    page.flash = Some(flash);
     page.secrets = vec![shown];
-    saved_section(&page.as_section())
+    saved_section(page, flash)
 }
 
 async fn find(admin: &Admin, id: &BotId) -> Result<Bot, AdminError> {
@@ -300,9 +304,7 @@ fn list_of<'a>(bots: impl Iterator<Item = &'a Bot>) -> BotsPage {
     let mut bots: Vec<&Bot> = bots.collect();
     bots.sort_by(|one, other| one.id.cmp(&other.id));
     BotsPage {
-        csrf: None,
-        fragment: false,
-        flash: None,
+        frame: Frame::default(),
         secrets: Vec::new(),
         bots: bots.into_iter().map(row).collect(),
         new: BotForm {
@@ -330,9 +332,7 @@ fn row(bot: &Bot) -> Row {
 
 fn page_of(bot: Bot) -> BotPage {
     BotPage {
-        csrf: None,
-        fragment: false,
-        flash: None,
+        frame: Frame::default(),
         secrets: Vec::new(),
         name: bot.name.clone(),
         form: BotForm {

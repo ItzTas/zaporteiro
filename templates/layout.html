@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="/static/admin.css">
   <script src="/static/htmx.min.js" defer></script>
 </head>
-<body{% if let Some(csrf) = csrf %} hx-headers='{"X-CSRF-Token":"{{ csrf }}"}'{% endif %}>
+<body{% if let Some(csrf) = frame.csrf %} hx-headers='{"X-CSRF-Token":"{{ csrf }}"}'{% endif %}>
   <header>
     <strong>zaporteiro</strong>
-    {% if csrf.is_some() %}
+    {% if frame.csrf.is_some() %}
     <nav aria-label="Main">
       <a href="/bots">Bots</a>
       <a href="/accounts">Accounts</a>

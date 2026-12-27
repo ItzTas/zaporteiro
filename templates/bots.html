@@ -4,9 +4,8 @@
 {% block content %}
 <h1>Bots</h1>
 {% block section %}
-{% if fragment %}<div id="notice" hx-swap-oob="innerHTML"></div>{% endif %}
 <div id="bots">
-  {% if let Some(flash) = flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+  {% include "frame.html" %}
   {% include "secrets.html" %}
   {% for bot in bots %}
   <section class="card" aria-labelledby="bot_{{ bot.id }}">

@@ -23,7 +23,7 @@ use crate::app::{AppState, Snapshot};
 use crate::secret::Secret;
 use crate::store::StoreError;
 
-use self::auth::Sessions;
+use self::auth::{Session, Sessions};
 
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
      img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -64,10 +64,22 @@ enum AdminError {
     Interrupted(#[from] JoinError),
 }
 
+#[derive(Default)]
+struct Frame {
+    csrf: Option<String>,
+    fragment: bool,
+    flash: Option<&'static str>,
+}
+
+trait SectionPage: Template {
+    fn frame_mut(&mut self) -> &mut Frame;
+    fn render_section(&self) -> Result<String, askama::Error>;
+}
+
 #[derive(Template)]
 #[template(path = "error.html", blocks = ["message"])]
 struct ErrorPage {
-    csrf: Option<String>,
+    frame: Frame,
     message: &'static str,
 }
 
@@ -211,20 +223,29 @@ fn render(status: StatusCode, template: &impl Template) -> Result<Response, Admi
     Ok((status, Html(template.render()?)).into_response())
 }
 
-fn saved_section(section: &impl Template) -> Result<Response, AdminError> {
-    let response = render(StatusCode::OK, section)?;
-    Ok(([(HX_RESWAP, "outerHTML show:top")], response).into_response())
+fn full_page(mut page: impl SectionPage, session: &Session) -> Result<Response, AdminError> {
+    page.frame_mut().csrf = Some(session.csrf().to_owned());
+    render(StatusCode::OK, &page)
 }
 
-fn rejected_section(section: &impl Template, form: &str) -> Result<Response, AdminError> {
-    let response = render(StatusCode::UNPROCESSABLE_ENTITY, section)?;
-    let reswap = format!("outerHTML show:#{form}-rejected:top");
-    Ok(([(HX_RESWAP, reswap)], response).into_response())
+fn saved_section(mut page: impl SectionPage, flash: &'static str) -> Result<Response, AdminError> {
+    let frame = page.frame_mut();
+    frame.fragment = true;
+    frame.flash = Some(flash);
+    let reswap = [(HX_RESWAP, "outerHTML show:top")];
+    Ok((reswap, Html(page.render_section()?)).into_response())
+}
+
+fn rejected_section(mut page: impl SectionPage, form: &str) -> Result<Response, AdminError> {
+    page.frame_mut().fragment = true;
+    let reswap = [(HX_RESWAP, format!("outerHTML show:#{form}-rejected:top"))];
+    let section = Html(page.render_section()?);
+    Ok((StatusCode::UNPROCESSABLE_ENTITY, reswap, section).into_response())
 }
 
 fn error_page(status: StatusCode, message: &'static str) -> Response {
     let page = ErrorPage {
-        csrf: None,
+        frame: Frame::default(),
         message,
     };
     let mut response =

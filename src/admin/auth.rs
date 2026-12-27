@@ -16,7 +16,7 @@ use tokio::task::spawn_blocking;
 use crate::crypto;
 use crate::secret::Secret;
 
-use super::{Admin, AdminError, ErrorPage, HX_REDIRECT, Problem, error_page, render};
+use super::{Admin, AdminError, ErrorPage, Frame, HX_REDIRECT, Problem, error_page, render};
 
 const COOKIE_PREFIX: &[u8] = b"zaporteiro_session=";
 const SESSION_LIFETIME: SignedDuration = SignedDuration::from_hours(12);
@@ -78,7 +78,7 @@ impl Sessions {
 #[derive(Template)]
 #[template(path = "login.html")]
 struct LoginPage {
-    csrf: Option<String>,
+    frame: Frame,
     problem: Option<&'static str>,
 }
 
@@ -112,7 +112,7 @@ pub(super) async fn log_in(
 
 fn login_form(status: StatusCode, problem: Option<&'static str>) -> Result<Response, AdminError> {
     let page = LoginPage {
-        csrf: None,
+        frame: Frame::default(),
         problem,
     };
     render(status, &page)
@@ -194,10 +194,11 @@ pub(super) async fn whole_error_pages(
     let Some(&Problem(message)) = response.extensions().get() else {
         return response;
     };
-    let page = ErrorPage {
+    let frame = Frame {
         csrf: Some(session.csrf().to_owned()),
-        message,
+        ..Frame::default()
     };
+    let page = ErrorPage { frame, message };
     match render(response.status(), &page) {
         Ok(whole) => whole,
         Err(error) => error.into_response(),

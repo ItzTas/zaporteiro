@@ -1,0 +1,2 @@
+{% if frame.fragment %}<div id="notice" hx-swap-oob="innerHTML"></div>{% endif %}
+{% if let Some(flash) = frame.flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
