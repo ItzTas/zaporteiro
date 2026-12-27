@@ -108,7 +108,7 @@ impl Provider for WuzApi {
         let body = response.bytes().await.map_err(transport_error)?;
         let answer: LidAnswer =
             serde_json::from_slice(&body).map_err(|_| LookupError::InvalidResponse)?;
-        LidPhone::new(&parse::without_device(&answer.data.lid), &phone.0)
+        LidPhone::new(&answer.data.lid, &phone.0)
             .map(Some)
             .ok_or(LookupError::InvalidResponse)
     }

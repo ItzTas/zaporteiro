@@ -8,7 +8,7 @@ use serde_json::value::RawValue;
 
 use crate::contract::v1::{self, event};
 use crate::envelope::{AccountEventKind, Envelope, EventKind};
-use crate::identity::LidPhone;
+use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ChatKind, ProviderKind};
 use crate::provider::WebhookError;
 use crate::timestamp::to_proto;
@@ -523,12 +523,7 @@ fn proven_pairs(event: Option<&RawValue>) -> Vec<LidPhone> {
         ),
     ]
     .into_iter()
-    .filter_map(|(one, other)| {
-        LidPhone::new(
-            &without_device(one.as_deref()?),
-            &without_device(other.as_deref()?),
-        )
-    })
+    .filter_map(|(one, other)| LidPhone::new(one.as_deref()?, other.as_deref()?))
     .collect()
 }
 
@@ -559,14 +554,6 @@ fn sender_proto(phone_number_id: &str, id: &str, push_name: &str) -> Option<v1::
         id: without_device(chosen),
         push_name: push_name.to_owned(),
     })
-}
-
-pub(super) fn without_device(jid: &str) -> String {
-    let Some((user, server)) = jid.split_once('@') else {
-        return jid.to_owned();
-    };
-    let user = user.split_once(':').map_or(user, |(user, _)| user);
-    format!("{user}@{server}")
 }
 
 fn parse_time(text: Option<&str>) -> Option<Timestamp> {

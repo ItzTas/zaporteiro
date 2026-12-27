@@ -19,6 +19,14 @@ fn is_phone(id: &str) -> bool {
     id.ends_with("@s.whatsapp.net")
 }
 
+pub(crate) fn without_device(jid: &str) -> String {
+    let Some((user, server)) = jid.split_once('@') else {
+        return jid.to_owned();
+    };
+    let user = user.split_once(':').map_or(user, |(user, _)| user);
+    format!("{user}@{server}")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LidPhone {
     pub lid: ChatId,
@@ -27,12 +35,13 @@ pub struct LidPhone {
 
 impl LidPhone {
     pub fn new(one: &str, other: &str) -> Option<Self> {
-        let (lid, phone) = [(one, other), (other, one)]
+        let (one, other) = (without_device(one), without_device(other));
+        let (lid, phone) = [(&one, &other), (&other, &one)]
             .into_iter()
             .find(|(lid, phone)| is_lid(lid) && is_phone(phone))?;
         Some(Self {
-            lid: ChatId(lid.to_owned()),
-            phone: ChatId(phone.to_owned()),
+            lid: ChatId(lid.clone()),
+            phone: ChatId(phone.clone()),
         })
     }
 }
@@ -253,6 +262,14 @@ mod tests {
             assert_eq!(LidPhone::new(FIRST_LID, other), None, "{other}");
         }
         assert_eq!(LidPhone::new(FIRST_PHONE, SECOND_PHONE), None);
+    }
+
+    #[test]
+    fn a_pair_leaves_out_device_suffixes() {
+        assert_eq!(
+            LidPhone::new("100000000000001:7@lid", "5500000000001:3@s.whatsapp.net"),
+            Some(pair(FIRST_LID, FIRST_PHONE))
+        );
     }
 
     #[test]
