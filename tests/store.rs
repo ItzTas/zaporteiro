@@ -349,15 +349,28 @@ async fn raw_permission_round_trip() {
         return;
     };
     let store = seeded(&db).await;
+    let second = AccountId("second".to_owned());
+    store
+        .upsert_account(&Account {
+            id: second.clone(),
+            ..account()
+        })
+        .await
+        .unwrap();
     let send = RawOperation("POST /chat/send/text".to_owned());
     let alpha = permission("alpha", &["GET /group/list", "POST /chat/send/text"]);
+    let elsewhere = RawPermission {
+        account: second,
+        ..permission("alpha", &["GET /session/status"])
+    };
     let beta = permission("beta", &["GET /user/contacts"]);
-    store.set_raw_permission(&beta).await.unwrap();
-    store.set_raw_permission(&alpha).await.unwrap();
+    for written in [&beta, &elsewhere, &alpha] {
+        store.set_raw_permission(written).await.unwrap();
+    }
 
     assert_eq!(
         store.raw_permissions().await.unwrap(),
-        [alpha, beta.clone()]
+        [alpha, elsewhere.clone(), beta.clone()]
     );
     let rules = store.load_routing().await.unwrap().rules;
     assert!(rules.may_call_raw(&bot_id("alpha"), &account_id(), &send));
@@ -368,7 +381,7 @@ async fn raw_permission_round_trip() {
 
     assert_eq!(
         store.raw_permissions().await.unwrap(),
-        [replaced, beta.clone()]
+        [replaced, elsewhere.clone(), beta.clone()]
     );
 
     store
@@ -376,7 +389,7 @@ async fn raw_permission_round_trip() {
         .await
         .unwrap();
 
-    assert_eq!(store.raw_permissions().await.unwrap(), [beta]);
+    assert_eq!(store.raw_permissions().await.unwrap(), [elsewhere, beta]);
 }
 
 #[tokio::test]
