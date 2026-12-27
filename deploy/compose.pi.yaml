@@ -12,6 +12,11 @@ services:
     # Measured peak with large bodies, queues and answers at once: about 500 MiB. Idle: about 2 MiB.
     mem_limit: 640m
     pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     restart: unless-stopped
     # A request in flight may need 30 s to be read and 30 s for WuzAPI, and the last save 5 s.
     stop_grace_period: 70s
