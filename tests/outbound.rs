@@ -680,6 +680,35 @@ async fn incomplete_commands_are_invalid() {
 }
 
 #[tokio::test]
+async fn caption_or_file_name_on_a_kind_without_one_is_invalid() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let cases = [
+        ("MEDIA_KIND_AUDIO", "audio/mpeg", "caption"),
+        ("MEDIA_KIND_VOICE_NOTE", "audio/ogg", "caption"),
+        ("MEDIA_KIND_STICKER", "image/webp", "caption"),
+        ("MEDIA_KIND_IMAGE", "image/png", "fileName"),
+        ("MEDIA_KIND_VIDEO", "video/mp4", "fileName"),
+        ("MEDIA_KIND_AUDIO", "audio/mpeg", "fileName"),
+        ("MEDIA_KIND_VOICE_NOTE", "audio/ogg", "fileName"),
+        ("MEDIA_KIND_STICKER", "image/webp", "fileName"),
+    ];
+
+    for (kind, mime_type, field) in cases {
+        let mut media = json!({
+            "chat": chat(GROUP),
+            "kind": kind,
+            "mimeType": mime_type,
+            "data": "aGVsbG8="
+        });
+        media[field] = "extra".into();
+
+        h.invalid(json!({"sendMedia": media})).await;
+    }
+}
+
+#[tokio::test]
 async fn account_id_in_the_body_must_match_the_path() {
     let Some(mut h) = Harness::granted().await else {
         return;
@@ -771,16 +800,19 @@ async fn send_media_maps_each_kind() {
     ];
 
     for (kind, mime_type, path, expected) in cases {
-        let answer = h
-            .succeeds(json!({"sendMedia": {
-                "chat": chat(GROUP),
-                "kind": kind,
-                "mimeType": mime_type,
-                "caption": "look",
-                "fileName": "report.pdf",
-                "data": "aGVsbG8="
-            }}))
-            .await;
+        let mut media = json!({
+            "chat": chat(GROUP),
+            "kind": kind,
+            "mimeType": mime_type,
+            "data": "aGVsbG8="
+        });
+        for (field, sent_as) in [("caption", "Caption"), ("fileName", "FileName")] {
+            if let Some(value) = expected.get(sent_as) {
+                media[field] = value.clone();
+            }
+        }
+
+        let answer = h.succeeds(json!({"sendMedia": media})).await;
 
         assert_eq!(answer["sendMedia"]["messageId"], "3EB0SENT", "{kind}");
         assert_eq!(h.posted(path), expected, "{kind}");

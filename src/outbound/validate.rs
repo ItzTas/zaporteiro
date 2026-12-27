@@ -94,6 +94,16 @@ fn send_media(command: &v1::SendMedia) -> Checked<Access> {
     if kind == MediaKind::Document && command.file_name.is_empty() {
         return Err("a document needs a file name");
     }
+    if kind != MediaKind::Document && !command.file_name.is_empty() {
+        return Err("only a document has a file name");
+    }
+    let captioned = matches!(
+        kind,
+        MediaKind::Image | MediaKind::Video | MediaKind::Document
+    );
+    if !captioned && !command.caption.is_empty() {
+        return Err("this media kind has no caption");
+    }
     quote(&command.quoted_message_id, &command.quoted_sender_id)?;
     Ok(Access::Chat(to))
 }
