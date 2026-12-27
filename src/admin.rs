@@ -45,7 +45,9 @@ const LOGIN_BODY_LIMIT: usize = 4 * 1024;
 const LOGINS_AT_ONCE: usize = 4;
 
 const HX_REDIRECT: HeaderName = HeaderName::from_static("hx-redirect");
+const HX_REQUEST: HeaderName = HeaderName::from_static("hx-request");
 const HX_RESWAP: HeaderName = HeaderName::from_static("hx-reswap");
+const HX_RETARGET: HeaderName = HeaderName::from_static("hx-retarget");
 
 #[derive(Clone)]
 struct Admin(Arc<Inner>);
@@ -196,6 +198,7 @@ pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
             router.route(route.path, route.handler)
         })
         .route_layer(from_fn(auth::require_csrf))
+        .route_layer(from_fn(errors_of_a_load_stay_in_place))
         .route_layer(from_fn(auth::whole_error_pages))
         .route_layer(from_fn_with_state(admin.clone(), auth::require_session));
     let login = Router::new()
@@ -207,6 +210,18 @@ pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
         .route("/static/admin.css", get(stylesheet))
         .merge(pages)
         .with_state(admin)
+}
+
+async fn errors_of_a_load_stay_in_place(request: Request, next: Next) -> Response {
+    let load = request.method() == Method::GET && request.headers().contains_key(HX_REQUEST);
+    let mut response = next.run(request).await;
+    let status = response.status();
+    if load && (status.is_client_error() || status.is_server_error()) {
+        let headers = response.headers_mut();
+        headers.insert(HX_RETARGET, HeaderValue::from_static("this"));
+        headers.insert(HX_RESWAP, HeaderValue::from_static("outerHTML"));
+    }
+    response
 }
 
 async fn security_headers(request: Request, next: Next) -> Response {

@@ -18,15 +18,15 @@ mod unescape;
 use std::collections::BTreeSet;
 
 use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
-use axum::http::{Request, StatusCode};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE};
+use axum::http::{Method, Request, StatusCode};
 use serde_json::json;
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{AccountId, BotId, ChatId};
 use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission, SendGrant};
 
 use admin_disabling::assert_writers_disable_themselves;
-use admin_harness::{Answer, Harness, Session, account, bot};
+use admin_harness::{Answer, Harness, Session, account, bot, request};
 use admin_rejections::assert_scrolls_to_the_rejection;
 use fake_provider::Provider;
 use log_capture::logged;
@@ -691,5 +691,36 @@ async fn what_one_bot_may_do_on_an_account_stays_apart_from_the_others() {
             .collect();
         checked.sort_unstable();
         assert_eq!(checked, operations, "{edit}");
+    }
+}
+
+#[tokio::test]
+async fn a_load_that_fails_answers_in_its_own_place() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let headers = [(COOKIE.as_str(), &*session.cookie), ("hx-request", "true")];
+
+    for path in [
+        "/accounts/ghost/grants",
+        "/accounts/main/grants/ghost/list",
+        "/accounts/ghost/routes",
+        "/accounts/ghost/chats?prefix=grant",
+        "/accounts/ghost/status",
+    ] {
+        let answer = h.send(request(Method::GET, path, &headers)).await;
+
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(answer.header("hx-retarget"), "this", "{path}");
+        assert_eq!(answer.header("hx-reswap"), "outerHTML", "{path}");
+    }
+    let page = h.get(&session, "/accounts/ghost/grants/alpha").await;
+    let written = h
+        .post(&session, "/accounts/ghost/grants/alpha", &group(GROUP))
+        .await;
+    for answer in [page, written] {
+        assert_eq!(answer.status, StatusCode::NOT_FOUND);
+        assert_eq!(answer.header("hx-retarget"), "");
     }
 }
