@@ -6,12 +6,12 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::{Extension, Form};
 
-use crate::model::{Account, AccountId, Bot, BotId, ChatId};
+use crate::model::{Account, AccountId, Bot, BotId};
 use crate::rules::{ChatMatcher, SendGrant};
 use crate::store::StoreError;
 
 use super::auth::Session;
-use super::chat_choice::{ChatChoice, ChoiceErrors};
+use super::chat_choice::{ChatChoice, ChoiceErrors, matcher_of};
 use super::chats::{Groups, listed};
 use super::gate::Writer;
 use super::grant_list::{self, Granted, Rules, Section, SectionFragment};
@@ -291,12 +291,7 @@ fn removed_matcher(pairs: Vec<(String, String)>) -> Option<ChatMatcher> {
             _ => {}
         }
     }
-    match matcher.as_str() {
-        "chat" => Some(ChatMatcher::Chat(ChatId(chat))),
-        "all_groups" => Some(ChatMatcher::AllGroups),
-        "all_direct" => Some(ChatMatcher::AllDirect),
-        _ => None,
-    }
+    matcher_of(&matcher, chat).filter(|matcher| *matcher != ChatMatcher::Account)
 }
 
 fn is(grant: &SendGrant, key: &Key, matcher: &ChatMatcher) -> bool {

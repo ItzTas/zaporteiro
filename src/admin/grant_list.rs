@@ -6,6 +6,7 @@ use crate::provider::Provider;
 use crate::rules::{ChatMatcher, RawPermission, SendGrant};
 
 use super::Admin;
+use super::chat_choice::named as named_matcher;
 use super::chats::{Group, Groups, listed};
 use super::people::{self, List};
 use super::picker::chat_title;
@@ -127,20 +128,17 @@ fn place_in_the_list(matcher: &ChatMatcher) -> (u8, &str) {
 }
 
 fn item(matcher: &ChatMatcher, groups: &[Group], lids: &LidMap) -> Item {
-    let fixed = |title: &str, matcher| Item {
-        title: title.to_owned(),
-        chat: None,
-        matcher,
+    let (value, label) = named_matcher(matcher);
+    let (title, chat) = match matcher {
+        ChatMatcher::Chat(chat) => (chat_title(chat, groups, lids), Some(chat.0.clone())),
+        ChatMatcher::AllGroups | ChatMatcher::AllDirect | ChatMatcher::Account => {
+            (label.to_owned(), None)
+        }
     };
-    match matcher {
-        ChatMatcher::Chat(chat) => Item {
-            title: chat_title(chat, groups, lids),
-            chat: Some(chat.0.clone()),
-            matcher: "chat",
-        },
-        ChatMatcher::AllGroups => fixed("All groups", "all_groups"),
-        ChatMatcher::AllDirect => fixed("All direct chats", "all_direct"),
-        ChatMatcher::Account => fixed("Account events", "account"),
+    Item {
+        title,
+        chat,
+        matcher: value,
     }
 }
 

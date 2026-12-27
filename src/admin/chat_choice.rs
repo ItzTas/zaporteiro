@@ -11,6 +11,27 @@ const MATCHERS: [(&str, &str); 4] = [
     ("account", "Account events"),
 ];
 
+pub(super) fn named(matcher: &ChatMatcher) -> (&'static str, &'static str) {
+    let [chat, all_groups, all_direct, account] = MATCHERS;
+    match matcher {
+        ChatMatcher::Chat(_) => chat,
+        ChatMatcher::AllGroups => all_groups,
+        ChatMatcher::AllDirect => all_direct,
+        ChatMatcher::Account => account,
+    }
+}
+
+pub(super) fn matcher_of(value: &str, chat: String) -> Option<ChatMatcher> {
+    [
+        ChatMatcher::Chat(ChatId(chat)),
+        ChatMatcher::AllGroups,
+        ChatMatcher::AllDirect,
+        ChatMatcher::Account,
+    ]
+    .into_iter()
+    .find(|matcher| named(matcher).0 == value)
+}
+
 #[derive(Default)]
 pub(super) struct ChatChoice {
     matcher: String,
@@ -34,23 +55,17 @@ pub(super) enum Chosen {
 impl ChatChoice {
     pub(super) fn one_chat() -> Self {
         Self {
-            matcher: "chat".to_owned(),
+            matcher: MATCHERS[0].0.to_owned(),
             ..Self::default()
         }
     }
 
     pub(super) fn of(matcher: &ChatMatcher) -> Self {
         let mut choice = Self::default();
-        let name = match matcher {
-            ChatMatcher::Chat(chat) => {
-                choice.show(chat);
-                "chat"
-            }
-            ChatMatcher::AllGroups => "all_groups",
-            ChatMatcher::AllDirect => "all_direct",
-            ChatMatcher::Account => "account",
-        };
-        choice.matcher = name.to_owned();
+        if let ChatMatcher::Chat(chat) = matcher {
+            choice.show(chat);
+        }
+        choice.matcher = named(matcher).0.to_owned();
         choice
     }
 
@@ -73,7 +88,7 @@ impl ChatChoice {
     pub(super) fn matchers(&self, account_events: bool) -> Vec<Choice> {
         MATCHERS
             .into_iter()
-            .filter(|(value, _)| account_events || *value != "account")
+            .filter(|(value, _)| account_events || *value != named(&ChatMatcher::Account).0)
             .map(|(value, label)| Choice {
                 value,
                 label,
@@ -83,19 +98,22 @@ impl ChatChoice {
     }
 
     pub(super) fn is_account(&self) -> bool {
-        self.matcher == "account"
+        self.matcher == named(&ChatMatcher::Account).0
     }
 
     pub(super) fn names_chats(&self) -> bool {
-        matches!(self.matcher.as_str(), "chat" | "all_groups" | "all_direct")
+        matches!(
+            matcher_of(&self.matcher, String::new()),
+            Some(ChatMatcher::Chat(_) | ChatMatcher::AllGroups | ChatMatcher::AllDirect)
+        )
     }
 
     pub(super) fn check(&self, account_events: bool) -> Result<Chosen, ChoiceErrors> {
-        match self.matcher.as_str() {
-            "chat" => self.one(),
-            "all_groups" => Ok(Chosen::Fixed(ChatMatcher::AllGroups)),
-            "all_direct" => Ok(Chosen::Fixed(ChatMatcher::AllDirect)),
-            "account" if account_events => Ok(Chosen::Fixed(ChatMatcher::Account)),
+        match matcher_of(&self.matcher, String::new()) {
+            Some(ChatMatcher::Chat(_)) => self.one(),
+            Some(matcher) if account_events || matcher != ChatMatcher::Account => {
+                Ok(Chosen::Fixed(matcher))
+            }
             _ => Err(ChoiceErrors {
                 matcher: Some("Choose which chats from the list.".to_owned()),
                 ..ChoiceErrors::default()

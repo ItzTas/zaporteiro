@@ -7,6 +7,7 @@ use crate::model::{Account, Bot, BotId, ChatId};
 use crate::rules::{ChatMatcher, Conditions, Route, TextOp};
 
 use super::bots::format_name;
+use super::chat_choice::named as named_matcher;
 use super::chats::{Group, Groups, listed};
 use super::people::{self, List};
 use super::picker::chat_title;
@@ -101,13 +102,12 @@ fn item(route: &Route, account: &Account, bots: &[Bot], groups: &[Group], lids: 
 }
 
 fn title(matcher: &ChatMatcher, groups: &[Group], lids: &LidMap) -> String {
-    let chat = match matcher {
-        ChatMatcher::Chat(chat) => chat,
-        ChatMatcher::AllGroups => return "All groups".to_owned(),
-        ChatMatcher::AllDirect => return "All direct chats".to_owned(),
-        ChatMatcher::Account => return "Account events".to_owned(),
-    };
-    chat_title(chat, groups, lids)
+    match matcher {
+        ChatMatcher::Chat(chat) => chat_title(chat, groups, lids),
+        ChatMatcher::AllGroups | ChatMatcher::AllDirect | ChatMatcher::Account => {
+            named_matcher(matcher).1.to_owned()
+        }
+    }
 }
 
 fn summary(matcher: &ChatMatcher, conditions: &Conditions, lids: &LidMap) -> Vec<String> {
