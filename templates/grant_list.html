@@ -1,5 +1,5 @@
-<section class="card" id="grants-{{ section.account }}" aria-labelledby="grants-{{ section.account }}-title">
-  <h2 id="grants-{{ section.account }}-title">{{ section.account }}{% if !section.enabled %} (disabled){% endif %}</h2>
+<section class="card" id="grants-{{ section.account }}" aria-labelledby="grants-{{ section.account }}_title">
+  <h2 id="grants-{{ section.account }}_title">{{ section.account }}{% if !section.enabled %} (disabled){% endif %}</h2>
   {% if !section.enabled %}
   <p class="hint">This account is disabled, so no bot can send or call anything on it.</p>
   {% endif %}
@@ -10,8 +10,8 @@
   <p class="hint">The group names could not be loaded, so the list shows ids.</p>
   {% endif %}
   {% for bot in section.bots %}
-  <article class="entry" aria-labelledby="grants-{{ section.account }}-{{ bot.id }}">
-    <h3 id="grants-{{ section.account }}-{{ bot.id }}">{{ bot.name }}</h3>
+  <article class="entry" aria-labelledby="grants-{{ section.account }}_{{ bot.id }}">
+    <h3 id="grants-{{ section.account }}_{{ bot.id }}">{{ bot.name }}</h3>
     <p><code>{{ bot.id }}</code></p>
     {% if !bot.enabled %}
     <p class="hint">This bot is disabled, so it can't send or call anything.</p>
@@ -36,7 +36,7 @@
     {% for warning in bot.raw_warnings %}
     <p class="warning">{{ warning }}</p>
     {% endfor %}
-    <p><a href="/accounts/{{ section.account }}/grants/{{ bot.id }}" aria-describedby="grants-{{ section.account }}-{{ bot.id }}">Edit</a></p>
+    <p><a href="/accounts/{{ section.account }}/grants/{{ bot.id }}" aria-describedby="grants-{{ section.account }}_{{ bot.id }}">Edit</a></p>
   </article>
   {% else %}
   <p>No bots yet. <a href="/bots">Add a bot</a> first.</p>

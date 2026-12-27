@@ -636,9 +636,9 @@ async fn the_route_list_loads_chat_names_once() {
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains(fragment), "{}", page.body);
     for part in [
-        r##"hx-select="#routes-main-list""##,
-        r##"hx-target="#routes-main-list""##,
-        r#"<div id="routes-main-list">"#,
+        r##"hx-select="#routes-main_list""##,
+        r##"hx-target="#routes-main_list""##,
+        r#"<div id="routes-main_list">"#,
         r#"hx-sync="closest section:abort""#,
         r#"hx-sync="closest section:drop""#,
         r##"hx-disabled-elt="#routes-main button""##,

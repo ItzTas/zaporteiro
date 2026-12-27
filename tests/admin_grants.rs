@@ -15,6 +15,8 @@ mod log_capture;
 #[path = "support/unescape.rs"]
 mod unescape;
 
+use std::collections::BTreeSet;
+
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
@@ -84,6 +86,18 @@ fn assert_says(answer: &Answer, text: &str) {
         "{text}: {}",
         answer.body
     );
+}
+
+fn assert_ids_are_unambiguous(page: &Answer, path: &str) {
+    let quoted = |part: &str| part.split('"').next().unwrap().to_owned();
+    let ids: Vec<String> = page.body.split(r#" id=""#).skip(1).map(quoted).collect();
+    let unique: BTreeSet<&String> = ids.iter().collect();
+    assert_eq!(unique.len(), ids.len(), "{path}: {ids:?}");
+    let targets: Vec<&str> = page.body.split(r##"hx-target="#"##).skip(1).collect();
+    assert!(!targets.is_empty(), "{path}");
+    for target in targets.into_iter().map(quoted) {
+        assert!(ids.contains(&target), "{path}: {target}: {ids:?}");
+    }
 }
 
 fn assert_error(answer: &Answer, field: &str, message: &str) {
@@ -527,5 +541,23 @@ async fn a_bot_or_account_deleted_while_the_provider_is_asked_is_404() {
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{delete}");
         assert!(h.granted().await.is_empty());
         h.store.upsert_bot(&bot()).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn hyphenated_slugs_do_not_share_element_ids() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    for name in ["main-alpha", "main-list", "main-title"] {
+        let mut other = account("http://example.invalid/api/".parse().unwrap());
+        other.id = AccountId(name.to_owned());
+        h.store.upsert_account(&other).await.unwrap();
+    }
+    h.reload().await;
+
+    for path in ["/", "/grants"] {
+        assert_ids_are_unambiguous(&h.get(&session, path).await, path);
     }
 }
