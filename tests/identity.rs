@@ -17,6 +17,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use reqwest::Url;
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 use tower::ServiceExt;
@@ -459,4 +460,47 @@ async fn lookup_failure_does_not_stop_reload_or_webhooks() {
     assert!(warned("a blocked number has no known LID").contains("route=1"));
     assert!(!logs.contains("550000000000"));
     assert!(!logs.contains("provider-token"));
+}
+
+#[tokio::test]
+async fn a_looked_up_pair_does_not_replace_one_an_event_taught_meanwhile() {
+    let Some(mut h) = Harness::start().await else {
+        return;
+    };
+    let second_phone = "5500000000001@s.whatsapp.net";
+    let release = Arc::new(Notify::new());
+    let held = lookup_path(PHONE);
+    let (base_url, mut lookups) = FakeWuzApiServer::start_held(release.clone(), move |path| {
+        if path == held {
+            return Some(lid_answer(FIRST_LID));
+        }
+        Some((StatusCode::NOT_FOUND, String::new()))
+    })
+    .await;
+    h.store
+        .upsert_account(&Account {
+            base_url,
+            ..account("main")
+        })
+        .await
+        .unwrap();
+    h.route("main", PHONE).await;
+    h.route("main", second_phone).await;
+    tokio::spawn(look_up_lids(h.state.clone()));
+    let app = h.serve().await;
+    assert_eq!(requested(&mut lookups).await, lookup_path(PHONE));
+
+    post(
+        &app,
+        "main",
+        &direct_message(SECOND_LID, Some(PHONE), "taught"),
+    )
+    .await;
+    release.notify_one();
+    assert_eq!(requested(&mut lookups).await, lookup_path(second_phone));
+    post(&app, "main", &direct_message(FIRST_LID, None, "looked up")).await;
+    post(&app, "main", &direct_message(SECOND_LID, None, "control")).await;
+
+    assert_eq!(h.delivered_text().await, "taught");
+    assert_eq!(h.delivered_text().await, "control");
 }
