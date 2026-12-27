@@ -1,28 +1,11 @@
-{% macro invalid(prefix, name, error) %}{% if error.is_some() %} aria-invalid="true" aria-describedby="{{ prefix }}-{{ name }}-error"{% endif %}{% endmacro %}
-{% macro problem(prefix, name, error) %}{% if let Some(error) = error %}<p class="error" id="{{ prefix }}-{{ name }}-error">{{ error }}</p>{% endif %}{% endmacro %}
+{% import "fields.html" as field %}
 {% macro fields(form) %}
-  {% if form.errors != Default::default() %}
-  <p class="error" role="alert" id="{{ form.prefix }}-rejected">Nothing was saved. Fix the fields below.</p>
-  {% endif %}
+  {{ field::rejected(form) }}
   {% if form.creating %}
-  <label for="{{ form.prefix }}-id">Id</label>
-  <input type="text" id="{{ form.prefix }}-id" name="id" value="{{ form.id }}" autocomplete="off" autocapitalize="none" spellcheck="false"{{ invalid(form.prefix, "id", form.errors.id) }}>
-  <p class="hint">Lowercase letters, digits and hyphens. It can't be changed later.</p>
-  {{ problem(form.prefix, "id", form.errors.id) }}
+  {{ field::id_field(form.prefix, form.id, form.errors.id) }}
   {% endif %}
-  <label for="{{ form.prefix }}-name">Name</label>
-  <input type="text" id="{{ form.prefix }}-name" name="name" value="{{ form.name }}" autocomplete="off"{{ invalid(form.prefix, "name", form.errors.name) }}>
-  {{ problem(form.prefix, "name", form.errors.name) }}
-  <label for="{{ form.prefix }}-delivery_url">Delivery URL</label>
-  <input type="text" id="{{ form.prefix }}-delivery_url" name="delivery_url" value="{{ form.delivery_url }}" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"{{ invalid(form.prefix, "delivery_url", form.errors.delivery_url) }}>
-  <p class="hint">Leave empty if the bot only sends.</p>
-  {{ problem(form.prefix, "delivery_url", form.errors.delivery_url) }}
-  <label for="{{ form.prefix }}-format">Format</label>
-  <select id="{{ form.prefix }}-format" name="format"{{ invalid(form.prefix, "format", form.errors.format) }}>
-    {% for (value, label) in form.choices() %}
-    <option value="{{ value }}"{% if form.format == value %} selected{% endif %}>{{ label }}</option>
-    {% endfor %}
-  </select>
-  {{ problem(form.prefix, "format", form.errors.format) }}
-  <label class="check"><input type="checkbox" name="enabled"{% if form.enabled %} checked{% endif %}> Enabled</label>
+  {% call field::text_field(form.prefix, "name", "Name", form.name, "", form.errors.name) %}type="text" autocomplete="off"{% endcall %}
+  {% call field::text_field(form.prefix, "delivery_url", "Delivery URL", form.delivery_url, "Leave empty if the bot only sends.", form.errors.delivery_url) %}type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
+  {{ field::select_field(form.prefix, "format", "Format", form.format, form.choices(), form.errors.format) }}
+  {{ field::checkbox("enabled", "Enabled", form.enabled) }}
 {% endmacro %}

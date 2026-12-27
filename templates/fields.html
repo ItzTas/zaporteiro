@@ -1,0 +1,30 @@
+{% macro invalid(prefix, name, error) %}{% if error.is_some() %} aria-invalid="true" aria-describedby="{{ prefix }}-{{ name }}-error"{% endif %}{% endmacro %}
+{% macro problem(prefix, name, error) %}{% if let Some(error) = error %}<p class="error" id="{{ prefix }}-{{ name }}-error">{{ error }}</p>{% endif %}{% endmacro %}
+{% macro rejected(form) %}
+  {% if form.errors != Default::default() %}
+  <p class="error" role="alert" id="{{ form.prefix }}-rejected">Nothing was saved. Fix the fields below.</p>
+  {% endif %}
+{% endmacro %}
+{% macro text_field(prefix, name, label, value, hint, error) %}
+  <label for="{{ prefix }}-{{ name }}">{{ label }}</label>
+  <input id="{{ prefix }}-{{ name }}" name="{{ name }}"{% if !value.is_empty() %} value="{{ value }}"{% endif %} {{ caller() }}{{ invalid(prefix, name, error) }}>
+  {% if !hint.is_empty() %}
+  <p class="hint">{{ hint }}</p>
+  {% endif %}
+  {{ problem(prefix, name, error) }}
+{% endmacro %}
+{% macro id_field(prefix, value, error) %}
+  {% call text_field(prefix, "id", "Id", value, "Lowercase letters, digits and hyphens. It can't be changed later.", error) %}type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
+{% endmacro %}
+{% macro select_field(prefix, name, label, value, choices, error) %}
+  <label for="{{ prefix }}-{{ name }}">{{ label }}</label>
+  <select id="{{ prefix }}-{{ name }}" name="{{ name }}"{{ invalid(prefix, name, error) }}>
+    {% for (choice, text) in choices %}
+    <option value="{{ choice }}"{% if value == choice %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+  {{ problem(prefix, name, error) }}
+{% endmacro %}
+{% macro checkbox(name, label, checked) %}
+  <label class="check"><input type="checkbox" name="{{ name }}"{% if checked %} checked{% endif %}> {{ label }}</label>
+{% endmacro %}
