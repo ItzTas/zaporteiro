@@ -1,6 +1,5 @@
 use axum::body::Body;
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Request, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 
@@ -13,17 +12,17 @@ use super::{Caller, Refusal, read_body};
 
 pub(crate) async fn pass_through(
     caller: Caller,
-    path: Result<Path<(AccountId, String)>, PathRejection>,
     State(state): State<AppState>,
     request: Request,
 ) -> Result<Response, Refusal> {
-    let Path((account, _)) = path.map_err(|_| Refusal::NotPermitted)?;
+    let mut segments = request.uri().path().splitn(6, '/').skip(3);
+    let account = AccountId(segments.next().unwrap_or_default().to_owned());
     let account = caller.account(&account)?;
-    let path = request.uri().path().splitn(6, '/').nth(5);
+    let path = segments.nth(1).unwrap_or_default();
     let call = state
         .providers()
         .for_kind(account.provider)
-        .raw_call(request.method(), path.unwrap_or_default());
+        .raw_call(request.method(), path);
     let operation = call.as_ref().map(RawCall::operation);
     let passed = forward(&state, &caller, account, call, request).await;
     log_call(&caller.bot, &account.id, operation.as_ref(), &passed);

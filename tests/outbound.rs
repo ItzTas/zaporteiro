@@ -1799,8 +1799,7 @@ async fn lid_lookup_takes_one_canonical_id_decoded_once() {
         h.raw_invalid(Method::GET, &format!("/user/lid/{jid}"), "")
             .await;
     }
-    h.raw_not_granted(Method::GET, "/user/lid/%ff@lid", "")
-        .await;
+    h.raw_invalid(Method::GET, "/user/lid/%ff@lid", "").await;
 }
 
 #[tokio::test]
@@ -1901,6 +1900,29 @@ async fn raw_checks_the_token_account_and_permission_before_the_body() {
         .body(Body::from(body.clone()))
         .unwrap();
     let nowhere = h.dispatch(nowhere).await;
+    for uri in [
+        "/v1/accounts/nowhere/raw/%ff",
+        "/v1/accounts/%ff/raw/chat/send/text",
+        "/v1/accounts/%6Dain/raw/chat/send/text",
+    ] {
+        let request = axum::http::Request::post(uri)
+            .header("authorization", format!("Bearer {TOKEN}"))
+            .body(Body::empty())
+            .unwrap();
+        let answer = h.dispatch(request).await;
+
+        assert_eq!(
+            answer.status,
+            StatusCode::NOT_FOUND,
+            "{uri}: {}",
+            answer.body
+        );
+        assert_eq!(
+            answer.json()["code"],
+            "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
+            "{uri}"
+        );
+    }
     let unlisted = h.raw_post("/session/logout", &body).await;
     let unpermitted = h.raw_post("/chat/send/text", &body).await;
     h.permit(&[SEND_TEXT]).await;
@@ -2122,6 +2144,12 @@ async fn a_raw_call_logs_one_line_without_path_query_ids_or_token() {
         ),
         (
             (Method::POST, "/session/logout?secret=query", send.as_str()),
+            "WARN",
+            None,
+            "the bot may not call this operation",
+        ),
+        (
+            (Method::POST, "/chat/send/%ff", send.as_str()),
             "WARN",
             None,
             "the bot may not call this operation",
