@@ -7,9 +7,8 @@ use crate::rules::{ChatMatcher, RawPermission, SendGrant};
 
 use super::Admin;
 use super::chat_choice::named as named_matcher;
-use super::chats::{Group, Groups, listed};
+use super::chats::{Group, Groups, chat_title, listed};
 use super::people::{self, List};
-use super::picker::chat_title;
 use super::raw_permissions;
 use super::route_list::named;
 

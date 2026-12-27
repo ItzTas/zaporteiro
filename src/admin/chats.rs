@@ -6,8 +6,12 @@ use jiff::{SignedDuration, Timestamp};
 use crate::contract::v1;
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
+use crate::identity::LidMap;
 use crate::model::{Account, AccountId, ChatId, ChatKind};
 use crate::provider::{AnyProvider, Provider};
+
+use super::people;
+use super::{Admin, AdminError};
 
 const NAMES_KEPT: SignedDuration = SignedDuration::from_secs(300);
 const FAILURE_KEPT: SignedDuration = SignedDuration::from_secs(30);
@@ -78,7 +82,24 @@ impl Slot {
     }
 }
 
-pub(super) async fn fetch(provider: &AnyProvider, account: &Account) -> Groups {
+pub(super) async fn load_names(
+    admin: &Admin,
+    id: &AccountId,
+) -> Result<(Account, Groups), AdminError> {
+    let slot = admin.chats().of(id);
+    let account = admin.gate().account(id).await?;
+    let provider = admin.gate().provider(account.provider);
+    let names = slot
+        .load(|| admin.gate().now(), fetch(provider, &account))
+        .await;
+    Ok((account, names))
+}
+
+pub(super) fn cached_names(admin: &Admin, account: &AccountId) -> Option<Groups> {
+    admin.chats().of(account).cached(admin.gate().now())
+}
+
+async fn fetch(provider: &AnyProvider, account: &Account) -> Groups {
     let command = Kind::ListGroups(v1::ListGroups {});
     match provider.execute(account, &command).await {
         Ok(Outcome::ListGroups(list)) => Groups::Loaded(sorted(list.groups)),
@@ -104,6 +125,23 @@ fn sorted(listed: Vec<v1::get_group_info::Result>) -> Arc<[Group]> {
         .collect();
     groups.sort_by_cached_key(|group| (group.name.to_lowercase(), group.id.clone()));
     groups.into()
+}
+
+pub(super) fn chat_title(chat: &ChatId, groups: &[Group], lids: &LidMap) -> String {
+    match chat.kind() {
+        ChatKind::Group => groups
+            .iter()
+            .find(|group| group.id == *chat && !group.name.is_empty())
+            .map_or_else(|| "Group".to_owned(), |group| group.name.clone()),
+        ChatKind::Direct => {
+            let shown = people::shown(chat, lids);
+            match shown == chat.0 {
+                true => "Direct chat".to_owned(),
+                false => shown,
+            }
+        }
+        ChatKind::Other => "Chat".to_owned(),
+    }
 }
 
 #[cfg(test)]

@@ -12,11 +12,11 @@ use crate::store::StoreError;
 
 use super::auth::Session;
 use super::chat_choice::{ChatChoice, ChoiceErrors, matcher_of};
-use super::chats::{Groups, listed};
+use super::chats::{Groups, cached_names, listed, load_names};
 use super::gate::Writer;
 use super::grant_list::{self, Granted, Rules, Section, SectionFragment};
 use super::people::{self, Note};
-use super::picker::{Picker, cached_names, load_names, picker};
+use super::picker::{Picker, picker};
 use super::raw_permissions::{self, RawSection};
 use super::route_list::named;
 use super::{

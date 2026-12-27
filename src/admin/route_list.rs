@@ -8,9 +8,8 @@ use crate::rules::{ChatMatcher, Conditions, Route, TextOp};
 
 use super::bots::format_name;
 use super::chat_choice::named as named_matcher;
-use super::chats::{Group, Groups, listed};
+use super::chats::{Group, Groups, chat_title, listed};
 use super::people::{self, List};
-use super::picker::chat_title;
 use super::route_form::{ACCOUNT_KINDS, EVENT_KINDS, name_of};
 use super::{Admin, Frame, SectionPage};
 
