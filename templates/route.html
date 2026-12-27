@@ -65,6 +65,7 @@
       </fieldset>
       <fieldset>
         <legend>Text</legend>
+        <p class="hint">Only messages and edited messages with text or a caption can match a text condition.</p>
         <label for="route-text_op">Comparison</label>
         <select id="route-text_op" name="text_op"{{ field::invalid("route", "text_op", form.errors.text_op) }}>
           {% for choice in form.text_ops() %}

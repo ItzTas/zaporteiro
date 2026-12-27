@@ -534,6 +534,9 @@ async fn route_form_offers_account_kinds() {
         );
     }
     assert!(!page.body.contains(r#"name="kind" value="account""#));
+    let hint =
+        "Only messages and edited messages with text or a caption can match a text condition.";
+    assert!(page.body.contains(hint), "{}", page.body);
     assert_writers_disable_themselves(&page, NEW);
 }
 
