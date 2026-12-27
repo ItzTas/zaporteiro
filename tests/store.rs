@@ -702,6 +702,46 @@ async fn trim_removes_the_unmatched_chats_not_seen_since_the_cutoff() {
 }
 
 #[tokio::test]
+async fn a_trim_longer_than_one_answer_is_done_in_batches() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    seeded(&db).await;
+    raw(&db)
+        .await
+        .batch_execute(
+            "INSERT INTO delivery_log (bot, delivery_id, account, event_kind, status, attempts,
+                                       latency_ms, logged_at)
+                 SELECT 'alpha', 'delivery', 'main', 'message', 'delivered', 1, 0, to_timestamp(0)
+                 FROM generate_series(1, 23);
+             INSERT INTO unmatched_events (account, chat_id, last_seen, count)
+                 SELECT 'main', number::text, to_timestamp(0), 1 FROM generate_series(1, 17) AS number;
+             CREATE FUNCTION slow_delete() RETURNS trigger LANGUAGE plpgsql
+                 AS $$ BEGIN PERFORM pg_sleep(0.1); RETURN OLD; END $$;
+             CREATE TRIGGER slow_delete BEFORE DELETE ON delivery_log
+                 FOR EACH ROW EXECUTE FUNCTION slow_delete();
+             CREATE TRIGGER slow_delete BEFORE DELETE ON unmatched_events
+                 FOR EACH ROW EXECUTE FUNCTION slow_delete()",
+        )
+        .await
+        .unwrap();
+    let limits = StoreLimits {
+        answer: Duration::from_secs(3),
+        trim_batch: 5,
+        ..StoreLimits::default()
+    };
+    let store = Store::connect(&Secret::new(db.url()), db::secret_box(), limits)
+        .await
+        .unwrap();
+
+    let removed = store.trim_activity(at(200)).await.unwrap();
+
+    assert_eq!(removed, 40);
+    assert!(store.recent_deliveries(None, 100).await.unwrap().is_empty());
+    assert!(unmatched_chats(&store).await.is_empty());
+}
+
+#[tokio::test]
 async fn unmatched_counts_go_with_their_account() {
     let Some(db) = TestDb::create().await else {
         return;

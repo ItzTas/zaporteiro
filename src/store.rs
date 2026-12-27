@@ -46,6 +46,14 @@ ORDER BY r.id";
 
 const DELIVERY_SELECT: &str = "SELECT bot, delivery_id, account, chat_id, event_kind, status, attempts, latency_ms, error_class, logged_at FROM delivery_log";
 
+const TRIM_DELIVERIES: &str = "DELETE FROM delivery_log
+    WHERE id IN (SELECT id FROM delivery_log WHERE logged_at < $1 LIMIT $2)";
+
+const TRIM_UNMATCHED: &str = "DELETE FROM unmatched_events
+    WHERE (account, chat_id) IN
+        (SELECT account, chat_id FROM unmatched_events WHERE last_seen < $1 LIMIT $2)
+      AND last_seen < $1";
+
 pub type Result<T> = std::result::Result<T, StoreError>;
 
 #[derive(Debug, thiserror::Error)]
@@ -175,6 +183,7 @@ pub struct UnmatchedRow {
 pub struct StoreLimits {
     pub answer: Duration,
     pub migration: Duration,
+    pub trim_batch: u32,
 }
 
 impl Default for StoreLimits {
@@ -182,6 +191,7 @@ impl Default for StoreLimits {
         Self {
             answer: Duration::from_secs(10),
             migration: Duration::from_secs(60),
+            trim_batch: 10_000,
         }
     }
 }
@@ -189,6 +199,7 @@ impl Default for StoreLimits {
 pub struct Store {
     connections: Connections,
     boxer: SecretBox,
+    trim_batch: u32,
 }
 
 impl Store {
@@ -196,7 +207,11 @@ impl Store {
         let config: tokio_postgres::Config =
             url.expose().parse().map_err(|_| StoreError::InvalidUrl)?;
         let connections = Connections::new(config, limits.answer)?;
-        let store = Self { connections, boxer };
+        let store = Self {
+            connections,
+            boxer,
+            trim_batch: limits.trim_batch,
+        };
         store.migrate(limits.migration).await?;
         Ok(store)
     }
@@ -609,20 +624,25 @@ impl Store {
 
     pub async fn trim_activity(&self, older_than: Timestamp) -> Result<u64> {
         let cutoff = to_system_time(older_than)?;
-        self.connections
-            .call(async |client| {
-                let rows = client
-                    .execute("DELETE FROM delivery_log WHERE logged_at < $1", &[&cutoff])
-                    .await?;
-                let chats = client
-                    .execute(
-                        "DELETE FROM unmatched_events WHERE last_seen < $1",
-                        &[&cutoff],
-                    )
-                    .await?;
-                Ok(rows + chats)
-            })
-            .await
+        let rows = self.delete_in_batches(TRIM_DELIVERIES, cutoff).await?;
+        let chats = self.delete_in_batches(TRIM_UNMATCHED, cutoff).await?;
+        Ok(rows + chats)
+    }
+
+    async fn delete_in_batches(&self, statement: &str, cutoff: SystemTime) -> Result<u64> {
+        let batch = i64::from(self.trim_batch);
+        let full = u64::from(self.trim_batch);
+        let mut deleted = 0;
+        loop {
+            let removed = self
+                .connections
+                .call(async |client| Ok(client.execute(statement, &[&cutoff, &batch]).await?))
+                .await?;
+            deleted += removed;
+            if removed < full {
+                return Ok(deleted);
+            }
+        }
     }
 
     pub async fn record_unmatched(

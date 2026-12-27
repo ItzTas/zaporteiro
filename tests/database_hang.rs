@@ -51,6 +51,7 @@ const MIGRATION_LOCK: &str = "SELECT pg_advisory_xact_lock(7203394012)";
 const SHORT_MIGRATION: StoreLimits = StoreLimits {
     answer: Duration::from_secs(2),
     migration: Duration::from_secs(2),
+    trim_batch: 10_000,
 };
 
 fn short_answers() -> StoreLimits {
