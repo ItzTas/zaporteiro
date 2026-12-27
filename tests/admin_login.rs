@@ -6,18 +6,29 @@ mod admin_seed;
 mod db;
 #[path = "support/fake_wuzapi_server.rs"]
 mod fake_wuzapi_server;
+#[path = "support/form_reader.rs"]
+mod form_reader;
 #[path = "support/log_capture.rs"]
 mod log_capture;
 #[path = "support/movable_clock.rs"]
 mod movable_clock;
+#[path = "support/unescape.rs"]
+mod unescape;
+
+use std::collections::BTreeSet;
 
 use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Method, Request, StatusCode};
 use jiff::SignedDuration;
 use zaporteiro::admin::routes;
+use zaporteiro::envelope::EventKind;
+use zaporteiro::model::{AccountId, BotId, ChatId};
+use zaporteiro::rules::{ChatMatcher, Conditions, RawOperation, RawPermission, SendGrant};
+use zaporteiro::store::NewRoute;
 
 use admin_harness::{Answer, Harness, PASSWORD, request};
+use form_reader::{attribute, forms};
 use log_capture::logged;
 use movable_clock::movable_clock;
 
@@ -362,4 +373,96 @@ async fn an_unrouted_method_needs_a_session_too() {
 
         assert_sent_to_login(&answer, &format!("{method} {path}"));
     }
+}
+
+fn is_path_of(pattern: &str, path: &str) -> bool {
+    pattern.split('/').count() == path.split('/').count()
+        && pattern
+            .split('/')
+            .zip(path.split('/'))
+            .all(|(wanted, found)| wanted == found || wanted.starts_with('{'))
+}
+
+fn posted_to(page: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    for form in forms(page) {
+        let opening = form.split('>').next().unwrap();
+        if attribute(opening, "method").as_deref() != Some("post") {
+            continue;
+        }
+        let action = attribute(opening, "action")
+            .unwrap_or_else(|| panic!("the form has an action: {opening}"));
+        if let Some(sent_to) = attribute(opening, "hx-post") {
+            assert_eq!(action, sent_to, "{opening}");
+        }
+        targets.push(action);
+    }
+    let tags = page.split('<').map(|tag| tag.split('>').next().unwrap());
+    targets.extend(tags.filter_map(|tag| attribute(tag, "hx-post")));
+    targets
+}
+
+#[tokio::test]
+async fn every_form_posts_to_an_admin_route() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let account = AccountId("main".to_owned());
+    let bot = BotId("alpha".to_owned());
+    let chat = ChatMatcher::Chat(ChatId("120363000000000000@g.us".to_owned()));
+    let conditions = Conditions {
+        kinds: Some([EventKind::Message].into()),
+        ..Conditions::default()
+    };
+    let route = NewRoute {
+        account: account.clone(),
+        matcher: chat.clone(),
+        conditions: conditions.validate().unwrap(),
+        bots: [bot.clone()].into(),
+        enabled: true,
+    };
+    h.store.insert_route(route).await.unwrap();
+    let grant = SendGrant {
+        bot: bot.clone(),
+        account: account.clone(),
+        matcher: chat,
+    };
+    h.store.insert_grant(&grant).await.unwrap();
+    let permission = RawPermission {
+        bot,
+        account,
+        operations: [RawOperation("GET /user/contacts".to_owned())].into(),
+    };
+    h.store.set_raw_permission(&permission).await.unwrap();
+    h.reload().await;
+    let session = h.log_in().await;
+    let posts: Vec<&str> = routes()
+        .into_iter()
+        .filter(|route| route.method == Method::POST)
+        .map(|route| route.path)
+        .collect();
+
+    let mut reached = BTreeSet::new();
+    for (method, path) in every_route() {
+        if method != Method::GET {
+            continue;
+        }
+        let query = match path.ends_with("/chats") {
+            true => "?prefix=grant",
+            false => "",
+        };
+        let page = h.get(&session, &format!("{path}{query}")).await;
+        assert_eq!(page.status, StatusCode::OK, "{path}: {}", page.body);
+        for target in posted_to(&page.body) {
+            let matched: Vec<&str> = posts
+                .iter()
+                .copied()
+                .filter(|pattern| is_path_of(pattern, &target))
+                .collect();
+            assert!(!matched.is_empty(), "{path} posts to {target}");
+            reached.extend(matched);
+        }
+    }
+    let listed: BTreeSet<&str> = posts.into_iter().collect();
+    assert_eq!(reached, listed);
 }
