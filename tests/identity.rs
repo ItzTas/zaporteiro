@@ -4,15 +4,19 @@ mod db;
 mod fake_bot;
 #[path = "support/fake_wuzapi.rs"]
 mod fake_wuzapi;
+#[path = "support/fake_wuzapi_server.rs"]
+mod fake_wuzapi_server;
 
+use std::cell::RefCell;
 use std::future::Future;
+use std::io::{self, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
 use axum::http::StatusCode;
 use reqwest::Url;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 use tower::ServiceExt;
@@ -21,12 +25,12 @@ use zaporteiro::crypto::{hash_token, verify};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
-use zaporteiro::identity::LidPhone;
+use zaporteiro::identity::{LidPhone, look_up_lids};
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
 use zaporteiro::provider::Providers;
-use zaporteiro::rules::{ChatMatcher, Conditions};
+use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::{NewRoute, Store};
 use zaporteiro::timestamp::system_clock;
@@ -34,6 +38,7 @@ use zaporteiro::timestamp::system_clock;
 use db::TestDb;
 use fake_bot::{FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook};
+use fake_wuzapi_server::{FakeWuzApiServer, LookupRequest};
 
 const BOUND: Duration = Duration::from_secs(10);
 const PHONE: &str = "5500000000000@s.whatsapp.net";
@@ -100,7 +105,12 @@ fn app_state(store: &Arc<Store>) -> AppState {
         clock.clone(),
         QueueSettings::default(),
     );
-    AppState::new(store.clone(), dispatcher, Providers::new(), clock)
+    AppState::new(
+        store.clone(),
+        dispatcher,
+        Providers::new(reqwest::Client::new()),
+        clock,
+    )
 }
 
 impl Harness {
@@ -120,11 +130,17 @@ impl Harness {
     }
 
     async fn route(&self, account: &str, chat: &str) {
+        let matcher = ChatMatcher::Chat(ChatId(chat.to_owned()));
+        self.route_with(account, matcher, Conditions::default())
+            .await;
+    }
+
+    async fn route_with(&self, account: &str, matcher: ChatMatcher, conditions: Conditions) {
         self.store
             .insert_route(NewRoute {
                 account: AccountId(account.to_owned()),
-                matcher: ChatMatcher::Chat(ChatId(chat.to_owned())),
-                conditions: Conditions::default().validate().unwrap(),
+                matcher,
+                conditions: conditions.validate().unwrap(),
                 bots: [BotId("alpha".to_owned())].into(),
                 enabled: true,
             })
@@ -158,6 +174,54 @@ impl Harness {
             .unwrap()
             .to_owned()
     }
+}
+
+thread_local! {
+    static LOGGED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+struct ThreadLog;
+
+impl Write for ThreadLog {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        LOGGED.with_borrow_mut(|logged| logged.extend_from_slice(bytes));
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn capture_logs() {
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .without_time()
+        .with_writer(|| ThreadLog)
+        .finish();
+    tracing::subscriber::set_global_default(subscriber).expect("install the log capture once");
+}
+
+fn logged() -> String {
+    LOGGED.with_borrow(|logged| String::from_utf8(logged.clone()).unwrap())
+}
+
+fn lid_answer(lid: &str) -> (StatusCode, String) {
+    let data = json!({"jid": "ignored", "lid": lid});
+    let body = json!({"code": 200, "success": true, "data": data});
+    (StatusCode::OK, body.to_string())
+}
+
+fn lookup_path(phone: &str) -> String {
+    format!("/api/user/lid/{phone}")
+}
+
+async fn requested(receiver: &mut UnboundedReceiver<LookupRequest>) -> String {
+    let request = bounded("a lookup", receiver.recv())
+        .await
+        .expect("the fake WuzAPI is running");
+    assert_eq!(request.token, "provider-token");
+    request.path
 }
 
 async fn bounded<T>(what: &str, future: impl Future<Output = T>) -> T {
@@ -287,4 +351,112 @@ async fn recycled_phone_stays_with_its_new_lid_across_a_restart() {
     assert_eq!(h.delivered_text().await, "old owner");
     assert_eq!(h.delivered_text().await, "new owner");
     assert_eq!(h.delivered_text().await, "control");
+}
+
+#[tokio::test]
+async fn rule_phone_is_looked_up_after_reload() {
+    let Some(mut h) = Harness::start().await else {
+        return;
+    };
+    let [chat, blocked, allowed, granted] =
+        [0, 1, 2, 3].map(|last| format!("550000000000{last}@s.whatsapp.net"));
+    let known = lookup_path(&chat);
+    let (base_url, mut lookups) = FakeWuzApiServer::start(move |path| {
+        if path == known {
+            return Some(lid_answer(FIRST_LID));
+        }
+        Some((StatusCode::NOT_FOUND, String::new()))
+    })
+    .await;
+    h.store
+        .upsert_account(&Account {
+            base_url: base_url.clone(),
+            ..account("main")
+        })
+        .await
+        .unwrap();
+    h.store
+        .upsert_account(&Account {
+            base_url,
+            enabled: false,
+            ..account("off")
+        })
+        .await
+        .unwrap();
+    h.route("main", &chat).await;
+    h.route("off", "5500000000009@s.whatsapp.net").await;
+    let conditions = Conditions {
+        sender_allow: Some([ChatId(allowed.clone())].into()),
+        sender_block: [ChatId(blocked.clone())].into(),
+        ..Conditions::default()
+    };
+    h.route_with("main", ChatMatcher::AllGroups, conditions)
+        .await;
+    h.store
+        .insert_grant(&SendGrant {
+            bot: BotId("alpha".to_owned()),
+            account: AccountId("main".to_owned()),
+            matcher: ChatMatcher::Chat(ChatId(granted.clone())),
+        })
+        .await
+        .unwrap();
+    tokio::spawn(look_up_lids(h.state.clone()));
+    let app = h.serve().await;
+
+    for phone in [&chat, &blocked, &allowed, &granted] {
+        assert_eq!(requested(&mut lookups).await, lookup_path(phone));
+    }
+    post(&app, "main", &direct_message(FIRST_LID, None, "looked up")).await;
+    assert_eq!(h.delivered_text().await, "looked up");
+    bounded("the reload", h.state.reload()).await.unwrap();
+    for phone in [&blocked, &allowed, &granted] {
+        assert_eq!(requested(&mut lookups).await, lookup_path(phone));
+    }
+}
+
+#[tokio::test]
+async fn lookup_failure_does_not_stop_reload_or_webhooks() {
+    let Some(mut h) = Harness::start().await else {
+        return;
+    };
+    capture_logs();
+    let (base_url, mut lookups) = FakeWuzApiServer::start(|_| None).await;
+    h.store
+        .upsert_account(&Account {
+            base_url,
+            ..account("main")
+        })
+        .await
+        .unwrap();
+    let conditions = Conditions {
+        sender_block: [ChatId("5500000000001@s.whatsapp.net".to_owned())].into(),
+        ..Conditions::default()
+    };
+    h.route_with(
+        "main",
+        ChatMatcher::Chat(ChatId(FIRST_LID.to_owned())),
+        conditions,
+    )
+    .await;
+    tokio::spawn(look_up_lids(h.state.clone()));
+    let app = h.serve().await;
+    let first = requested(&mut lookups).await;
+
+    bounded("the reload", h.state.reload()).await.unwrap();
+    post(&app, "main", &direct_message(FIRST_LID, None, "delivered")).await;
+
+    assert_eq!(h.delivered_text().await, "delivered");
+    assert_eq!(requested(&mut lookups).await, first);
+    let logs = logged();
+    let warned = |message: &str| {
+        let mut lines = logs.lines().filter(|line| line.contains(message));
+        let line = lines.next().expect("the warning was logged").to_owned();
+        assert_eq!(lines.next(), None);
+        line
+    };
+    let failure = warned("could not look up LIDs");
+    assert!(failure.contains("account=main failed=1 classes=timeout"));
+    assert!(warned("a blocked number has no known LID").contains("route=1"));
+    assert!(!logs.contains("550000000000"));
+    assert!(!logs.contains("provider-token"));
 }

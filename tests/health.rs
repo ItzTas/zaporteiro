@@ -31,7 +31,12 @@ async fn healthz_answers_ok() {
         clock.clone(),
         QueueSettings::default(),
     );
-    let state = AppState::new(store, dispatcher, Providers::new(), clock);
+    let state = AppState::new(
+        store,
+        dispatcher,
+        Providers::new(reqwest::Client::new()),
+        clock,
+    );
     let request = Request::get("/healthz").body(Body::empty()).unwrap();
 
     let response = router(state).oneshot(request).await.unwrap();

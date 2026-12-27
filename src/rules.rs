@@ -26,6 +26,13 @@ pub enum ChatMatcher {
 }
 
 impl ChatMatcher {
+    fn chat(&self) -> Option<&ChatId> {
+        match self {
+            ChatMatcher::Chat(chat) => Some(chat),
+            ChatMatcher::AllGroups | ChatMatcher::AllDirect | ChatMatcher::Account => None,
+        }
+    }
+
     fn matches(&self, chat: Option<&ChatId>, lids: &LidMap) -> bool {
         match (self, chat) {
             (ChatMatcher::Account, chat) => chat.is_none(),
@@ -302,6 +309,33 @@ impl RuleSet {
 
     pub fn has_any_grant(&self, bot: &BotId, account: &AccountId) -> bool {
         !self.grants_of(bot, account).is_empty()
+    }
+
+    pub(crate) fn routes_of(&self, account: &AccountId) -> &[Route] {
+        self.routes.get(account).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn named_ids<'a>(
+        &'a self,
+        account: &'a AccountId,
+    ) -> impl Iterator<Item = &'a ChatId> {
+        let from_routes = self.routes_of(account).iter().flat_map(|route| {
+            let conditions = route.conditions.source();
+            let senders = conditions.sender_allow.iter().flatten();
+            route
+                .matcher
+                .chat()
+                .into_iter()
+                .chain(senders)
+                .chain(&conditions.sender_block)
+        });
+        let from_grants = self
+            .grants
+            .iter()
+            .filter(move |((_, granted), _)| granted == account)
+            .flat_map(|(_, matchers)| matchers)
+            .filter_map(ChatMatcher::chat);
+        from_routes.chain(from_grants)
     }
 
     fn grants_of(&self, bot: &BotId, account: &AccountId) -> &[ChatMatcher] {

@@ -8,13 +8,14 @@ use axum::routing::{get, post};
 use jiff::{SignedDuration, Timestamp};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::Notify;
 
 use crate::config::Config;
 use crate::crypto::SecretBox;
 use crate::delivery::Deliveries;
 use crate::delivery::http::HttpDelivery;
 use crate::delivery::queue::{Dispatcher, QueueSettings};
-use crate::identity::Directory;
+use crate::identity::{self, Directory};
 use crate::inbound::{self, ConflictLimiter};
 use crate::model::{Account, AccountId, Bot, BotId};
 use crate::provider::Providers;
@@ -40,6 +41,10 @@ impl Snapshot {
         }
     }
 
+    pub(crate) fn accounts(&self) -> impl Iterator<Item = &Account> {
+        self.accounts.values()
+    }
+
     pub(crate) fn account(&self, id: &AccountId) -> Option<&Account> {
         self.accounts.get(id)
     }
@@ -60,6 +65,7 @@ struct Inner {
     clock: Clock,
     snapshot: RwLock<Arc<Snapshot>>,
     identities: Directory,
+    reloaded: Notify,
     reloading: tokio::sync::Mutex<()>,
     conflicts: ConflictLimiter,
 }
@@ -81,6 +87,7 @@ impl AppState {
             clock,
             snapshot: RwLock::new(Arc::new(Snapshot::empty())),
             identities: Directory::default(),
+            reloaded: Notify::new(),
             reloading: tokio::sync::Mutex::new(()),
             conflicts: ConflictLimiter::default(),
         }))
@@ -110,6 +117,7 @@ impl AppState {
             .snapshot
             .write()
             .unwrap_or_else(PoisonError::into_inner) = Arc::new(snapshot);
+        self.0.reloaded.notify_one();
         Ok(())
     }
 
@@ -121,6 +129,10 @@ impl AppState {
                 .read()
                 .unwrap_or_else(PoisonError::into_inner),
         )
+    }
+
+    pub(crate) async fn reloaded(&self) {
+        self.0.reloaded.notified().await;
     }
 
     pub(crate) fn identities(&self) -> &Directory {
@@ -174,7 +186,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let clock = system_clock();
     let dispatcher = Dispatcher::new(
         store.clone(),
-        Deliveries::new(HttpDelivery::new(client, DELIVERY_ATTEMPT_TIMEOUT)),
+        Deliveries::new(HttpDelivery::new(client.clone(), DELIVERY_ATTEMPT_TIMEOUT)),
         clock.clone(),
         QueueSettings::default(),
     );
@@ -183,11 +195,12 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         clock.clone(),
         config.delivery_log_retention,
     ));
-    let state = AppState::new(store, dispatcher, Providers::new(), clock);
+    let state = AppState::new(store, dispatcher, Providers::new(client), clock);
     state
         .reload()
         .await
         .context("load accounts, bots and routes")?;
+    tokio::spawn(identity::look_up_lids(state.clone()));
     let listener = TcpListener::bind(config.listen_addr)
         .await
         .with_context(|| format!("bind {}", config.listen_addr))?;

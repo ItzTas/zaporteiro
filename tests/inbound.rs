@@ -93,7 +93,12 @@ impl Harness {
             clock.clone(),
             QueueSettings::default(),
         );
-        let state = AppState::new(store.clone(), dispatcher, Providers::new(), clock);
+        let state = AppState::new(
+            store.clone(),
+            dispatcher,
+            Providers::new(reqwest::Client::new()),
+            clock,
+        );
         Some(Self {
             _db: db,
             store,

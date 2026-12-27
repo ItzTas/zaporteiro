@@ -561,7 +561,7 @@ fn sender_proto(phone_number_id: &str, id: &str, push_name: &str) -> Option<v1::
     })
 }
 
-fn without_device(jid: &str) -> String {
+pub(super) fn without_device(jid: &str) -> String {
     let Some((user, server)) = jid.split_once('@') else {
         return jid.to_owned();
     };
@@ -802,7 +802,7 @@ mod tests {
     }
 
     async fn deliver(headers: &HeaderMap, body: &str) -> Result<Vec<Envelope>, WebhookError> {
-        WuzApi::new()
+        WuzApi::new(reqwest::Client::new())
             .parse_webhook(&account(), headers, body.as_bytes(), received_at())
             .await
     }
@@ -883,7 +883,7 @@ mod tests {
         let fixture = load("connected");
         let mut other = account();
         other.webhook_secret = Secret::new("other-secret".to_owned());
-        let result = WuzApi::new()
+        let result = WuzApi::new(reqwest::Client::new())
             .parse_webhook(
                 &other,
                 &fixture_headers(&fixture),

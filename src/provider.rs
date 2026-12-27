@@ -1,9 +1,11 @@
 pub mod wuzapi;
 
 use axum::http::HeaderMap;
+use reqwest::Client;
 
 use crate::envelope::Envelope;
-use crate::model::{Account, ProviderKind};
+use crate::identity::LidPhone;
+use crate::model::{Account, ChatId, ProviderKind};
 
 use self::wuzapi::WuzApi;
 
@@ -13,6 +15,22 @@ pub enum WebhookError {
     BadSignature,
     #[error("the webhook body could not be parsed: {0}")]
     Unparseable(String),
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum LookupError {
+    #[error("timeout")]
+    Timeout,
+    #[error("connect")]
+    Connect,
+    #[error("network")]
+    Network,
+    #[error("status {0}")]
+    Status(u16),
+    #[error("invalid response")]
+    InvalidResponse,
+    #[error("invalid base URL")]
+    InvalidBaseUrl,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,6 +59,12 @@ pub trait Provider {
         body: &[u8],
         received_at: jiff::Timestamp,
     ) -> impl Future<Output = Result<Vec<Envelope>, WebhookError>> + Send;
+
+    fn lookup_lid(
+        &self,
+        account: &Account,
+        phone: &ChatId,
+    ) -> impl Future<Output = Result<Option<LidPhone>, LookupError>> + Send;
 }
 
 #[cfg(test)]
@@ -73,6 +97,14 @@ impl Provider for TestProvider {
         _received_at: jiff::Timestamp,
     ) -> Result<Vec<Envelope>, WebhookError> {
         Ok(Vec::new())
+    }
+
+    async fn lookup_lid(
+        &self,
+        _account: &Account,
+        _phone: &ChatId,
+    ) -> Result<Option<LidPhone>, LookupError> {
+        Ok(None)
     }
 }
 
@@ -120,6 +152,18 @@ impl Provider for AnyProvider {
             }
         }
     }
+
+    async fn lookup_lid(
+        &self,
+        account: &Account,
+        phone: &ChatId,
+    ) -> Result<Option<LidPhone>, LookupError> {
+        match self {
+            AnyProvider::WuzApi(provider) => provider.lookup_lid(account, phone).await,
+            #[cfg(test)]
+            AnyProvider::Test(provider) => provider.lookup_lid(account, phone).await,
+        }
+    }
 }
 
 pub struct Providers {
@@ -129,9 +173,9 @@ pub struct Providers {
 }
 
 impl Providers {
-    pub fn new() -> Self {
+    pub fn new(client: Client) -> Self {
         Self {
-            wuzapi: AnyProvider::WuzApi(WuzApi::new()),
+            wuzapi: AnyProvider::WuzApi(WuzApi::new(client)),
             #[cfg(test)]
             test: AnyProvider::Test(TestProvider::new(Capabilities::default())),
         }
@@ -146,19 +190,13 @@ impl Providers {
     }
 }
 
-impl Default for Providers {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn for_kind_returns_the_provider_of_that_kind() {
-        let providers = Providers::new();
+        let providers = Providers::new(Client::new());
         for kind in [ProviderKind::WuzApi, ProviderKind::Test] {
             assert_eq!(providers.for_kind(kind).kind(), kind);
         }
@@ -174,10 +212,10 @@ mod tests {
         let provider = AnyProvider::Test(TestProvider::new(capabilities));
         assert_eq!(provider.capabilities(), capabilities);
         assert_eq!(
-            Providers::new()
+            Providers::new(Client::new())
                 .for_kind(ProviderKind::WuzApi)
                 .capabilities(),
-            WuzApi::new().capabilities()
+            WuzApi::new(Client::new()).capabilities()
         );
     }
 }
