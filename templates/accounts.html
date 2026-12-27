@@ -23,7 +23,7 @@
       <dt>State</dt>
       <dd>{% if account.enabled %}Enabled{% else %}Disabled{% endif %}</dd>
       <dt>Status</dt>
-      <dd><span hx-get="/accounts/{{ account.id }}/status" hx-trigger="load" hx-target="this" hx-swap="outerHTML">Checking...</span></dd>
+      <dd><span class="loading" hx-get="/accounts/{{ account.id }}/status" hx-trigger="load" hx-target="this" hx-swap="outerHTML">Checking...</span></dd>
       <dt>Webhook path</dt>
       <dd><code>/webhooks/{{ account.id }}</code></dd>
       <dt>Capabilities</dt>

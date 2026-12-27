@@ -175,6 +175,10 @@ fieldset[aria-invalid="true"] {
   font-size: 0.9rem;
 }
 
+.loading:not(.htmx-request) {
+  display: none;
+}
+
 .error {
   color: var(--danger);
   margin: 0.25rem 0 0;
