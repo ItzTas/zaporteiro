@@ -445,7 +445,8 @@ async fn an_unmatched_chat_may_have_a_route() {
     assert!(!page.body.contains("@lid"), "{}", page.body);
     for sentence in [
         "An event is counted here when no enabled route covers its chat, when route conditions \
-         leave it out, or when the routes that match it have no enabled bot that accepts this \
+         leave it out (for example the account's own messages, reactions or read receipts, on a \
+         route that takes only other people's messages), or when the routes that match it have no enabled bot that accepts this \
          account's provider. So a chat listed here may have a route. It stays on the list after \
          you add one.",
         "Not counted: events without a chat, events of a disabled account, and events that a \
