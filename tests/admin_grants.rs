@@ -356,8 +356,12 @@ async fn the_pages_say_what_a_granted_group_allows() {
     let session = h.log_in().await;
     let allowed = "read the group's details and add, remove, promote or demote members.";
 
+    let outside = "look up any person, get the picture of any person or group and download media";
+
     for path in ["/grants", EDIT] {
-        assert_says(&h.get(&session, path).await, allowed);
+        let page = h.get(&session, path).await;
+        assert_says(&page, allowed);
+        assert_says(&page, outside);
     }
 }
 

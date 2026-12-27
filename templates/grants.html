@@ -2,7 +2,7 @@
 {% block title %}Grants{% endblock %}
 {% block content %}
 <h1>Grants</h1>
-<p class="hint">A bot sends only where a grant allows it. In a granted group, it can also read the group's details and add, remove, promote or demote members. It calls only the raw operations checked for it.</p>
+<p class="hint">A bot sends only where a grant allows it. In a granted group, it can also read the group's details and add, remove, promote or demote members. With at least one grant on an account, the standard commands also let it look up any person, get the picture of any person or group and download media there, even outside the granted chats. It calls only the raw operations checked for it.</p>
 {% for section in sections %}
 {% include "grant_list.html" %}
 {% else %}
