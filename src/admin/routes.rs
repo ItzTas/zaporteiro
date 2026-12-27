@@ -19,7 +19,7 @@ use super::route_form::{self, Checked, Errors, RouteForm};
 use super::route_list::{Section, SectionFragment, section, warnings};
 use super::{
     Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, rejected_section, render,
-    saved_section,
+    saved_section, section_per_account,
 };
 
 const HX_PUSH_URL: HeaderName = HeaderName::from_static("hx-push-url");
@@ -82,20 +82,10 @@ pub(super) async fn list(
     Extension(session): Extension<Session>,
 ) -> Result<Response, AdminError> {
     let gate = admin.gate();
-    let (mut accounts, bots, routes) =
-        tokio::try_join!(gate.accounts(), gate.bots(), gate.routes())?;
-    accounts.sort_by(|one, other| one.id.cmp(&other.id));
-    let sections = accounts
-        .iter()
-        .map(|account| {
-            let names = cached_names(&admin, &account.id);
-            section(&admin, account, &bots, &routes, names)
-        })
-        .collect();
-    let frame = Frame {
-        csrf: Some(session.csrf().to_owned()),
-        ..Frame::default()
-    };
+    let (accounts, bots, routes) = tokio::try_join!(gate.accounts(), gate.bots(), gate.routes())?;
+    let (frame, sections) = section_per_account(&admin, &session, accounts, |account, names| {
+        section(&admin, account, &bots, &routes, names)
+    });
     render(StatusCode::OK, &RoutesPage { frame, sections })
 }
 

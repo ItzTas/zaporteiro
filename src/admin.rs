@@ -31,11 +31,12 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinError;
 
 use crate::app::AppState;
+use crate::model::Account;
 use crate::secret::Secret;
 use crate::store::StoreError;
 
 use self::auth::{Session, Sessions};
-use self::chats::Chats;
+use self::chats::{Chats, Groups, cached_names};
 use self::gate::Gate;
 
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
@@ -250,6 +251,24 @@ impl Admin {
 
 fn render(status: StatusCode, template: &impl Template) -> Result<Response, AdminError> {
     Ok((status, Html(template.render()?)).into_response())
+}
+
+fn section_per_account<S>(
+    admin: &Admin,
+    session: &Session,
+    mut accounts: Vec<Account>,
+    section: impl Fn(&Account, Option<Groups>) -> S,
+) -> (Frame, Vec<S>) {
+    accounts.sort_by(|one, other| one.id.cmp(&other.id));
+    let sections = accounts
+        .iter()
+        .map(|account| section(account, cached_names(admin, &account.id)))
+        .collect();
+    let frame = Frame {
+        csrf: Some(session.csrf().to_owned()),
+        ..Frame::default()
+    };
+    (frame, sections)
 }
 
 fn full_page(mut page: impl SectionPage, session: &Session) -> Result<Response, AdminError> {

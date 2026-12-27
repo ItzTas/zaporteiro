@@ -21,7 +21,7 @@ use super::picker::{Picker, picker};
 use super::raw_permissions::{self, RawSection};
 use super::{
     Admin, AdminError, Frame, SectionPage, error_page, full_page, rejected_section, render,
-    saved_section,
+    saved_section, section_per_account,
 };
 
 type Pairs = Form<Vec<(String, String)>>;
@@ -117,20 +117,10 @@ pub(super) async fn list(
     Extension(session): Extension<Session>,
 ) -> Result<Response, AdminError> {
     let gate = admin.gate();
-    let (mut accounts, bots, rules) =
-        tokio::try_join!(gate.accounts(), gate.bots(), rules(&admin))?;
-    accounts.sort_by(|one, other| one.id.cmp(&other.id));
-    let sections = accounts
-        .iter()
-        .map(|account| {
-            let names = cached_names(&admin, &account.id);
-            grant_list::section(&admin, account, &bots, &rules, names)
-        })
-        .collect();
-    let frame = Frame {
-        csrf: Some(session.csrf().to_owned()),
-        ..Frame::default()
-    };
+    let (accounts, bots, rules) = tokio::try_join!(gate.accounts(), gate.bots(), rules(&admin))?;
+    let (frame, sections) = section_per_account(&admin, &session, accounts, |account, names| {
+        grant_list::section(&admin, account, &bots, &rules, names)
+    });
     render(StatusCode::OK, &GrantsPage { frame, sections })
 }
 
