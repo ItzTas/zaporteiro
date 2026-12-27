@@ -1,13 +1,9 @@
+{% import "names.html" as names %}
 <section class="card" id="routes-{{ section.account }}" aria-labelledby="routes-{{ section.account }}_title">
   <h2 id="routes-{{ section.account }}_title">{{ section.account }}{% if !section.enabled %} (disabled){% endif %}</h2>
   {% include "frame.html" %}
   <div id="routes-{{ section.account }}_list">
-  {% if section.loading %}
-  <p class="hint loading" hx-get="/accounts/{{ section.account }}/routes" hx-trigger="load" hx-target="#routes-{{ section.account }}_list" hx-select="#routes-{{ section.account }}_list" hx-swap="outerHTML" hx-sync="closest section:abort">Loading the chat names...</p>
-  {% endif %}
-  {% if section.failed %}
-  <p class="hint">The group names could not be loaded, so the list shows ids.</p>
-  {% endif %}
+  {{ names::lines(section.loading, section.failed, "/accounts/" ~ section.account ~ "/routes", "#routes-" ~ section.account ~ "_list", true, true) }}
   {% for route in section.routes %}
   <article class="entry" aria-labelledby="route-{{ route.id }}">
     <h3 id="route-{{ route.id }}">{{ route.title }}</h3>

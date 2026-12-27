@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% import "fields.html" as field %}
+{% import "names.html" as names %}
 {% import "chat_choice.html" as chat_choice %}
 {% block title %}{{ heading }}{% endblock %}
 {% block content %}
@@ -24,12 +25,7 @@
   {% include "unchecked.html" %}
   {% block list %}
   <div id="grant-list">
-  {% if loading %}
-  <p class="hint loading" hx-get="/accounts/{{ account }}/grants/{{ bot }}/list" hx-trigger="load" hx-target="#grant-list" hx-swap="outerHTML" hx-sync="closest section:abort">Loading the chat names...</p>
-  {% endif %}
-  {% if failed %}
-  <p class="hint">The group names could not be loaded, so the list shows ids.</p>
-  {% endif %}
+  {{ names::lines(loading, failed, "/accounts/" ~ account ~ "/grants/" ~ bot ~ "/list", "#grant-list", false, true) }}
   {% for grant in granted.items %}
   <article class="entry" aria-labelledby="grant-{{ loop.index }}-title">
     <h3 id="grant-{{ loop.index }}-title">{{ grant.title }}</h3>
