@@ -471,7 +471,7 @@ async fn an_error_on_a_direct_visit_is_a_whole_page() {
         r#"<link rel="stylesheet" href="/static/admin.css">"#,
         r#"<a href="/bots">Bots</a>"#,
         CSRF_MARKER,
-        "That no longer exists. Reload the page.",
+        "That does not exist. It may have been deleted.",
     ] {
         assert!(visited.body.contains(part), "{part}: {}", visited.body);
     }
@@ -492,23 +492,25 @@ async fn an_unapplied_write_that_lost_a_secret_says_to_rotate_it() {
     let created = bot_fields("beta", "Beta", "", "canonical");
     let edited = bot_fields("", "Renamed", "", "canonical");
 
-    for (path, fields, lost) in [
-        ("/bots", &created[..], true),
-        ("/bots/alpha/token", &[], true),
-        ("/bots/alpha/signing-secret", &[], true),
-        ("/bots/alpha", &edited[..], false),
-        ("/bots/alpha/delete", &[], false),
+    let one = "The new secret was not shown. Rotate it again to get one you can copy.";
+    let both =
+        "The new token and signing secret were not shown. Rotate both to get ones you can copy.";
+
+    for (path, fields, advice) in [
+        ("/bots", &created[..], Some(both)),
+        ("/bots/alpha/token", &[], Some(one)),
+        ("/bots/alpha/signing-secret", &[], Some(one)),
+        ("/bots/alpha", &edited[..], None),
+        ("/bots/alpha/delete", &[], None),
     ] {
         let answer = h.post(&session, path, fields).await;
 
         assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR, "{path}");
         assert!(answer.body.contains("saved, but it is not applied yet"));
-        assert_eq!(
-            answer.body.contains("Rotate it again"),
-            lost,
-            "{path}: {}",
-            answer.body
-        );
+        let said = [one, both]
+            .into_iter()
+            .find(|text| answer.body.contains(text));
+        assert_eq!(said, advice, "{path}: {}", answer.body);
     }
 }
 
@@ -577,4 +579,20 @@ async fn a_rejected_bot_form_keeps_the_typed_values() {
         assert!(!answer.body.contains(r#"name="enabled" checked"#), "{path}");
         assert!(id.is_empty() || answer.body.contains(r#"value="typed-id""#));
     }
+}
+
+#[tokio::test]
+async fn the_bot_list_names_the_format_with_the_words_of_the_form() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    let list = h.get(&session, "/bots").await;
+
+    assert!(
+        list.body.contains("<dd>Canonical events</dd>"),
+        "{}",
+        list.body
+    );
 }

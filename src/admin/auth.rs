@@ -198,6 +198,10 @@ pub(super) async fn whole_error_pages(
         csrf: Some(session.csrf().to_owned()),
         ..Frame::default()
     };
+    let message = message.strip_suffix(" Reload the page.").map_or(
+        message,
+        |_| "That does not exist. It may have been deleted.",
+    );
     let page = ErrorPage { frame, message };
     match render(response.status(), &page) {
         Ok(whole) => whole,

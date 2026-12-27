@@ -10,7 +10,7 @@ use crate::model::{Account, AccountId, Bot, BotId, ProviderKind};
 use crate::provider::AnyProvider;
 use crate::store::StoreError;
 
-use super::AdminError;
+use super::{AdminError, Lost};
 
 pub(super) struct Gate {
     state: AppState,
@@ -88,12 +88,12 @@ impl Writer {
             .await
             .map_err(|error| AdminError::NotApplied {
                 error,
-                secret_lost: false,
+                lost: Lost::Nothing,
             })?;
         Ok(self.state.snapshot())
     }
 
-    pub(super) async fn apply_new_secret(&self) -> Result<Arc<Snapshot>, AdminError> {
-        self.apply().await.map_err(AdminError::losing_a_secret)
+    pub(super) async fn apply_losing(&self, lost: Lost) -> Result<Arc<Snapshot>, AdminError> {
+        self.apply().await.map_err(|error| error.losing(lost))
     }
 }

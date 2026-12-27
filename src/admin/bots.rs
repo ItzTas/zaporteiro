@@ -12,7 +12,7 @@ use crate::secret::Secret;
 use super::auth::Session;
 use super::gate::Writer;
 use super::{
-    Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, input, rejected_section,
+    Admin, AdminError, Frame, HX_REDIRECT, Lost, SectionPage, full_page, input, rejected_section,
     saved_section,
 };
 
@@ -34,6 +34,12 @@ struct Errors {
     format: Option<&'static str>,
 }
 
+const FORMATS: [(&str, &str); 3] = [
+    ("canonical", "Canonical events"),
+    ("raw:wuzapi", "Raw WuzAPI events"),
+    ("canonical+raw:wuzapi", "Canonical and raw WuzAPI events"),
+];
+
 struct BotForm {
     prefix: &'static str,
     creating: bool,
@@ -47,11 +53,7 @@ struct BotForm {
 
 impl BotForm {
     fn choices(&self) -> [(&'static str, &'static str); 3] {
-        [
-            ("canonical", "Canonical events"),
-            ("raw:wuzapi", "Raw WuzAPI events"),
-            ("canonical+raw:wuzapi", "Canonical and raw WuzAPI events"),
-        ]
+        FORMATS
     }
 }
 
@@ -191,7 +193,7 @@ async fn create_from(admin: Admin, writer: Writer, fields: Fields) -> Result<Res
     };
     writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot created");
-    let applied = writer.apply_new_secret().await?;
+    let applied = writer.apply_losing(Lost::BothSecrets).await?;
     let mut page = list_of(applied.bots());
     page.secrets = vec![Shown::token(token), Shown::signing_secret(signing_secret)];
     saved_section(page, "Bot created.")
@@ -274,7 +276,7 @@ async fn replace_token(admin: Admin, writer: Writer, id: BotId) -> Result<Respon
     bot.token_hash = crypto::hash_token(token.expose());
     writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot token rotated");
-    writer.apply_new_secret().await?;
+    writer.apply_losing(Lost::OneSecret).await?;
     rotated(bot, "Token rotated.", Shown::token(token))
 }
 
@@ -299,7 +301,7 @@ async fn replace_signing_secret(
     bot.signing_secret = signing_secret.clone();
     writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot signing secret rotated");
-    writer.apply_new_secret().await?;
+    writer.apply_losing(Lost::OneSecret).await?;
     let shown = Shown::signing_secret(signing_secret);
     rotated(bot, "Signing secret rotated.", shown)
 }
@@ -348,8 +350,14 @@ fn row(bot: &Bot) -> Row {
         name: bot.name.clone(),
         enabled: bot.enabled,
         delivery: delivery_url(bot.delivery.clone()).unwrap_or_else(|| "None".to_owned()),
-        format: bot.format.to_string(),
+        format: format_name(bot.format),
     }
+}
+
+fn format_name(format: Format) -> String {
+    let value = format.to_string();
+    let named = FORMATS.iter().find(|(known, _)| *known == value);
+    named.map_or(value, |(_, name)| (*name).to_owned())
 }
 
 fn page_of(bot: Bot) -> BotPage {

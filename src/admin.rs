@@ -57,12 +57,38 @@ enum AdminError {
     NotApplied {
         #[source]
         error: StoreError,
-        secret_lost: bool,
+        lost: Lost,
     },
     #[error("could not render the page")]
     Render(#[from] askama::Error),
     #[error("a background task did not finish")]
     Interrupted(#[from] JoinError),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Lost {
+    Nothing,
+    OneSecret,
+    BothSecrets,
+}
+
+impl Lost {
+    fn message(self) -> &'static str {
+        match self {
+            Lost::Nothing => {
+                "Your change was saved, but it is not applied yet. Check the server log."
+            }
+            Lost::OneSecret => {
+                "Your change was saved, but it is not applied yet. Check the server log. \
+                 The new secret was not shown. Rotate it again to get one you can copy."
+            }
+            Lost::BothSecrets => {
+                "Your change was saved, but it is not applied yet. Check the server log. \
+                 The new token and signing secret were not shown. Rotate both to get ones you \
+                 can copy."
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -238,14 +264,11 @@ fn static_file(content_type: &'static str, body: &'static [u8]) -> Response {
 }
 
 impl AdminError {
-    fn losing_a_secret(self) -> Self {
+    fn losing(self, lost: Lost) -> Self {
         let AdminError::NotApplied { error, .. } = self else {
             return self;
         };
-        AdminError::NotApplied {
-            error,
-            secret_lost: true,
-        }
+        AdminError::NotApplied { error, lost }
     }
 }
 
@@ -257,18 +280,9 @@ impl IntoResponse for AdminError {
                 StatusCode::NOT_FOUND,
                 "That no longer exists. Reload the page.",
             ),
-            AdminError::NotApplied { error, secret_lost } => {
+            AdminError::NotApplied { error, lost } => {
                 log_not_applied(&error);
-                let message = match secret_lost {
-                    true => {
-                        "Your change was saved, but it is not applied yet. Check the server log. \
-                         The new secret was not shown. Rotate it again to get one you can copy."
-                    }
-                    false => {
-                        "Your change was saved, but it is not applied yet. Check the server log."
-                    }
-                };
-                error_page(status, message)
+                error_page(status, lost.message())
             }
             error => {
                 tracing::error!(%error, "admin request failed");
