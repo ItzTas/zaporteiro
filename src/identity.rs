@@ -120,8 +120,14 @@ impl Directory {
         }
     }
 
-    pub(crate) fn merge(&self, stored: Vec<(AccountId, LidPhone)>) {
+    pub(crate) fn sync(
+        &self,
+        stored: Vec<(AccountId, LidPhone)>,
+        exists: impl Fn(&AccountId) -> bool,
+    ) {
         let mut learned = self.write();
+        learned.accounts.retain(|account, _| exists(account));
+        learned.unsaved.retain(|(account, _)| exists(account));
         for (account, pair) in stored {
             learned.accounts.entry(account).or_default().merge(pair);
         }
@@ -150,14 +156,18 @@ impl Directory {
         let _saving = self.saving.lock().await;
         loop {
             let next = self.read().unsaved.front().cloned();
-            let Some((account, pair)) = next else {
+            let Some(entry) = next else {
                 return;
             };
-            if store.save_lid_phone(&account, &pair).await.is_err() {
+            let (account, pair) = &entry;
+            if store.save_lid_phone(account, pair).await.is_err() {
                 tracing::warn!("could not save a LID and phone number pair");
                 return;
             }
-            self.write().unsaved.pop_front();
+            let mut learned = self.write();
+            if learned.unsaved.front() == Some(&entry) {
+                learned.unsaved.pop_front();
+            }
         }
     }
 

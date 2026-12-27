@@ -593,3 +593,22 @@ async fn a_pair_of_a_deleted_account_does_not_block_the_pairs_behind_it() {
 
     h.saved(&[pair(SECOND_LID)]).await;
 }
+
+#[tokio::test]
+async fn an_account_created_again_learns_and_saves_its_pairs_anew() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let app = h.serve().await;
+    let body = direct_message(FIRST_LID, Some(PHONE), "taught");
+    post(&app, "main", &body).await;
+    h.saved(&[pair(FIRST_LID)]).await;
+    h.sql("DELETE FROM accounts WHERE id = 'main'").await;
+    bounded("the reload", h.state.reload()).await.unwrap();
+    h.store.upsert_account(&account("main")).await.unwrap();
+    bounded("the reload", h.state.reload()).await.unwrap();
+
+    post(&app, "main", &body).await;
+
+    h.saved(&[pair(FIRST_LID)]).await;
+}

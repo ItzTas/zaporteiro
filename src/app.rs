@@ -104,13 +104,16 @@ impl AppState {
             rules,
             pairs,
         } = store.load_routing().await?;
-        self.0.identities.merge(pairs);
         self.0.dispatcher.sync_bots(&bots);
+        let accounts: HashMap<AccountId, Account> = accounts
+            .into_iter()
+            .map(|account| (account.id.clone(), account))
+            .collect();
+        self.0
+            .identities
+            .sync(pairs, |account| accounts.contains_key(account));
         let snapshot = Snapshot {
-            accounts: accounts
-                .into_iter()
-                .map(|account| (account.id.clone(), account))
-                .collect(),
+            accounts,
             bots: bots.into_iter().map(|bot| (bot.id.clone(), bot)).collect(),
             rules,
         };
