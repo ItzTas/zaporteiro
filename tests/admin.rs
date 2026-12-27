@@ -1339,3 +1339,28 @@ async fn answers_scroll_their_message_into_view() {
         assert_eq!(answer.body.matches(&message).count(), 1, "{path}");
     }
 }
+
+#[tokio::test]
+async fn the_account_list_says_which_accounts_are_disabled() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = h.wuzapi.to_string();
+
+    let enabled = h.get(&session, "/accounts").await;
+    let disabled = h
+        .post(&session, "/accounts/main", &[("base_url", &url)])
+        .await;
+
+    assert!(
+        enabled
+            .body
+            .contains("<dt>State</dt>\n      <dd>Enabled</dd>")
+    );
+    assert!(
+        disabled
+            .body
+            .contains("<dt>State</dt>\n      <dd>Disabled</dd>")
+    );
+}
