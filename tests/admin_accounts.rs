@@ -1,7 +1,11 @@
+#[path = "support/admin_disabling.rs"]
+mod admin_disabling;
 #[path = "support/admin_fields.rs"]
 mod admin_fields;
 #[path = "support/admin_harness.rs"]
 mod admin_harness;
+#[path = "support/admin_rejections.rs"]
+mod admin_rejections;
 #[path = "support/admin_writes.rs"]
 mod admin_writes;
 #[path = "support/db.rs"]
@@ -18,12 +22,13 @@ use reqwest::Url;
 use tokio::net::TcpSocket;
 use zaporteiro::model::Account;
 
+use admin_disabling::assert_writers_disable_themselves;
 use admin_fields::assert_field_error;
 use admin_harness::{Harness, account, wuzapi};
+use admin_rejections::assert_scrolls_to_the_rejection;
 use admin_writes::{
-    assert_no_secret, assert_scrolls_errors_to_the_top, assert_scrolls_to_the_flash,
-    assert_scrolls_to_the_rejection, assert_writers_disable_themselves, break_routing, connect,
-    lock_waited_for, post_while_the_table_vanishes, start_with_database,
+    assert_no_secret, assert_scrolls_errors_to_the_top, assert_scrolls_to_the_flash, break_routing,
+    connect, lock_waited_for, post_while_the_table_vanishes, start_with_database,
 };
 use fake_wuzapi_server::FakeWuzApiServer;
 use log_capture::logged;

@@ -109,34 +109,9 @@ pub fn assert_scrolls_to_the_flash(answer: &Answer, path: &str) {
     assert!(answer.body.contains(r#"class="flash""#), "{path}");
 }
 
-pub fn assert_scrolls_to_the_rejection(answer: &Answer, path: &str, form: &str) {
-    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
-    assert_eq!(
-        answer.header("hx-reswap"),
-        format!("outerHTML show:#{form}-rejected:top"),
-        "{path}"
-    );
-    let message = format!(r#"id="{form}-rejected""#);
-    assert_eq!(answer.body.matches(&message).count(), 1, "{path}");
-}
-
 pub fn assert_scrolls_errors_to_the_top(page: &Answer) {
     assert!(
         page.body
             .contains(r#""swapOverride":"innerHTML show:window:top""#)
     );
-}
-
-pub fn assert_writers_disable_themselves(page: &Answer, path: &str) {
-    let writers = page
-        .body
-        .split('<')
-        .filter(|tag| tag.starts_with("form ") || tag.starts_with("button "))
-        .filter(|tag| tag.contains("hx-post=") && !tag.contains(r#"hx-post="/logout""#));
-    let mut found = 0;
-    for tag in writers {
-        found += 1;
-        assert!(tag.contains("hx-disabled-elt="), "{path}: {tag}");
-    }
-    assert!(found > 0, "{path}");
 }

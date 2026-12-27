@@ -6,18 +6,18 @@ mod db;
 mod fake_wuzapi_server;
 #[path = "support/log_capture.rs"]
 mod log_capture;
-
-use std::sync::{Arc, Mutex};
+#[path = "support/movable_clock.rs"]
+mod movable_clock;
 
 use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Method, Request, StatusCode};
-use jiff::{SignedDuration, Timestamp};
+use jiff::SignedDuration;
 use zaporteiro::admin::routes;
-use zaporteiro::timestamp::Clock;
 
 use admin_harness::{Answer, Harness, PASSWORD, request};
 use log_capture::logged;
+use movable_clock::movable_clock;
 
 const SESSION_COOKIE: &str = "zaporteiro_session=";
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
@@ -55,11 +55,6 @@ fn assert_security_headers(answer: &Answer, context: &str) {
     ] {
         assert_eq!(answer.header(name), value, "{context}: {name}");
     }
-}
-
-fn advance(now: &Mutex<Timestamp>, by: SignedDuration) {
-    let mut now = now.lock().unwrap();
-    *now = now.checked_add(by).unwrap();
 }
 
 #[tokio::test]
@@ -195,21 +190,16 @@ async fn logout_ends_the_session() {
 
 #[tokio::test]
 async fn session_expires_after_12_hours() {
-    let now = Arc::new(Mutex::new(Timestamp::now()));
-    let shared = now.clone();
-    let clock: Clock = Arc::new(move || *shared.lock().unwrap());
+    let (clock, advance) = movable_clock();
     let Some(h) = Harness::with_clock(clock).await else {
         return;
     };
     let session = h.log_in().await;
 
-    advance(
-        &now,
-        SignedDuration::from_hours(12) - SignedDuration::from_secs(1),
-    );
+    advance(SignedDuration::from_hours(12) - SignedDuration::from_secs(1));
     assert_eq!(h.get(&session, "/bots").await.status, StatusCode::OK);
 
-    advance(&now, SignedDuration::from_secs(1));
+    advance(SignedDuration::from_secs(1));
     assert_sent_to_login(&h.get(&session, "/bots").await, "after 12 hours");
 }
 
