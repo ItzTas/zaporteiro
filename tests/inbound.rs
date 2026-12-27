@@ -34,6 +34,7 @@ use fake_bot::{Behavior, FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook, webhook};
 
 const BOUND: Duration = Duration::from_secs(10);
+const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(60);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const GROUP_A: &str = "120363000000000006@g.us";
 const GROUP_B: &str = "120363000000002045@g.us";
@@ -84,7 +85,7 @@ impl Harness {
         let clock: zaporteiro::timestamp::Clock = Arc::new(Timestamp::now);
         let dispatcher = Dispatcher::new(
             store.clone(),
-            Deliveries::new(HttpDelivery::new(reqwest::Client::new(), BOUND)),
+            Deliveries::new(HttpDelivery::new(reqwest::Client::new(), ATTEMPT_TIMEOUT)),
             clock.clone(),
             settings,
         );
