@@ -27,7 +27,8 @@ Contents:
 
 ## Running it
 
-You need Docker, Postgres 18 and a WuzAPI. The shell commands below are for bash or zsh.
+You need Docker, Postgres 18 and a WuzAPI with a user that is already linked to WhatsApp. The shell
+commands below are for bash or zsh.
 
 ### The image
 
@@ -62,14 +63,11 @@ printf 'Admin password: '; stty -echo; IFS= read -r password; stty echo; echo; \
   unset password
 ```
 
+If you interrupt a prompt in bash, run `stty echo`.
+
 The hash contains `$`. In a `.env` file that Compose reads, put it in single quotes, or Compose
-takes parts of it for variables. This prints the two lines ready to paste:
-
-```sh
-printf "ADMIN_PASSWORD_HASH='%s'\nSECRETS_KEY=%s\n" "$ADMIN_PASSWORD_HASH" "$SECRETS_KEY"
-```
-
-`docker run --env-file` is different: it keeps quotes as part of the value.
+takes parts of it for variables. `docker run --env-file` is different: it keeps quotes as part of
+the value.
 
 ### Trying it from the image
 
@@ -92,11 +90,18 @@ docker run -d --name zaporteiro-try --network zaporteiro-try -p 127.0.0.1:8080:8
 
 `curl http://localhost:8080/healthz` answers `ok`, and the admin page is at
 `http://localhost:8080`. If the router does not start, `docker logs zaporteiro-try` has the reason.
+If WuzAPI runs in a container, put it on the trial's network, and the router reaches it by its
+container name:
+
+```sh
+docker network connect zaporteiro-try wuzapi    # the name of your WuzAPI container
+```
 
 To remove the trial, database included:
 
 ```sh
-docker rm -f -v zaporteiro-try zaporteiro-try-db
+docker rm -f -v echo-bot zaporteiro-try zaporteiro-try-db
+docker network disconnect zaporteiro-try wuzapi    # if you connected one
 docker network rm zaporteiro-try
 ```
 
@@ -106,11 +111,13 @@ With Rust and the development database (see [Development](#development)):
 
 ```sh
 cp .env.example .env
+chmod 600 .env
+printf "ADMIN_PASSWORD_HASH='%s'\nSECRETS_KEY=%s\n" "$ADMIN_PASSWORD_HASH" "$SECRETS_KEY" >> .env
 ```
 
-In `.env`, set `SECRETS_KEY` and `ADMIN_PASSWORD_HASH` (in single quotes), and set the database
-password in the three places where `change-me` stands. The placeholder hash of `.env.example` is
-refused at startup on purpose. Then:
+The added lines win over the ones above them. The placeholder hash of `.env.example` is refused at
+startup on purpose. In `.env`, set the database password in the three places where `change-me`
+stands. Then:
 
 ```sh
 make up
@@ -140,7 +147,13 @@ does not wait for Postgres: if the database is not reachable, it exits.
 [`deploy/compose.pi.yaml`](deploy/compose.pi.yaml) expects:
 
 - A `.env` file beside it (`deploy/.env`) with `DATABASE_URL`, `ADMIN_PASSWORD_HASH` in single
-  quotes and `SECRETS_KEY`. It sets `LISTEN_ADDR` itself.
+  quotes and `SECRETS_KEY`. It sets `LISTEN_ADDR` itself. This writes the two secrets into a new
+  file readable only by you. Add `DATABASE_URL` with an editor:
+
+  ```sh
+  (umask 077; printf "ADMIN_PASSWORD_HASH='%s'\nSECRETS_KEY=%s\n" \
+    "$ADMIN_PASSWORD_HASH" "$SECRETS_KEY" >> deploy/.env)
+  ```
 - An existing Docker network named `postgres`, on which the database of `DATABASE_URL` answers.
 - WuzAPI and the bots on the network `zaporteiro`, which the file creates. They reach the router at
   `http://zaporteiro:8080`.
@@ -151,14 +164,16 @@ does not wait for Postgres: if the database is not reachable, it exits.
 The proxy answers 404 for `/webhooks/*` and `/v1/*`. A bot outside the Docker network needs that
 rule changed.
 
-```sh
-docker compose -f deploy/compose.pi.yaml up -d
-```
-
-While publishing is off, build the image on the Pi under the name the file expects:
+While publishing is off, build the image on the Pi first, under the name the file expects:
 
 ```sh
 docker build -t ghcr.io/itztas/zaporteiro:latest .
+```
+
+Then start it:
+
+```sh
+docker compose -f deploy/compose.pi.yaml up -d
 ```
 
 `ZAPORTEIRO_TAG` in `deploy/.env` picks another tag than `latest`.
@@ -174,8 +189,9 @@ still queued for delivery are lost.
 
 - Image: 22.4 MB on amd64, 20.7 MB on arm64.
 - Memory, measured on amd64: about 2 MiB idle, about 20 MiB during a login, and 495 to 512 MiB at
-  the peak of a test with large bodies, full queues and dead bots. The stack file sets
-  `mem_limit: 640m`.
+  the peak of a test with large bodies, full queues and two bots that never answer. Each further
+  such bot can hold 32 MiB more, and nothing limits how many downloads run at once. The stack file
+  sets `mem_limit: 640m`.
 
 ### Size limits
 
@@ -212,7 +228,9 @@ Then **Create account**. The account's **Status** line says whether the router r
 
 Run WuzAPI with `WEBHOOK_FORMAT=json`, because the router does not read the default form format.
 Run it with `-skipmedia` too: bots download media through the router, and media attached to
-webhooks only makes them larger.
+webhooks only makes them larger. Give WuzAPI a fixed `WUZAPI_GLOBAL_ENCRYPTION_KEY` of 32
+characters (`openssl rand -hex 16` makes one). Without it, WuzAPI loses the webhook secret at every
+restart and the router refuses its webhooks with 401.
 
 Give WuzAPI the same secret and the address of the account's webhook. Set `WUZAPI_URL` to where
 your shell reaches WuzAPI, and `WEBHOOK_URL` to where WuzAPI reaches the router
@@ -226,12 +244,17 @@ printf 'WuzAPI user token: '; stty -echo; IFS= read -r WUZAPI_TOKEN; stty echo; 
   printf 'Webhook secret: '; stty -echo; IFS= read -r WEBHOOK_SECRET; stty echo; echo
 ```
 
+The commands hand the secrets to `curl` through `<(...)`, so they do not show in the process list:
+
 ```sh
-curl -sS "$WUZAPI_URL/session/hmac/config" -H "token: $WUZAPI_TOKEN" \
-  -H 'Content-Type: application/json' -d "{\"hmac_key\":\"$WEBHOOK_SECRET\"}"
-curl -sS "$WUZAPI_URL/webhook" -H "token: $WUZAPI_TOKEN" \
+curl -sS "$WUZAPI_URL/session/hmac/config" -H @<(printf 'token: %s\n' "$WUZAPI_TOKEN") \
+  -H 'Content-Type: application/json' -d @<(printf '{"hmac_key":"%s"}' "$WEBHOOK_SECRET")
+curl -sS "$WUZAPI_URL/webhook" -H @<(printf 'token: %s\n' "$WUZAPI_TOKEN") \
   -H 'Content-Type: application/json' -d "{\"webhookurl\":\"$WEBHOOK_URL\",\"events\":[\"All\"]}"
 ```
+
+In WuzAPI's log, the router answers a webhook with 401 for a missing or wrong signature, 400 for an
+event it cannot read and 404 for an unknown or disabled account.
 
 ### 3. A bot
 
@@ -364,18 +387,20 @@ A bot has 5 s to answer each attempt.
 | 5xx, no answer in 5 s, or a connection or network error | Tries again after 1 s, 5 s and 20 s: four attempts in all. |
 | Anything else, redirects and 429 included | Gives up at once. |
 
-So answer first and do the slow work afterwards.
+So answer first and do the slow work afterwards. The router never resends a delivery you answered
+with 2xx. A bot that cannot lose one must save it before answering.
 
 A delivery that **Activity** marks as failed may still have arrived, up to four times. A bot must
-ignore an `x-delivery-id` it has already handled. The id belongs to one delivery to one bot: it is
-not the WhatsApp message id, and it says nothing about the same webhook arriving twice from WuzAPI.
+ignore a delivery id it has already handled. `deliveryId` in the body is the same id as
+`x-delivery-id`, and the signature covers it. It does not cover the header. The id belongs to one
+delivery to one bot: it is not the WhatsApp message id, and it says nothing about the same webhook
+arriving twice from WuzAPI.
 
 ### Order and queues
 
 Each bot with a delivery URL has its own queue and receives one delivery at a time, in the order the
 router got them. A slow bot delays only itself. Its queue holds 256 events or 32 MiB of raw bodies,
-whichever comes first; past that the oldest events are dropped. One event larger than 32 MiB still
-waits, alone.
+whichever comes first; past that the oldest events are dropped.
 
 Events are lost, without a later redelivery, when the router stops, and when a bot is disabled,
 deleted or left without a delivery URL.
@@ -410,13 +435,17 @@ and one of these:
 `_STICKER`), `mimeType`, `caption`, `fileName`, `size` (a string, as protobuf writes 64-bit numbers)
 and `mediaRef`, which `downloadMedia` takes.
 
+Typing notices arrive only while WuzAPI's session is online, which is its default
+(`-autopresence available`).
+
 ### Chat and sender ids
 
 A person has two ids in WhatsApp: a phone number (`5500000000000@s.whatsapp.net`) and a LID
 (`100000000000000@lid`). `chat.id` and `sender.id` can be either. `sender.id` is the second address
 WuzAPI gives when there is one, and the first otherwise, so do not assume it is a phone number.
 Routes and grants treat both ids as the same person once the router has learned the pair, from an
-event or by asking WuzAPI.
+event or by asking WuzAPI. Until then, a blocked phone number does not stop messages that arrive
+under the LID, and the log says `a blocked number has no known LID`.
 
 ## Sending commands
 
@@ -429,7 +458,7 @@ printf 'Bot token: '; stty -echo; IFS= read -r BOT_TOKEN; stty echo; echo
 
 ```sh
 curl -sS http://localhost:8080/v1/accounts/personal/commands \
-  -H "Authorization: Bearer $BOT_TOKEN" \
+  -H @<(printf 'Authorization: Bearer %s\n' "$BOT_TOKEN") \
   -d '{"sendText": {"chat": {"id": "120363000000000000@g.us"}, "text": "hello"}}'
 ```
 
@@ -481,8 +510,9 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI lacks none of them. |
 | 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 64 MiB. |
 
-The router waits 10 s for WuzAPI, or 30 s for `sendMedia` and `downloadMedia`. After a 502 the
-message may have been sent all the same, so do not resend blindly.
+The router waits 10 s for WuzAPI, or 30 s for `sendMedia`, `downloadMedia` and the raw operations
+that send or download media. After a 502 the message may have been sent all the same, so do not
+resend blindly.
 
 ### Raw operations
 
@@ -493,7 +523,7 @@ adds the account's WuzAPI token.
 
 ```sh
 curl -sS http://localhost:8080/v1/accounts/personal/raw/group/list \
-  -H "Authorization: Bearer $BOT_TOKEN"
+  -H @<(printf 'Authorization: Bearer %s\n' "$BOT_TOKEN")
 ```
 
 Where the table names a field, the router reads the chat from it and requires a grant on that chat.
@@ -575,12 +605,18 @@ var (
 )
 
 func main() {
+	// An empty signing secret would be a key that anyone has.
+	for _, name := range []string{"SIGNING_SECRET", "BOT_TOKEN", "ROUTER_URL"} {
+		if os.Getenv(name) == "" {
+			log.Fatalf("%s is not set", name)
+		}
+	}
 	http.HandleFunc("POST /events", receive)
 	log.Fatal(http.ListenAndServe(":9000", nil))
 }
 
 func receive(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 100<<20))
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -595,7 +631,7 @@ func receive(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if _, repeated := handled.LoadOrStore(r.Header.Get("x-delivery-id"), true); repeated {
+	if _, repeated := handled.LoadOrStore(delivery.GetDeliveryId(), true); repeated {
 		return
 	}
 	// The router waits 5 s, so the work goes on after the answer.
@@ -652,7 +688,34 @@ func send(account string, command *routerpb.Command) (*routerpb.CommandResult, e
 }
 ```
 
+To run it in the trial, put both files in a new folder and build it there:
+
+```sh
+go mod init echo-bot
+go get github.com/ItzTas/zaporteiro/sdk-go/routerpb
+CGO_ENABLED=0 GOOS=linux go build -o echo-bot .
+```
+
+Then start it with the bot's two secrets:
+
+```sh
+printf 'Signing secret: '; stty -echo; IFS= read -r SIGNING_SECRET; stty echo; echo; \
+  printf 'Bot token: '; stty -echo; IFS= read -r BOT_TOKEN; stty echo; echo
+```
+
+```sh
+export SIGNING_SECRET BOT_TOKEN
+docker run -d --name echo-bot --network zaporteiro-try -e SIGNING_SECRET -e BOT_TOKEN \
+  -e ROUTER_URL=http://zaporteiro-try:8080 -v "$PWD/echo-bot:/echo-bot:ro" alpine /echo-bot
+```
+
+With the stack file, use the network `zaporteiro` and `http://zaporteiro:8080`. Send `ping` from
+another person's phone, in a chat that the route and the grant cover: the bot ignores what the
+account itself sends. `docker logs echo-bot` shows what it received.
+
 ### whatsmeow bots and the raw format
+
+The code below also needs `go get go.mau.fi/whatsmeow`.
 
 WuzAPI writes its events with Go's `encoding/json`, so a
 [whatsmeow](https://github.com/tulir/whatsmeow) bot cannot hand the whole `event` to either decoder:
