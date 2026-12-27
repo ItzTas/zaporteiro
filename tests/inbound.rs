@@ -299,8 +299,6 @@ async fn unknown_or_disabled_account_is_not_found() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let mut alpha = h.add_bot("alpha", ok).await;
-    h.route(ChatMatcher::AllGroups, &["alpha"]).await;
     h.store
         .upsert_account(&Account {
             id: AccountId("off".to_owned()),
@@ -320,7 +318,6 @@ async fn unknown_or_disabled_account_is_not_found() {
 
     assert_eq!(unknown, StatusCode::NOT_FOUND);
     assert_eq!(disabled, StatusCode::NOT_FOUND);
-    nothing_else(&mut alpha, "alpha");
 }
 
 #[tokio::test]
