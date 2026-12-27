@@ -20,6 +20,7 @@ use crate::rules::RuleSet;
 
 use self::validate::Access;
 
+pub(crate) mod raw;
 mod validate;
 
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +37,8 @@ pub(crate) enum Refusal {
     Unsupported,
     #[error("the bot is not granted to send there")]
     NotGranted,
+    #[error("the bot may not call this operation")]
+    NotPermitted,
     #[error("the provider call failed: {0}")]
     Provider(ProviderError),
 }
@@ -53,7 +56,9 @@ impl Refusal {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 CommandErrorCode::UnsupportedByProvider,
             ),
-            Refusal::NotGranted => (StatusCode::FORBIDDEN, CommandErrorCode::NotGranted),
+            Refusal::NotGranted | Refusal::NotPermitted => {
+                (StatusCode::FORBIDDEN, CommandErrorCode::NotGranted)
+            }
             Refusal::Provider(_) => (StatusCode::BAD_GATEWAY, CommandErrorCode::ProviderError),
         }
     }
@@ -82,6 +87,15 @@ impl IntoResponse for Refusal {
 pub(crate) struct Caller {
     bot: BotId,
     snapshot: Arc<Snapshot>,
+}
+
+impl Caller {
+    fn account(&self, id: &AccountId) -> Result<&Account, Refusal> {
+        self.snapshot
+            .account(id)
+            .filter(|account| account.enabled)
+            .ok_or(Refusal::UnknownAccount)
+    }
 }
 
 impl FromRequestParts<AppState> for Caller {
@@ -118,11 +132,7 @@ pub(crate) async fn command(
     State(state): State<AppState>,
     request: Request,
 ) -> Result<Response, Refusal> {
-    let account = caller
-        .snapshot
-        .account(&account)
-        .filter(|account| account.enabled)
-        .ok_or(Refusal::UnknownAccount)?;
+    let account = caller.account(&account)?;
     let command = read_command(request, &account.id).await?;
     let performed = perform(
         state.providers(),
@@ -140,10 +150,14 @@ pub(crate) async fn command(
     Ok(json_response(StatusCode::OK, &result))
 }
 
-async fn read_command(request: Request, account: &AccountId) -> Result<Kind, Refusal> {
-    let body = Bytes::from_request(request, &())
+async fn read_body(request: Request) -> Result<Bytes, Refusal> {
+    Bytes::from_request(request, &())
         .await
-        .map_err(|rejection| Refusal::Unreadable(rejection.status()))?;
+        .map_err(|rejection| Refusal::Unreadable(rejection.status()))
+}
+
+async fn read_command(request: Request, account: &AccountId) -> Result<Kind, Refusal> {
+    let body = read_body(request).await?;
     let command: v1::Command =
         serde_json::from_slice(&body).map_err(|_| Refusal::Invalid("the body is not a command"))?;
     if !command.account_id.is_empty() && command.account_id != account.0 {

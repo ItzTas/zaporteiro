@@ -1,11 +1,14 @@
 mod commands;
 mod media_ref;
 mod parse;
+mod raw;
 
 use std::time::Duration;
 
-use axum::http::HeaderMap;
-use reqwest::{Client, RequestBuilder, StatusCode, Url};
+use axum::body::Bytes;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, Method};
+use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -15,7 +18,11 @@ use crate::crypto;
 use crate::envelope::Envelope;
 use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
-use crate::provider::{Capabilities, ExecuteError, Provider, ProviderError, WebhookError};
+use crate::provider::{
+    Capabilities, ExecuteError, Provider, ProviderError, RawAnswer, WebhookError,
+};
+
+pub use self::raw::RawCall;
 
 const SIGNATURE_HEADER: &str = "x-hmac-signature";
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -46,18 +53,27 @@ impl WuzApi {
         Self { client, timeouts }
     }
 
+    async fn send(
+        &self,
+        account: &Account,
+        request: RequestBuilder,
+        timeout: Duration,
+    ) -> Result<Response, ProviderError> {
+        request
+            .timeout(timeout)
+            .header("token", account.token.expose())
+            .send()
+            .await
+            .map_err(transport_error)
+    }
+
     async fn call<T: DeserializeOwned>(
         &self,
         account: &Account,
         request: RequestBuilder,
         timeout: Duration,
     ) -> Result<T, ProviderError> {
-        let response = request
-            .timeout(timeout)
-            .header("token", account.token.expose())
-            .send()
-            .await
-            .map_err(transport_error)?;
+        let response = self.send(account, request, timeout).await?;
         let status = response.status();
         if !status.is_success() {
             return Err(ProviderError::Status(status.as_u16()));
@@ -143,5 +159,37 @@ impl Provider for WuzApi {
 
     async fn execute(&self, account: &Account, command: &Kind) -> Result<Outcome, ExecuteError> {
         self.run(account, command).await
+    }
+
+    fn raw_call(&self, method: &Method, path: &str) -> Option<RawCall> {
+        RawCall::find(method, path)
+    }
+
+    async fn forward_raw(
+        &self,
+        account: &Account,
+        call: &RawCall,
+        query: Option<&str>,
+        body: Bytes,
+    ) -> Result<RawAnswer, ProviderError> {
+        let mut url = endpoint(account, &call.segments())?;
+        url.set_query(query);
+        let mut request = self.client.request(call.method(), url);
+        if !body.is_empty() {
+            request = request.header(CONTENT_TYPE, "application/json").body(body);
+        }
+        let timeout = match call.is_media() {
+            true => self.timeouts.media,
+            false => self.timeouts.command,
+        };
+        let response = self.send(account, request, timeout).await?;
+        let status = response.status();
+        let content_type = response.headers().get(CONTENT_TYPE).cloned();
+        let body = response.bytes().await.map_err(transport_error)?;
+        Ok(RawAnswer {
+            status,
+            content_type,
+            body,
+        })
     }
 }

@@ -3,7 +3,8 @@ pub mod wuzapi;
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use reqwest::Client;
 
 use crate::contract::v1::command::Kind;
@@ -13,6 +14,8 @@ use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
 
 use self::wuzapi::{Timeouts, WuzApi};
+
+pub use self::wuzapi::RawCall;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum WebhookError {
@@ -60,6 +63,18 @@ pub struct Capabilities {
     pub media_sticker: bool,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum RawTarget {
+    Chat(ChatId),
+    NoChat,
+}
+
+pub struct RawAnswer {
+    pub status: StatusCode,
+    pub content_type: Option<HeaderValue>,
+    pub body: Bytes,
+}
+
 pub trait Provider {
     fn kind(&self) -> ProviderKind;
 
@@ -84,6 +99,16 @@ pub trait Provider {
         account: &Account,
         command: &Kind,
     ) -> impl Future<Output = Result<Outcome, ExecuteError>> + Send;
+
+    fn raw_call(&self, method: &Method, path: &str) -> Option<RawCall>;
+
+    fn forward_raw(
+        &self,
+        account: &Account,
+        call: &RawCall,
+        query: Option<&str>,
+        body: Bytes,
+    ) -> impl Future<Output = Result<RawAnswer, ProviderError>> + Send;
 }
 
 #[cfg(test)]
@@ -137,6 +162,20 @@ impl Provider for TestProvider {
     async fn execute(&self, _account: &Account, _command: &Kind) -> Result<Outcome, ExecuteError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(Outcome::SetPresence(Default::default()))
+    }
+
+    fn raw_call(&self, _method: &Method, _path: &str) -> Option<RawCall> {
+        None
+    }
+
+    async fn forward_raw(
+        &self,
+        _account: &Account,
+        _call: &RawCall,
+        _query: Option<&str>,
+        _body: Bytes,
+    ) -> Result<RawAnswer, ProviderError> {
+        Err(ProviderError::InvalidResponse)
     }
 }
 
@@ -202,6 +241,28 @@ impl Provider for AnyProvider {
             AnyProvider::WuzApi(provider) => provider.execute(account, command).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.execute(account, command).await,
+        }
+    }
+
+    fn raw_call(&self, method: &Method, path: &str) -> Option<RawCall> {
+        match self {
+            AnyProvider::WuzApi(provider) => provider.raw_call(method, path),
+            #[cfg(test)]
+            AnyProvider::Test(provider) => provider.raw_call(method, path),
+        }
+    }
+
+    async fn forward_raw(
+        &self,
+        account: &Account,
+        call: &RawCall,
+        query: Option<&str>,
+        body: Bytes,
+    ) -> Result<RawAnswer, ProviderError> {
+        match self {
+            AnyProvider::WuzApi(provider) => provider.forward_raw(account, call, query, body).await,
+            #[cfg(test)]
+            AnyProvider::Test(provider) => provider.forward_raw(account, call, query, body).await,
         }
     }
 }

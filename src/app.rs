@@ -202,6 +202,13 @@ pub fn router(state: AppState) -> Router {
         .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT));
     let api = Router::new()
         .route("/v1/accounts/{account}/commands", post(outbound::command))
+        .route(
+            "/v1/accounts/{account}/raw/{*path}",
+            get(outbound::raw::pass_through)
+                .post(outbound::raw::pass_through)
+                .put(outbound::raw::pass_through)
+                .delete(outbound::raw::pass_through),
+        )
         .layer(DefaultBodyLimit::max(API_BODY_LIMIT));
     Router::new()
         .route("/healthz", get(healthz))
