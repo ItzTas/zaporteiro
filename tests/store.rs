@@ -437,6 +437,18 @@ async fn deleting_a_bot_removes_its_raw_permissions() {
         store.raw_permissions().await.unwrap(),
         [permission("beta", &["GET /group/list"])]
     );
+}
+
+#[tokio::test]
+async fn deleting_an_account_removes_its_raw_permissions() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    store
+        .set_raw_permission(&permission("alpha", &["GET /group/list"]))
+        .await
+        .unwrap();
 
     raw(&db)
         .await
