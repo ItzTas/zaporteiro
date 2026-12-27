@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% import "bot_form.html" as form_macros %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<p><a href="/bots">All bots</a></p>
+{% block section %}
+{% if fragment %}<div id="notice" hx-swap-oob="innerHTML"></div>{% endif %}
+<div id="bot">
+  <h1>{{ name }}</h1>
+  <p><code>{{ form.id }}</code></p>
+  {% if let Some(flash) = flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+  {% include "secrets.html" %}
+  <section class="card" aria-labelledby="settings">
+    <h2 id="settings">Settings</h2>
+    <form method="post" action="/bots/{{ form.id }}" hx-post="/bots/{{ form.id }}" hx-target="#bot" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {{ form_macros::fields(form) }}
+      <button type="submit">Save bot</button>
+    </form>
+  </section>
+  <section class="card" aria-labelledby="credentials">
+    <h2 id="credentials">Credentials</h2>
+    <p>Rotating replaces the value at once. The bot needs the new one to keep working.</p>
+    <button type="button" class="quiet" hx-post="/bots/{{ form.id }}/token" hx-target="#bot" hx-swap="outerHTML" hx-disabled-elt="this" hx-confirm="Rotate the token of {{ name }}? The old token stops working.">Rotate token</button>
+    <button type="button" class="quiet" hx-post="/bots/{{ form.id }}/signing-secret" hx-target="#bot" hx-swap="outerHTML" hx-disabled-elt="this" hx-confirm="Rotate the signing secret of {{ name }}? The old secret stops working.">Rotate signing secret</button>
+  </section>
+  <button type="button" class="danger" hx-post="/bots/{{ form.id }}/delete" hx-target="#bot" hx-disabled-elt="this" hx-confirm="Delete bot {{ name }}? It leaves its routes, and its send grants are deleted.">Delete bot</button>
+</div>
+{% endblock %}
+{% endblock %}

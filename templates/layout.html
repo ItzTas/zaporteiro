@@ -13,6 +13,10 @@
   <header>
     <strong>zaporteiro</strong>
     {% if csrf.is_some() %}
+    <nav aria-label="Main">
+      <a href="/bots">Bots</a>
+      <a href="/accounts">Accounts</a>
+    </nav>
     <button type="button" class="quiet" hx-post="/logout">Log out</button>
     {% endif %}
   </header>

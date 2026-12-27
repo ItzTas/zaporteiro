@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+{% import "bot_form.html" as form_macros %}
+{% block title %}Bots{% endblock %}
+{% block content %}
+<h1>Bots</h1>
+{% block section %}
+{% if fragment %}<div id="notice" hx-swap-oob="innerHTML"></div>{% endif %}
+<div id="bots">
+  {% if let Some(flash) = flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+  {% include "secrets.html" %}
+  {% for bot in bots %}
+  <section class="card" aria-labelledby="bot-{{ bot.id }}">
+    <h2 id="bot-{{ bot.id }}"><a href="/bots/{{ bot.id }}">{{ bot.name }}</a></h2>
+    <dl>
+      <dt>Id</dt>
+      <dd><code>{{ bot.id }}</code></dd>
+      <dt>State</dt>
+      <dd>{% if bot.enabled %}Enabled{% else %}Disabled{% endif %}</dd>
+      <dt>Delivery URL</dt>
+      <dd>{{ bot.delivery }}</dd>
+      <dt>Format</dt>
+      <dd>{{ bot.format }}</dd>
+    </dl>
+  </section>
+  {% else %}
+  <p>No bots yet.</p>
+  {% endfor %}
+  <section class="card" aria-labelledby="new-bot">
+    <h2 id="new-bot">New bot</h2>
+    <form method="post" action="/bots" hx-post="/bots" hx-target="#bots" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {{ form_macros::fields(new) }}
+      <button type="submit">Create bot</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% endblock %}

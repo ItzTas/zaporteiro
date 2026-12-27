@@ -1,19 +1,20 @@
 mod accounts;
 mod auth;
+mod bots;
 
 use std::sync::Arc;
 
 use askama::Template;
+use axum::Router;
 use axum::extract::Request;
 use axum::handler::Handler;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
 };
-use axum::http::{HeaderValue, Method, StatusCode};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{MethodRouter, get, post};
-use axum::{Extension, Router};
 use reqwest::Url;
 use tokio::sync::{Mutex, Semaphore};
 use tokio::task::{JoinError, spawn};
@@ -22,10 +23,12 @@ use crate::app::AppState;
 use crate::secret::Secret;
 use crate::store::StoreError;
 
-use self::auth::{Session, Sessions};
+use self::auth::Sessions;
 
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
      img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+const HX_REDIRECT: HeaderName = HeaderName::from_static("hx-redirect");
 
 #[derive(Clone)]
 struct Admin(Arc<Inner>);
@@ -58,12 +61,6 @@ struct ErrorPage {
     message: &'static str,
 }
 
-#[derive(Template)]
-#[template(path = "layout.html")]
-struct HomePage {
-    csrf: Option<String>,
-}
-
 pub struct AdminRoute {
     pub method: Method,
     pub path: &'static str,
@@ -89,6 +86,13 @@ fn action<T: 'static>(path: &'static str, handler: impl Handler<T, Admin>) -> Ad
 pub fn routes() -> Vec<AdminRoute> {
     vec![
         page("/", home),
+        page("/bots", bots::list),
+        action("/bots", bots::create),
+        page("/bots/{id}", bots::show),
+        action("/bots/{id}", bots::update),
+        action("/bots/{id}/delete", bots::delete),
+        action("/bots/{id}/token", bots::rotate_token),
+        action("/bots/{id}/signing-secret", bots::rotate_signing_secret),
         page("/accounts", accounts::list),
         action("/accounts", accounts::create),
         action("/accounts/{id}", accounts::update),
@@ -170,9 +174,8 @@ fn http_url(typed: &str) -> Result<Url, &'static str> {
     Ok(url)
 }
 
-async fn home(Extension(session): Extension<Session>) -> Result<Response, AdminError> {
-    let csrf = Some(session.csrf().to_owned());
-    render(StatusCode::OK, &HomePage { csrf })
+async fn home() -> Redirect {
+    Redirect::to("/bots")
 }
 
 fn render(status: StatusCode, template: &impl Template) -> Result<Response, AdminError> {

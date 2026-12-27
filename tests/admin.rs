@@ -1,5 +1,7 @@
 #[path = "support/db.rs"]
 mod db;
+#[path = "support/fake_bot.rs"]
+mod fake_bot;
 #[path = "support/fake_wuzapi.rs"]
 mod fake_wuzapi;
 #[path = "support/fake_wuzapi_server.rs"]
@@ -24,18 +26,22 @@ use tokio_postgres::NoTls;
 use tower::ServiceExt;
 use zaporteiro::admin::routes;
 use zaporteiro::app::{AppState, router};
-use zaporteiro::crypto::hash_token;
+use zaporteiro::crypto::{hash_token, verify};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
-use zaporteiro::model::{Account, AccountId, Bot, BotId, Format, ProviderKind};
+use zaporteiro::model::{
+    Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
+};
 use zaporteiro::provider::Providers;
 use zaporteiro::provider::wuzapi::Timeouts;
+use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant};
 use zaporteiro::secret::Secret;
-use zaporteiro::store::Store;
+use zaporteiro::store::{NewRoute, Store};
 use zaporteiro::timestamp::Clock;
 
 use db::TestDb;
+use fake_bot::{FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook};
 use fake_wuzapi_server::FakeWuzApiServer;
 use log_capture::{capture_logs, logged};
@@ -48,6 +54,7 @@ const TIMEOUTS: Timeouts = Timeouts {
 const PASSWORD: &str = "example-admin-password";
 const PASSWORD_HASH: &str =
     "$argon2id$v=19$m=8,t=1,p=1$ZXhhbXBsZS1zYWx0$+tOXfsF0tzzRzjDW3JYfudYP45pR7HDK273+GuaAjWs";
+const GROUP: &str = "120363000000000000@g.us";
 const SESSION_COOKIE: &str = "zaporteiro_session=";
 const CSRF_MARKER: &str = r#"hx-headers='{"X-CSRF-Token":""#;
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
@@ -107,6 +114,11 @@ fn bot() -> Bot {
 }
 
 fn wuzapi(path: &str) -> (StatusCode, String) {
+    if path == "/api/chat/send/text" {
+        let data = json!({"Details": "Sent", "Timestamp": 1700000000, "Id": "3EB0SENT"});
+        let body = json!({"code": 200, "success": true, "data": data});
+        return (StatusCode::OK, body.to_string());
+    }
     if path != "/api/session/status" {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -218,6 +230,46 @@ impl Harness {
             .expect("the account is stored")
     }
 
+    async fn bot(&self, id: &str) -> Bot {
+        let bots = self.store.bots().await.unwrap();
+        bots.into_iter()
+            .find(|bot| bot.id.0 == id)
+            .expect("the bot is stored")
+    }
+
+    async fn route_everything_to_alpha(&self) {
+        self.store
+            .insert_route(NewRoute {
+                account: AccountId("main".to_owned()),
+                matcher: ChatMatcher::AllGroups,
+                conditions: Conditions::default().validate().unwrap(),
+                bots: [BotId("alpha".to_owned())].into(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn grant_alpha(&self) {
+        self.store
+            .insert_grant(&SendGrant {
+                bot: BotId("alpha".to_owned()),
+                account: AccountId("main".to_owned()),
+                matcher: ChatMatcher::Chat(ChatId(GROUP.to_owned())),
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn send_as(&self, token: &str) -> StatusCode {
+        let command = json!({"sendText": {"chat": {"id": GROUP}, "text": "hello there"}});
+        let request = Request::post("/v1/accounts/main/commands")
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::from(command.to_string()))
+            .unwrap();
+        self.send(request).await.status
+    }
+
     async fn break_routing(&self) {
         let (client, connection) = tokio_postgres::connect(&self.db.url(), NoTls)
             .await
@@ -275,7 +327,7 @@ impl Harness {
             .next()
             .unwrap()
             .to_owned();
-        let page = self.page("/", &cookie).await;
+        let page = self.page("/bots", &cookie).await;
         let (_, rest) = page
             .body
             .split_once(CSRF_MARKER)
@@ -346,6 +398,19 @@ impl Harness {
 fn assert_sent_to_login(answer: &Answer, context: &str) {
     assert_eq!(answer.status, StatusCode::SEE_OTHER, "{context}");
     assert_eq!(answer.header(LOCATION.as_str()), "/login", "{context}");
+}
+
+#[tokio::test]
+async fn the_root_leads_to_the_bots() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    let answer = h.get(&session, "/").await;
+
+    assert_eq!(answer.status, StatusCode::SEE_OTHER);
+    assert_eq!(answer.header(LOCATION.as_str()), "/bots");
 }
 
 #[tokio::test]
@@ -448,7 +513,7 @@ async fn the_session_is_found_among_other_and_malformed_cookies() {
         format!("name=café; {}", session.cookie),
     ];
     for cookie in &mixed {
-        let request = Request::get("/")
+        let request = Request::get("/bots")
             .header(COOKIE, cookie.as_bytes())
             .body(Body::empty())
             .unwrap();
@@ -456,7 +521,7 @@ async fn the_session_is_found_among_other_and_malformed_cookies() {
         assert_eq!(h.send(request).await.status, StatusCode::OK, "{cookie}");
     }
     for cookie in ["", "=", ";", "zaporteiro_session", SESSION_COOKIE] {
-        assert_sent_to_login(&h.page("/", cookie).await, cookie);
+        assert_sent_to_login(&h.page("/bots", cookie).await, cookie);
     }
 }
 
@@ -475,8 +540,8 @@ async fn logout_ends_the_session() {
         answer.header(SET_COOKIE.as_str()),
         "zaporteiro_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
     );
-    assert_sent_to_login(&h.get(&session, "/").await, "after logout");
-    assert_eq!(h.get(&other, "/").await.status, StatusCode::OK);
+    assert_sent_to_login(&h.get(&session, "/bots").await, "after logout");
+    assert_eq!(h.get(&other, "/bots").await.status, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -487,10 +552,10 @@ async fn session_expires_after_12_hours() {
     let session = h.log_in().await;
 
     h.advance(SignedDuration::from_hours(12) - SignedDuration::from_secs(1));
-    assert_eq!(h.get(&session, "/").await.status, StatusCode::OK);
+    assert_eq!(h.get(&session, "/bots").await.status, StatusCode::OK);
 
     h.advance(SignedDuration::from_secs(1));
-    assert_sent_to_login(&h.get(&session, "/").await, "after 12 hours");
+    assert_sent_to_login(&h.get(&session, "/bots").await, "after 12 hours");
 }
 
 #[tokio::test]
@@ -512,7 +577,7 @@ async fn post_without_csrf_is_403() {
         }
     }
     assert_eq!(h.stored().await, before);
-    assert_eq!(h.get(&session, "/").await.status, StatusCode::OK);
+    assert_eq!(h.get(&session, "/bots").await.status, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -528,7 +593,7 @@ async fn csrf_token_of_another_session_is_403() {
         .await;
 
     assert_eq!(answer.status, StatusCode::FORBIDDEN);
-    assert_eq!(h.get(&session, "/").await.status, StatusCode::OK);
+    assert_eq!(h.get(&session, "/bots").await.status, StatusCode::OK);
 }
 
 fn assert_security_headers(answer: &Answer, context: &str) {
@@ -910,6 +975,54 @@ async fn invalid_forms_are_422_and_change_nothing() {
         );
         assert!(answer.body.contains(message), "{fields:?}: {}", answer.body);
     }
+
+    let long_name = "a".repeat(81);
+    let name = "Enter a name of 1 to 80 characters, without control characters.";
+    let format = "Choose a format from the list.";
+    let cases = [
+        ("/bots", bot_fields("", "Beta", "", "canonical"), slug),
+        ("/bots", bot_fields("Beta", "Beta", "", "canonical"), slug),
+        (
+            "/bots",
+            bot_fields("alpha", "Beta", "", "canonical"),
+            "A bot with this id already exists. Choose another id.",
+        ),
+        ("/bots", bot_fields("beta", "  ", "", "canonical"), name),
+        (
+            "/bots",
+            bot_fields("beta", &long_name, "", "canonical"),
+            name,
+        ),
+        (
+            "/bots",
+            bot_fields("beta", "a\u{7}b", "", "canonical"),
+            name,
+        ),
+        ("/bots/alpha", bot_fields("", "", "", "canonical"), name),
+        (
+            "/bots",
+            bot_fields("beta", "Beta", "example.invalid", "canonical"),
+            address,
+        ),
+        (
+            "/bots/alpha",
+            bot_fields("", "Beta", "http://user:pass@example.invalid/", "canonical"),
+            credentials,
+        ),
+        ("/bots", bot_fields("beta", "Beta", "", "raw:other"), format),
+        ("/bots/alpha", bot_fields("", "Beta", "", ""), format),
+    ];
+    for (path, fields, message) in cases {
+        let answer = h.post(&session, path, &fields).await;
+
+        assert_eq!(
+            answer.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{fields:?}"
+        );
+        assert!(answer.body.contains(message), "{fields:?}: {}", answer.body);
+        assert_no_secret(&answer.body);
+    }
     assert_eq!(h.stored().await, before);
 }
 
@@ -931,4 +1044,244 @@ async fn a_write_that_cannot_be_applied_says_it_was_saved() {
     let logs = logged();
     assert!(logs.contains("ERROR"), "{logs}");
     assert_no_secret(&logs);
+}
+
+fn bot_fields<'a>(
+    id: &'a str,
+    name: &'a str,
+    delivery_url: &'a str,
+    format: &'a str,
+) -> [(&'a str, &'a str); 5] {
+    [
+        ("id", id),
+        ("name", name),
+        ("delivery_url", delivery_url),
+        ("format", format),
+        ("enabled", "on"),
+    ]
+}
+
+fn shown(answer: &Answer, field: &str) -> String {
+    let (_, rest) = answer
+        .body
+        .split_once(&format!(r#"id="{field}""#))
+        .unwrap_or_else(|| panic!("{field} is shown: {}", answer.body));
+    let (_, rest) = rest.split_once('>').unwrap();
+    rest.split('<').next().unwrap().to_owned()
+}
+
+async fn delivery(deliveries: &mut UnboundedReceiver<ReceivedDelivery>) -> ReceivedDelivery {
+    timeout(BOUND, deliveries.recv())
+        .await
+        .expect("timed out: the delivery")
+        .unwrap()
+}
+
+#[tokio::test]
+async fn bot_token_and_signing_secret_are_shown_once() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = "http://bot.example.invalid/events";
+
+    let fields = bot_fields("beta", "  Beta bot  ", url, "canonical+raw:wuzapi");
+    let created = h.post(&session, "/bots", &fields).await;
+
+    assert_eq!(created.status, StatusCode::OK, "{}", created.body);
+    assert!(created.body.contains("will not be shown again"));
+    let token = shown(&created, "bot-token");
+    let signing = shown(&created, "bot-signing-secret");
+    let bot = h.bot("beta").await;
+    assert_eq!(bot.name, "Beta bot");
+    assert_eq!(bot.format, Format::Both(ProviderKind::WuzApi));
+    assert!(bot.enabled);
+    assert!(
+        matches!(&bot.delivery, Some(DeliveryTarget::Http { url: kept }) if kept.as_str() == url)
+    );
+    assert_eq!(bot.token_hash, hash_token(&token));
+    assert_eq!(bot.signing_secret.expose(), signing);
+    assert_ne!(token, signing);
+
+    for later in [
+        h.get(&session, "/bots").await,
+        h.get(&session, "/bots/beta").await,
+        h.post(&session, "/bots/beta", &fields).await,
+        h.post(&session, "/bots", &fields).await,
+    ] {
+        assert!(!later.body.contains(&token), "{}", later.body);
+        assert!(!later.body.contains(&signing), "{}", later.body);
+    }
+    let logs = logged();
+    assert!(logs.contains("bot created bot=beta"), "{logs}");
+    assert!(!logs.contains(&token) && !logs.contains(&signing), "{logs}");
+}
+
+#[tokio::test]
+async fn editing_a_bot_keeps_its_token_and_signing_secret() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    let answer = h
+        .post(
+            &session,
+            "/bots/alpha",
+            &[("name", "Renamed"), ("format", "raw:wuzapi")],
+        )
+        .await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert!(answer.body.contains("Renamed"));
+    assert!(!answer.body.contains("alpha-signing"));
+    let bot = h.bot("alpha").await;
+    assert_eq!(bot.name, "Renamed");
+    assert_eq!(bot.format, Format::Raw(ProviderKind::WuzApi));
+    assert!(bot.delivery.is_none());
+    assert!(!bot.enabled);
+    assert_eq!(bot.token_hash, hash_token("alpha-token"));
+    assert_eq!(bot.signing_secret.expose(), "alpha-signing");
+    assert!(logged().contains("bot updated bot=alpha"));
+}
+
+#[tokio::test]
+async fn rotating_a_token_revokes_the_old_one() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    h.grant_alpha().await;
+    h.reload().await;
+    assert_eq!(h.send_as("alpha-token").await, StatusCode::OK);
+
+    let answer = h.post(&session, "/bots/alpha/token", &[]).await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let token = shown(&answer, "bot-token");
+    assert!(!answer.body.contains("alpha-signing"));
+    assert_eq!(h.send_as("alpha-token").await, StatusCode::UNAUTHORIZED);
+    assert_eq!(h.send_as(&token).await, StatusCode::OK);
+    assert!(logged().contains("bot token rotated bot=alpha"));
+}
+
+#[tokio::test]
+async fn an_edit_does_not_undo_a_rotation_made_at_the_same_time() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let fields = bot_fields("", "Alpha bot", "", "canonical");
+
+    for _ in 0..20 {
+        let (rotated, edited) = tokio::join!(
+            h.post(&session, "/bots/alpha/token", &[]),
+            h.post(&session, "/bots/alpha", &fields),
+        );
+
+        assert_eq!(edited.status, StatusCode::OK);
+        let token = shown(&rotated, "bot-token");
+        assert_eq!(h.bot("alpha").await.token_hash, hash_token(&token));
+    }
+}
+
+#[tokio::test]
+async fn rotating_the_signing_secret_changes_the_signature() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let (url, mut deliveries) = FakeBot::start(|_| Some(StatusCode::OK)).await;
+    let mut listening = bot();
+    listening.delivery = Some(DeliveryTarget::Http { url });
+    h.store.upsert_bot(&listening).await.unwrap();
+    h.route_everything_to_alpha().await;
+    h.reload().await;
+    let old = Secret::new("alpha-signing".to_owned());
+    h.webhook("main", "fixture-secret").await;
+    let before = delivery(&mut deliveries).await;
+    assert!(verify(&old, before.body.as_bytes(), &before.signature));
+
+    let answer = h.post(&session, "/bots/alpha/signing-secret", &[]).await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let new = Secret::new(shown(&answer, "bot-signing-secret"));
+    h.webhook("main", "fixture-secret").await;
+    let after = delivery(&mut deliveries).await;
+    assert!(verify(&new, after.body.as_bytes(), &after.signature));
+    assert!(!verify(&old, after.body.as_bytes(), &after.signature));
+    assert_ne!(after.delivery_id, before.delivery_id);
+    assert_eq!(after.content_type, "application/json");
+    assert_eq!(h.bot("alpha").await.token_hash, hash_token("alpha-token"));
+    assert!(logged().contains("bot signing secret rotated bot=alpha"));
+}
+
+#[tokio::test]
+async fn deleting_a_bot_detaches_its_routes_and_grants() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    h.route_everything_to_alpha().await;
+    h.grant_alpha().await;
+    h.reload().await;
+    let page = h.get(&session, "/bots/alpha").await;
+    assert!(page.body.contains("hx-confirm=\"Delete bot Alpha bot?"));
+
+    let answer = h.post(&session, "/bots/alpha/delete", &[]).await;
+
+    assert_eq!(answer.header("hx-redirect"), "/bots");
+    assert!(h.store.bots().await.unwrap().is_empty());
+    let routes = h.store.routes().await.unwrap();
+    assert!(routes.iter().all(|route| route.bots.is_empty()));
+    assert!(h.store.grants().await.unwrap().is_empty());
+    assert_eq!(h.send_as("alpha-token").await, StatusCode::UNAUTHORIZED);
+    assert!(logged().contains("bot deleted bot=alpha"));
+}
+
+#[tokio::test]
+async fn an_unknown_bot_is_404() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let before = h.stored().await;
+    let fields = bot_fields("ghost", "Ghost", "", "canonical");
+
+    for answer in [
+        h.get(&session, "/bots/ghost").await,
+        h.post(&session, "/bots/ghost", &fields).await,
+        h.post(&session, "/bots/ghost/delete", &[]).await,
+        h.post(&session, "/bots/ghost/token", &[]).await,
+        h.post(&session, "/bots/ghost/signing-secret", &[]).await,
+    ] {
+        assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(h.stored().await, before);
+}
+
+#[tokio::test]
+async fn names_are_escaped() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let name = r#"<script>"'&"#;
+    let fields = bot_fields("beta", name, "", "canonical");
+    let created = h.post(&session, "/bots", &fields).await;
+
+    for answer in [
+        created,
+        h.get(&session, "/bots").await,
+        h.get(&session, "/bots/beta").await,
+        h.post(&session, "/bots/beta", &fields).await,
+    ] {
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+        assert!(
+            answer.body.contains("&#60;script&#62;&#34;&#39;&#38;"),
+            "{}",
+            answer.body
+        );
+        assert!(!answer.body.contains("<script>"), "{}", answer.body);
+    }
 }

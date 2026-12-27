@@ -67,6 +67,19 @@ a {
   color: var(--accent);
 }
 
+nav {
+  display: flex;
+  gap: 1rem;
+}
+
+nav a {
+  padding: 0.5rem 0;
+}
+
+.card button.quiet {
+  margin-right: 0.5rem;
+}
+
 .card {
   display: block;
   margin: 0 0 1rem;
@@ -196,9 +209,4 @@ summary {
   border-radius: 0.375rem;
   font-family: ui-monospace, monospace;
   user-select: all;
-}
-
-.plain {
-  padding: 0;
-  list-style: none;
 }

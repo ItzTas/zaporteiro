@@ -15,12 +15,11 @@ use tokio::task::spawn_blocking;
 use crate::crypto;
 use crate::secret::Secret;
 
-use super::{Admin, AdminError, error_page, render};
+use super::{Admin, AdminError, HX_REDIRECT, error_page, render};
 
 const COOKIE_PREFIX: &[u8] = b"zaporteiro_session=";
 const SESSION_LIFETIME: SignedDuration = SignedDuration::from_hours(12);
 const HX_REQUEST: HeaderName = HeaderName::from_static("hx-request");
-const HX_REDIRECT: HeaderName = HeaderName::from_static("hx-redirect");
 const CSRF_HEADER: HeaderName = HeaderName::from_static("x-csrf-token");
 
 #[derive(Clone)]
