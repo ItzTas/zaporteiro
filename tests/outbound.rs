@@ -709,6 +709,22 @@ async fn caption_or_file_name_on_a_kind_without_one_is_invalid() {
 }
 
 #[tokio::test]
+async fn reaction_markers_of_wuzapi_are_invalid() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    for (target, emoji) in [("me:3EB0", "+1"), ("3EB0", "remove")] {
+        h.invalid(json!({"sendReaction": {
+            "chat": chat(PHONE),
+            "targetMessageId": target,
+            "emoji": emoji
+        }}))
+        .await;
+    }
+}
+
+#[tokio::test]
 async fn account_id_in_the_body_must_match_the_path() {
     let Some(mut h) = Harness::granted().await else {
         return;

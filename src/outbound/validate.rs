@@ -136,6 +136,9 @@ fn send_reaction(command: &v1::SendReaction) -> Checked<Access> {
     if command.target_message_id.is_empty() {
         return Err("a target message is required");
     }
+    if command.target_message_id.starts_with("me:") || command.emoji == "remove" {
+        return Err("a reaction carries a marker reserved by the router");
+    }
     if !command.target_sender_id.is_empty() {
         person(&command.target_sender_id)?;
     }
