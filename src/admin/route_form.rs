@@ -480,3 +480,65 @@ pub(super) fn name_of<T: PartialEq>(
         .find(|(item, ..)| *item == wanted)
         .map_or(("", ""), |(_, value, label)| (*value, *label))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use axum::http::{HeaderMap, HeaderName};
+    use jiff::Timestamp;
+    use serde_json::Value;
+
+    use super::*;
+    use crate::crypto;
+    use crate::model::{Account, AccountId, ProviderKind};
+    use crate::provider::Provider;
+    use crate::provider::wuzapi::{Limits, WuzApi};
+    use crate::secret::Secret;
+
+    async fn kinds_of_the_fixtures() -> BTreeSet<EventKind> {
+        let account = Account {
+            id: AccountId("main".to_owned()),
+            provider: ProviderKind::WuzApi,
+            base_url: reqwest::Url::parse("http://wuzapi.invalid").unwrap(),
+            token: Secret::new("token".to_owned()),
+            webhook_secret: Secret::new("fixture-secret".to_owned()),
+            enabled: true,
+        };
+        let limits = Limits {
+            command: std::time::Duration::from_secs(10),
+            media: std::time::Duration::from_secs(30),
+            answer_bytes: 1024,
+        };
+        let wuzapi = WuzApi::new(reqwest::Client::new(), limits);
+        let mut kinds = BTreeSet::new();
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/wuzapi");
+        for entry in fs::read_dir(fixtures).unwrap() {
+            let captured: Value =
+                serde_json::from_slice(&fs::read(entry.unwrap().path()).unwrap()).unwrap();
+            let body = captured["body"].as_str().unwrap().as_bytes();
+            let signature = crypto::sign(&account.webhook_secret, body);
+            let headers = HeaderMap::from_iter([(
+                HeaderName::from_static("x-hmac-signature"),
+                signature.parse().unwrap(),
+            )]);
+            let envelopes = wuzapi
+                .parse_webhook(&account, &headers, body, Timestamp::UNIX_EPOCH)
+                .await
+                .unwrap();
+            kinds.extend(envelopes.into_iter().map(|envelope| envelope.kind));
+        }
+        kinds
+    }
+
+    #[tokio::test]
+    async fn every_offered_event_kind_has_a_fixture() {
+        let found = kinds_of_the_fixtures().await;
+        let missing: Vec<_> = EVENT_KINDS
+            .iter()
+            .filter(|(kind, _, _)| !found.contains(kind))
+            .map(|(_, name, _)| name)
+            .collect();
+        assert!(missing.is_empty(), "no fixture is of: {missing:?}");
+    }
+}

@@ -176,6 +176,22 @@ struct ReceiptEvent {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
+struct ChatPresenceEvent {
+    chat: String,
+    #[serde(default)]
+    sender: String,
+    #[serde(default)]
+    sender_alt: String,
+    #[serde(default)]
+    is_from_me: bool,
+    #[serde(default)]
+    state: String,
+    #[serde(default)]
+    media: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct GroupInfoEvent {
     #[serde(rename = "JID")]
     jid: String,
@@ -441,6 +457,7 @@ fn parse_event(webhook: &Webhook) -> Result<Parsed, WebhookError> {
     match kind {
         MESSAGE_TYPE => parse_message(event_of::<MessageEvent>(event)?),
         "ReadReceipt" => parse_receipt(kind, event_of::<ReceiptEvent>(event)?),
+        "ChatPresence" => parse_chat_presence(kind, event_of::<ChatPresenceEvent>(event)?),
         "UndecryptableMessage" => parse_undecryptable(kind, event_of::<UndecryptableEvent>(event)?),
         "GroupInfo" => parse_group_info(kind, event_of::<GroupInfoEvent>(event)?),
         _ => Ok(Parsed::other(kind, chat_hint(event))),
@@ -648,6 +665,28 @@ fn parse_receipt(wuzapi_type: &str, event: ReceiptEvent) -> Result<Parsed, Webho
         chat: Some(chat),
         sender: sender_proto(&event.sender_alt, &event.sender, ""),
         timestamp: parse_time(event.timestamp.as_deref()),
+        from_me: event.is_from_me,
+        ..Parsed::new(payload)
+    })
+}
+
+fn parse_chat_presence(
+    wuzapi_type: &str,
+    event: ChatPresenceEvent,
+) -> Result<Parsed, WebhookError> {
+    let chat = required_chat(event.chat)?;
+    let state = match (event.state.as_str(), event.media.as_str()) {
+        ("composing", "audio") => v1::PresenceState::Recording,
+        ("composing", _) => v1::PresenceState::Composing,
+        ("paused", _) => v1::PresenceState::Paused,
+        _ => return Ok(Parsed::other(wuzapi_type, Some(chat))),
+    };
+    let payload = event::Kind::Presence(v1::Presence {
+        state: state as i32,
+    });
+    Ok(Parsed {
+        chat: Some(chat),
+        sender: sender_proto(&event.sender_alt, &event.sender, ""),
         from_me: event.is_from_me,
         ..Parsed::new(payload)
     })
@@ -1355,6 +1394,57 @@ mod tests {
         }
     }
 
+    fn presence_of(envelope: &Envelope) -> v1::PresenceState {
+        let Some(event::Kind::Presence(presence)) = &envelope.event.kind else {
+            panic!("not a presence: {:?}", envelope.kind);
+        };
+        presence.state()
+    }
+
+    #[tokio::test]
+    async fn a_typing_notice_is_composing() {
+        let envelope = parse_fixture("chat-presence").await;
+        assert_eq!(envelope.kind, EventKind::Presence);
+        assert_eq!(envelope.chat, Some(ChatId(GROUP.to_owned())));
+        assert_eq!(
+            envelope.sender,
+            Some(ChatId("10000000000007@lid".to_owned()))
+        );
+        assert!(!envelope.from_me);
+        assert_eq!(presence_of(&envelope), v1::PresenceState::Composing);
+    }
+
+    #[tokio::test]
+    async fn composing_audio_is_recording() {
+        let envelope = parse_edited("chat-presence", |body| {
+            body["event"]["Media"] = json!("audio");
+        })
+        .await
+        .unwrap();
+        assert_eq!(presence_of(&envelope), v1::PresenceState::Recording);
+    }
+
+    #[tokio::test]
+    async fn a_paused_notice_is_paused() {
+        let envelope = parse_edited("chat-presence", |body| {
+            body["event"]["State"] = json!("paused");
+        })
+        .await
+        .unwrap();
+        assert_eq!(presence_of(&envelope), v1::PresenceState::Paused);
+    }
+
+    #[tokio::test]
+    async fn an_unknown_presence_state_is_other_with_its_chat() {
+        let envelope = parse_edited("chat-presence", |body| {
+            body["event"]["State"] = json!("thinking");
+        })
+        .await
+        .unwrap();
+        assert_eq!(envelope.kind, EventKind::Other);
+        assert_eq!(envelope.chat, Some(ChatId(GROUP.to_owned())));
+    }
+
     #[tokio::test]
     async fn history_sync_is_an_account_event() {
         let cases = [
@@ -1421,7 +1511,6 @@ mod tests {
                 None,
                 false,
             ),
-            ("chat-presence", "ChatPresence", Some(GROUP), None, false),
             (
                 "undecryptable-message",
                 "UndecryptableMessage",

@@ -13,7 +13,8 @@ What it does not do:
   second instance on the same database would not see changes made in the first.
 - It does not store events waiting for delivery. They are in memory, and a restart loses them.
 
-It has not yet run against a live WuzAPI, and the arm64 image has not yet run on a Raspberry Pi.
+It has not yet received events from a live WhatsApp account, and the arm64 image has not yet run
+on a Raspberry Pi.
 
 Contents:
 
@@ -319,6 +320,9 @@ somebody else has no `fromMe`.
 `raw` is the whole body of WuzAPI's webhook, byte for byte: `{"type": "Message", "event": {...},
 ...}`.
 
+In a raw format, the delivery of a pairing event carries the QR code that links a device to the
+account. Send account events only to bots you trust with the account.
+
 ### Checking the signature
 
 The key is the signing secret as the admin page shows it, used as text: do not decode it. Compute
@@ -392,6 +396,7 @@ and one of these:
 | `messageDelete` | `targetMessageId` |
 | `reaction` | `targetMessageId`, `emoji` (absent when the reaction was removed) |
 | `groupChange` | `subject`, `description`, `added`, `removed`, `promoted`, `demoted` |
+| `presence` | `state`: `PRESENCE_STATE_COMPOSING` (typing), `PRESENCE_STATE_RECORDING` (recording audio) or `PRESENCE_STATE_PAUSED` |
 | `receipt` | `kind` (`RECEIPT_KIND_DELIVERED`, `RECEIPT_KIND_READ`, `RECEIPT_KIND_PLAYED`), `messageIds` |
 | `accountEvent` | `kind`: `ACCOUNT_EVENT_KIND_CONNECTED`, `..._DISCONNECTED`, `..._LOGGED_OUT`, `..._PAIRING_REQUIRED`, `..._HISTORY_SYNC` |
 | `other` | `type`, the type of the WuzAPI event |
@@ -399,9 +404,6 @@ and one of these:
 `media` has `kind` (`MEDIA_KIND_IMAGE`, `_VIDEO`, `_AUDIO`, `_VOICE_NOTE`, `_DOCUMENT`,
 `_STICKER`), `mimeType`, `caption`, `fileName`, `size` (a string, as protobuf writes 64-bit numbers)
 and `mediaRef`, which `downloadMedia` takes.
-
-The contract also defines `presence`, but the router does not produce it: WuzAPI's typing notices
-arrive as `other` with type `ChatPresence`, and a route gets them with **Other events**.
 
 ### Chat and sender ids
 

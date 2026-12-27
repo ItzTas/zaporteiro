@@ -22,6 +22,7 @@ use zaporteiro::crypto::{hash_token, sign, verify};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
+use zaporteiro::envelope::EventKind;
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
@@ -129,11 +130,15 @@ impl Harness {
     }
 
     async fn route(&self, matcher: ChatMatcher, bots: &[&str]) {
+        self.route_when(matcher, bots, Conditions::default()).await;
+    }
+
+    async fn route_when(&self, matcher: ChatMatcher, bots: &[&str], conditions: Conditions) {
         self.store
             .insert_route(NewRoute {
                 account: AccountId("main".to_owned()),
                 matcher,
-                conditions: Conditions::default().validate().unwrap(),
+                conditions: conditions.validate().unwrap(),
                 bots: bots.iter().map(|id| BotId((*id).to_owned())).collect(),
                 enabled: true,
             })
@@ -184,6 +189,27 @@ fn raw_text(delivery: &ReceivedDelivery) -> String {
         .or_else(|| body["raw"]["event"]["Message"]["extendedTextMessage"]["text"].as_str())
         .unwrap()
         .to_owned()
+}
+
+#[tokio::test]
+async fn a_route_for_presence_delivers_a_typing_notice() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let mut alpha = h.add_bot("alpha", ok).await;
+    let conditions = Conditions {
+        kinds: Some([EventKind::Presence].into()),
+        ..Conditions::default()
+    };
+    h.route_when(chat(GROUP_A), &["alpha"], conditions).await;
+    let app = h.serve().await;
+
+    let body = fixture_body("chat-presence");
+    let status = post(&app, signed_webhook("main", &webhook_secret(), &body)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let delivery: serde_json::Value = serde_json::from_str(&next(&mut alpha).await.body).unwrap();
+    assert_eq!(delivery["raw"]["type"], "ChatPresence");
 }
 
 #[tokio::test]
