@@ -185,7 +185,7 @@ pub(super) async fn new(
     Path(id): Path<String>,
 ) -> Result<Response, AdminError> {
     let id = AccountId(id);
-    let (account, bots) = tokio::try_join!(find_account(&admin, &id), known_bots(&admin))?;
+    let (account, bots) = tokio::try_join!(admin.gate().account(&id), known_bots(&admin))?;
     let page = shown_page(&admin, &account, None, &bots, RouteForm::default());
     full_page(page, &session)
 }
@@ -195,9 +195,9 @@ pub(super) async fn show(
     Extension(session): Extension<Session>,
     Path(id): Path<String>,
 ) -> Result<Response, AdminError> {
-    let route = find_route(&admin, &route_id(&id)?).await?;
+    let route = admin.gate().route(&route_id(&id)?).await?;
     let (account, bots) =
-        tokio::try_join!(find_account(&admin, &route.account), known_bots(&admin))?;
+        tokio::try_join!(admin.gate().account(&route.account), known_bots(&admin))?;
     let form = RouteForm::of(&route);
     let page = shown_page(&admin, &account, Some(&route), &bots, form);
     full_page(page, &session)
@@ -371,7 +371,7 @@ pub(super) async fn delete(
 }
 
 async fn delete_by(admin: Admin, writer: Writer, id: RouteId) -> Result<Response, AdminError> {
-    let route = find_route(&admin, &id).await?;
+    let route = admin.gate().route(&id).await?;
     writer.delete_route(route.id.clone()).await?;
     log_write("route deleted", &route);
     writer.apply().await?;
@@ -386,43 +386,27 @@ fn route_id(typed: &str) -> Result<RouteId, AdminError> {
     typed.parse().map(RouteId).map_err(|_| AdminError::NotFound)
 }
 
-async fn find_account(admin: &Admin, id: &AccountId) -> Result<Account, AdminError> {
-    let accounts = admin.gate().accounts().await?;
-    accounts
-        .into_iter()
-        .find(|account| account.id == *id)
-        .ok_or(AdminError::NotFound)
-}
-
 async fn known_bots(admin: &Admin) -> Result<Vec<Bot>, AdminError> {
     Ok(admin.gate().bots().await?)
-}
-
-async fn find_route(admin: &Admin, id: &RouteId) -> Result<Route, AdminError> {
-    let routes = admin.gate().routes().await?;
-    routes
-        .into_iter()
-        .find(|route| route.id == *id)
-        .ok_or(AdminError::NotFound)
 }
 
 async fn place(admin: &Admin, target: &Target) -> Result<Place, AdminError> {
     let (account, route) = match target {
         Target::New(account) => (account.clone(), None),
         Target::Existing(id) => {
-            let route = find_route(admin, id).await?;
+            let route = admin.gate().route(id).await?;
             (route.account.clone(), Some(route))
         }
     };
     Ok(Place {
-        account: find_account(admin, &account).await?,
+        account: admin.gate().account(&account).await?,
         route,
     })
 }
 
 async fn load_names(admin: &Admin, id: &AccountId) -> Result<(Account, Groups), AdminError> {
     let slot = admin.chats().of(id);
-    let account = find_account(admin, id).await?;
+    let account = admin.gate().account(id).await?;
     let provider = admin.gate().provider(account.provider);
     let names = slot
         .load(|| admin.gate().now(), chats::fetch(provider, &account))

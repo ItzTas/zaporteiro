@@ -56,6 +56,29 @@ impl Gate {
         self.state.store().routes().await
     }
 
+    pub(super) async fn account(&self, id: &AccountId) -> Result<Account, AdminError> {
+        let accounts = self.accounts().await?;
+        accounts
+            .into_iter()
+            .find(|account| account.id == *id)
+            .ok_or(AdminError::NotFound)
+    }
+
+    pub(super) async fn bot(&self, id: &BotId) -> Result<Bot, AdminError> {
+        let bots = self.bots().await?;
+        bots.into_iter()
+            .find(|bot| bot.id == *id)
+            .ok_or(AdminError::NotFound)
+    }
+
+    pub(super) async fn route(&self, id: &RouteId) -> Result<Route, AdminError> {
+        let routes = self.routes().await?;
+        routes
+            .into_iter()
+            .find(|route| route.id == *id)
+            .ok_or(AdminError::NotFound)
+    }
+
     pub(super) fn lids<T>(&self, account: &AccountId, read: impl FnOnce(&LidMap) -> T) -> T {
         self.state.identities().view(account, read)
     }

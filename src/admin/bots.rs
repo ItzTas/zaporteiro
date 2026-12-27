@@ -155,7 +155,7 @@ pub(super) async fn show(
     Extension(session): Extension<Session>,
     Path(id): Path<String>,
 ) -> Result<Response, AdminError> {
-    let bot = find(&admin, &BotId(id)).await?;
+    let bot = admin.gate().bot(&BotId(id)).await?;
     full_page(applied_page(&admin.gate().snapshot(), bot), &session)
 }
 
@@ -227,7 +227,7 @@ async fn update_from(
     id: BotId,
     fields: Fields,
 ) -> Result<Response, AdminError> {
-    let current = find(&admin, &id).await?;
+    let current = admin.gate().bot(&id).await?;
     let settings = match checked(&fields) {
         Ok(settings) => settings,
         Err(errors) => {
@@ -262,7 +262,7 @@ pub(super) async fn delete(
 }
 
 async fn delete_by(admin: Admin, writer: Writer, id: BotId) -> Result<Response, AdminError> {
-    find(&admin, &id).await?;
+    admin.gate().bot(&id).await?;
     writer.delete_bot(&id).await?;
     tracing::info!(bot = %id.0, "bot deleted");
     writer.apply().await?;
@@ -281,7 +281,7 @@ pub(super) async fn rotate_token(
 }
 
 async fn replace_token(admin: Admin, writer: Writer, id: BotId) -> Result<Response, AdminError> {
-    let mut bot = find(&admin, &id).await?;
+    let mut bot = admin.gate().bot(&id).await?;
     let token = crypto::new_token();
     bot.token_hash = crypto::hash_token(token.expose());
     writer.upsert_bot(&bot).await?;
@@ -307,7 +307,7 @@ async fn replace_signing_secret(
     writer: Writer,
     id: BotId,
 ) -> Result<Response, AdminError> {
-    let mut bot = find(&admin, &id).await?;
+    let mut bot = admin.gate().bot(&id).await?;
     let signing_secret = crypto::new_token();
     bot.signing_secret = signing_secret.clone();
     writer.upsert_bot(&bot).await?;
@@ -321,13 +321,6 @@ async fn replace_signing_secret(
 fn rotated(mut page: BotPage, flash: &'static str, shown: Shown) -> Result<Response, AdminError> {
     page.secrets = vec![shown];
     saved_section(page, flash)
-}
-
-async fn find(admin: &Admin, id: &BotId) -> Result<Bot, AdminError> {
-    let bots = admin.gate().bots().await?;
-    bots.into_iter()
-        .find(|bot| bot.id == *id)
-        .ok_or(AdminError::NotFound)
 }
 
 async fn load_list(admin: &Admin) -> Result<BotsPage, AdminError> {

@@ -136,7 +136,7 @@ async fn update_from(
     id: AccountId,
     fields: Fields,
 ) -> Result<Response, AdminError> {
-    let current = find(&admin, &id).await?;
+    let current = admin.gate().account(&id).await?;
     let account = match checked(&fields, &current) {
         Ok(account) => account,
         Err(errors) => {
@@ -168,7 +168,7 @@ pub(super) async fn delete(
 }
 
 async fn delete_by(admin: Admin, writer: Writer, id: AccountId) -> Result<Response, AdminError> {
-    find(&admin, &id).await?;
+    admin.gate().account(&id).await?;
     writer.delete_account(&id).await?;
     admin.chats().forget(&id);
     tracing::info!(account = %id.0, "account deleted");
@@ -204,14 +204,6 @@ fn describe(connection: Connection) -> &'static str {
         (true, false) => "Connected, not logged in",
         (true, true) => "Connected and logged in",
     }
-}
-
-async fn find(admin: &Admin, id: &AccountId) -> Result<Account, AdminError> {
-    let accounts = admin.gate().accounts().await?;
-    accounts
-        .into_iter()
-        .find(|account| account.id == *id)
-        .ok_or(AdminError::NotFound)
 }
 
 async fn load(admin: &Admin) -> Result<AccountsPage, AdminError> {
