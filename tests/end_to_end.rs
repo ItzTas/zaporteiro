@@ -168,7 +168,9 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
     assert_eq!(delivered["raw"], captured);
     assert!(delivered.get("event").is_none(), "{}", delivery.body);
 
-    while provider_calls.try_recv().is_ok() {}
+    while let Ok(call) = provider_calls.try_recv() {
+        assert_eq!(call.uri().path(), "/api/group/list");
+    }
     let command = json!({"sendText": {"chat": {"id": GROUP}, "text": REPLY}});
     let request = Request::post("/v1/accounts/main/commands")
         .header(AUTHORIZATION, format!("Bearer {token}"))
