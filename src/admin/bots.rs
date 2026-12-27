@@ -11,8 +11,8 @@ use crate::secret::Secret;
 
 use super::auth::Session;
 use super::{
-    Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, http_url, is_slug,
-    rejected_section, saved_section,
+    Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, input, rejected_section,
+    saved_section,
 };
 
 #[derive(Default, Deserialize)]
@@ -156,11 +156,8 @@ pub(super) async fn create(
 async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminError> {
     let store = admin.0.state.store();
     let taken = store.bots().await?.iter().any(|bot| bot.id.0 == fields.id);
-    let id_error = match (is_slug(&fields.id), taken) {
-        (false, _) => Some("Use 1 to 40 lowercase letters, digits or hyphens."),
-        (true, true) => Some("A bot with this id already exists. Choose another id."),
-        (true, false) => None,
-    };
+    let exists = "A bot with this id already exists. Choose another id.";
+    let id_error = input::id_error(&fields.id, taken, exists);
     let settings = match (checked(&fields), id_error) {
         (Ok(settings), None) => settings,
         (settings, id_error) => {
@@ -366,7 +363,7 @@ fn typed(fields: Fields, prefix: &'static str, errors: Errors) -> BotForm {
 }
 
 fn checked(fields: &Fields) -> Result<Settings, Errors> {
-    let name = checked_name(&fields.name);
+    let name = input::name(&fields.name);
     let delivery = checked_delivery(&fields.delivery_url);
     let format = fields
         .format
@@ -388,17 +385,9 @@ fn checked(fields: &Fields) -> Result<Settings, Errors> {
     }
 }
 
-fn checked_name(typed: &str) -> Result<String, &'static str> {
-    let name = typed.trim();
-    if !(1..=80).contains(&name.chars().count()) || name.chars().any(char::is_control) {
-        return Err("Enter a name of 1 to 80 characters, without control characters.");
-    }
-    Ok(name.to_owned())
-}
-
 fn checked_delivery(typed: &str) -> Result<Option<DeliveryTarget>, &'static str> {
     if typed.trim().is_empty() {
         return Ok(None);
     }
-    http_url(typed).map(|url| Some(DeliveryTarget::Http { url }))
+    input::http_url(typed).map(|url| Some(DeliveryTarget::Http { url }))
 }

@@ -1,6 +1,7 @@
 mod accounts;
 mod auth;
 mod bots;
+mod input;
 
 use std::sync::Arc;
 
@@ -15,7 +16,6 @@ use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{MethodRouter, get, post};
-use reqwest::Url;
 use tokio::sync::{Mutex, Semaphore};
 use tokio::task::{JoinError, spawn};
 
@@ -197,22 +197,6 @@ impl Admin {
     async fn apply_new_secret(&self) -> Result<Arc<Snapshot>, AdminError> {
         self.apply().await.map_err(AdminError::losing_a_secret)
     }
-}
-
-fn is_slug(id: &str) -> bool {
-    let allowed = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
-    (1..=40).contains(&id.len()) && id.bytes().all(allowed)
-}
-
-fn http_url(typed: &str) -> Result<Url, &'static str> {
-    let url = Url::parse(typed)
-        .ok()
-        .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
-        .ok_or("Enter an http or https URL, such as http://wuzapi:8080.")?;
-    if !url.username().is_empty() || url.password().is_some() {
-        return Err("Remove the user name and password from the URL.");
-    }
-    Ok(url)
 }
 
 async fn home() -> Redirect {

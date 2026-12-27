@@ -12,7 +12,7 @@ use crate::secret::Secret;
 
 use super::auth::Session;
 use super::{
-    Admin, AdminError, Frame, SectionPage, full_page, http_url, is_slug, rejected_section, render,
+    Admin, AdminError, Frame, SectionPage, full_page, input, rejected_section, render,
     saved_section,
 };
 
@@ -277,12 +277,9 @@ fn saved(admin: &Admin, applied: &Snapshot, flash: &'static str) -> Result<Respo
 }
 
 fn checked_new(fields: &Fields, taken: bool) -> Result<Account, Errors> {
-    let id_error = match (is_slug(&fields.id), taken) {
-        (false, _) => Some("Use 1 to 40 lowercase letters, digits or hyphens."),
-        (true, true) => Some("An account with this id already exists. Choose another id."),
-        (true, false) => None,
-    };
-    let base_url = http_url(&fields.base_url);
+    let exists = "An account with this id already exists. Choose another id.";
+    let id_error = input::id_error(&fields.id, taken, exists);
+    let base_url = input::http_url(&fields.base_url);
     let token = secret(&fields.token, None, "Enter the WuzAPI token.");
     let webhook_secret = secret(&fields.webhook_secret, None, "Enter the webhook secret.");
     match (base_url, token, webhook_secret) {
@@ -304,7 +301,7 @@ fn checked_new(fields: &Fields, taken: bool) -> Result<Account, Errors> {
 }
 
 fn checked(fields: &Fields, current: &Account) -> Result<Account, Errors> {
-    let base_url = http_url(&fields.base_url);
+    let base_url = input::http_url(&fields.base_url);
     let moved = base_url.as_ref().is_ok_and(|url| *url != current.base_url);
     let kept_token = (!moved).then_some(&current.token);
     let token = secret(
