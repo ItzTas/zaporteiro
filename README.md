@@ -109,6 +109,8 @@ docker network rm zaporteiro-try
 
 ### Starting it from a checkout
 
+The router builds and runs on Linux only.
+
 With Rust and the development database (see [Development](#development)):
 
 ```sh
