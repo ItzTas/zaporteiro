@@ -6,19 +6,19 @@ mod fake_wuzapi_server;
 mod fixtures;
 #[path = "support/harness.rs"]
 mod harness;
+#[path = "support/held_provider.rs"]
+mod held_provider;
 #[path = "support/log_capture.rs"]
 mod log_capture;
 #[path = "support/raw_client.rs"]
 mod raw_client;
 
 use std::future::{pending, ready};
-use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, StatusCode};
 use serde_json::{Value, json};
-use tokio::sync::Semaphore;
 use tokio::time::timeout;
 use tower::ServiceExt;
 use zaporteiro::identity::LidPhone;
@@ -30,6 +30,7 @@ use fixtures::{
     GROUP, LID, OTHER_GROUP, OTHER_PHONE, PHONE, TOKEN, failing, group, refusing, success, wuzapi,
 };
 use harness::{Answer, BOUND, Harness, LIMITS};
+use held_provider::holding_answers;
 use log_capture::{capture_logs, logged};
 use raw_client::{Client, Server};
 
@@ -929,16 +930,7 @@ async fn raw_client(server: Server, path: &str, length: Option<usize>) -> Client
 
 #[tokio::test]
 async fn a_raw_call_holds_the_budget_until_wuzapi_answers() {
-    let release = Arc::new(Semaphore::new(0));
-    let held = release.clone();
-    let respond = move |path: &str, body: &str| {
-        let (release, answer) = (held.clone(), wuzapi(path, body));
-        async move {
-            release.acquire().await.unwrap().forget();
-            answer
-        }
-    };
-    let Some(h) = Harness::serving(respond, LIMITS).await else {
+    let Some((h, release)) = holding_answers().await else {
         return;
     };
     h.grant(GROUP).await;

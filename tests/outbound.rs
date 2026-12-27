@@ -6,6 +6,8 @@ mod fake_wuzapi_server;
 mod fixtures;
 #[path = "support/harness.rs"]
 mod harness;
+#[path = "support/held_provider.rs"]
+mod held_provider;
 #[path = "support/log_capture.rs"]
 mod log_capture;
 #[path = "support/raw_client.rs"]
@@ -33,6 +35,7 @@ use fixtures::{
     GROUP, LID, OTHER_GROUP, OTHER_PHONE, PHONE, TOKEN, failing, refusing, success, wuzapi,
 };
 use harness::{Answer, BOUND, Harness, LIMITS, account, bot};
+use held_provider::holding_answers;
 use log_capture::{capture_logs, logged};
 use raw_client::{Client, Server};
 
@@ -1119,16 +1122,7 @@ async fn a_command_logs_one_line_without_ids_text_or_token() {
 }
 
 async fn holding_provider() -> Option<(Harness, Server, Arc<Semaphore>)> {
-    let release = Arc::new(Semaphore::new(0));
-    let held = release.clone();
-    let respond = move |path: &str, body: &str| {
-        let (release, answer) = (held.clone(), wuzapi(path, body));
-        async move {
-            release.acquire().await.unwrap().forget();
-            answer
-        }
-    };
-    let h = Harness::serving(respond, LIMITS).await?;
+    let (h, release) = holding_answers().await?;
     h.grant(GROUP).await;
     h.reload().await;
     let server = Server::start(h.app.clone()).await;
