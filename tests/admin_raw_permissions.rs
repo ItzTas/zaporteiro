@@ -241,8 +241,9 @@ async fn unknown_raw_operation_is_422() {
         fieldset.contains(r#"aria-describedby="raw-operation-error""#),
         "{fieldset}"
     );
-    let message = r#"<p class="error" id="raw-operation-error">Choose operations from the list."#;
-    assert!(answer.body.contains(message), "{}", answer.body);
+    let message = r#"<p class="error" id="raw-operation-error">One of the operations is no longer available and was taken off the form. Check the list and save again."#;
+    let body = unescaped(&answer.body);
+    assert!(body.contains(message), "{body}");
     assert!(!answer.body.contains("/admin/users"), "{}", answer.body);
     assert_eq!(h.permitted().await, before);
 }

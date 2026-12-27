@@ -140,7 +140,11 @@ async fn write(
     if !known {
         let stored = admin.gate().raw_permissions().await?;
         raw.warnings = section(&admin, &place, &stored).warnings;
-        raw.errors = Some("Choose operations from the list.".to_owned());
+        raw.errors = Some(
+            "One of the operations is no longer available and was taken off the form. Check the \
+             list and save again."
+                .to_owned(),
+        );
         let prefix = raw.prefix;
         return rejected_section(fragment(raw), prefix);
     }
