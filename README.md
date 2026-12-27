@@ -54,7 +54,8 @@ SECRETS_KEY=$(openssl rand -base64 32)
 
 `ADMIN_PASSWORD_HASH` is an argon2 hash of the password of the admin page. The next command needs
 the `argon2` program. It reads the password without showing it and passes it on standard input, so
-the password does not enter the shell history or the process list:
+the password does not enter the shell history or the process list. Choose a long password: the
+login has no lockout, so anyone who reaches the page can keep guessing.
 
 ```sh
 printf 'Admin password: '; stty -echo; IFS= read -r password; stty echo; echo; \
@@ -274,6 +275,12 @@ webhooks only makes them larger. Give WuzAPI a fixed `WUZAPI_GLOBAL_ENCRYPTION_K
 characters (`openssl rand -hex 16` makes one). Without it, WuzAPI loses the webhook secret at every
 restart and the router refuses its webhooks with 401.
 
+Set `WEBHOOK_RETRY_COUNT=4` and `WEBHOOK_RETRY_DELAY_SECONDS=5` too. WuzAPI sends an event again
+when the answer is not 2xx or does not arrive, and keeps the event in memory while it waits. The
+delay doubles after every try. With the defaults, 5 tries and 30 s, one event stays for 7.5 minutes,
+and a WuzAPI limited to 256 MiB has been killed this way while its receiver was down. With 4 tries
+and 5 s it stays for 35 s, which is enough for a restart of the router.
+
 Give WuzAPI the same secret and the address of the account's webhook. Set `WUZAPI_URL` to where
 your shell reaches WuzAPI, and `WEBHOOK_URL` to where WuzAPI reaches the router
 (`http://zaporteiro:8080/webhooks/personal` with the stack file,
@@ -296,7 +303,7 @@ curl -sS "$WUZAPI_URL/webhook" -H @<(printf 'token: %s\n' "$WUZAPI_TOKEN") \
 ```
 
 The router answers a webhook with 401 for a missing or wrong signature, 400 for an event it cannot
-read and 404 for an unknown or disabled account. WuzAPI logs the status.
+read and 404 for an unknown or disabled account. WuzAPI logs the status and sends the event again.
 
 ### 3. A bot
 
