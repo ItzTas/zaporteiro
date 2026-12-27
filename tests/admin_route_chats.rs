@@ -526,10 +526,17 @@ async fn chat_picker_lists_group_names() {
     let session = h.log_in().await;
     let groups = [(GROUP, "Family <b>&</b>"), (OTHER_GROUP, "Family <b>&</b>")];
     let mut calls = h.provider(Provider::with_groups(&groups)).await;
-    let picker = "/accounts/main/chats";
+    let picker = "/accounts/main/chats?prefix=route";
     let empty = h.get(&session, NEW).await;
     assert!(empty.body.contains(&format!(r#"hx-get="{picker}""#)));
     assert!(empty.body.contains(r#"hx-swap="beforeend""#));
+    assert!(calls.to("/api/group/list").is_empty());
+    for unknown in ["", "?prefix=%22%3E%3Cb%3E"] {
+        let path = format!("/accounts/main/chats{unknown}");
+        let refused = h.get(&session, &path).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{path}");
+        assert!(!refused.body.contains("<b>"), "{}", refused.body);
+    }
     assert!(calls.to("/api/group/list").is_empty());
 
     let first = h.get(&session, picker).await;
@@ -539,7 +546,7 @@ async fn chat_picker_lists_group_names() {
         assert!(first.body.contains(&option), "{}", first.body);
     }
     assert_eq!(calls.to("/api/group/list").len(), 1);
-    let chosen = h.get(&session, &format!("{picker}?chat={GROUP}")).await;
+    let chosen = h.get(&session, &format!("{picker}&chat={GROUP}")).await;
     let renamed = format!(
         r#"<option id="route-chat-current" value="{GROUP}" hx-swap-oob="innerHTML">Family"#
     );
@@ -579,7 +586,10 @@ async fn chat_picker_survives_a_provider_failure() {
 
     let loading = h.get(&session, &path).await;
     let picker = h
-        .get(&session, &format!("/accounts/main/chats?chat={GROUP}"))
+        .get(
+            &session,
+            &format!("/accounts/main/chats?prefix=route&chat={GROUP}"),
+        )
         .await;
 
     assert!(loading.body.contains(&selected), "{}", loading.body);
@@ -599,10 +609,10 @@ async fn chat_picker_survives_a_provider_failure() {
     assert_eq!(calls.to("/api/group/list").len(), 1);
 
     advance(SignedDuration::from_secs(29));
-    h.get(&session, "/accounts/main/chats").await;
+    h.get(&session, "/accounts/main/chats?prefix=route").await;
     assert!(calls.to("/api/group/list").is_empty());
     advance(SignedDuration::from_secs(1));
-    h.get(&session, "/accounts/main/chats").await;
+    h.get(&session, "/accounts/main/chats?prefix=route").await;
     assert_eq!(calls.to("/api/group/list").len(), 1);
 }
 

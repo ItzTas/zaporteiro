@@ -10,7 +10,9 @@ use crate::model::{Account, AccountId, ChatId, ChatKind};
 use super::chat_choice::ChatChoice;
 use super::chats::{self, Group, Groups, listed};
 use super::people;
-use super::{Admin, AdminError, render};
+use super::{Admin, AdminError, error_page, render};
+
+const PREFIXES: [&str; 1] = ["route"];
 
 pub(super) struct Picker {
     pub(super) current: String,
@@ -31,15 +33,23 @@ pub(super) async fn options(
     Path(id): Path<String>,
     Form(pairs): Form<Vec<(String, String)>>,
 ) -> Result<Response, AdminError> {
-    let (_, names) = load_names(&admin, &AccountId(id)).await?;
     let mut choice = ChatChoice::default();
+    let mut prefix = None;
     for (name, value) in pairs {
+        if name == "prefix" {
+            prefix = PREFIXES.into_iter().find(|known| *known == value);
+            continue;
+        }
         choice.take(&name, value);
     }
-    let current = choice.chat;
+    let Some(prefix) = prefix else {
+        let message = "Unknown chat list. Reload the page.";
+        return Ok(error_page(StatusCode::BAD_REQUEST, message));
+    };
+    let (_, names) = load_names(&admin, &AccountId(id)).await?;
     let fragment = ChatsFragment {
-        prefix: "route",
-        picker: picker(current, Some(names)),
+        prefix,
+        picker: picker(choice.chat, Some(names)),
     };
     render(StatusCode::OK, &fragment)
 }

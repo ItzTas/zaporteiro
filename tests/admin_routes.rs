@@ -432,7 +432,7 @@ async fn an_unknown_account_or_route_is_404() {
     for answer in [
         h.get(&session, "/accounts/ghost/routes/new").await,
         h.get(&session, "/accounts/ghost/routes").await,
-        h.get(&session, "/accounts/ghost/chats").await,
+        h.get(&session, "/accounts/ghost/chats?prefix=route").await,
         h.get(&session, "/routes/7").await,
         h.get(&session, "/routes/seven").await,
         h.post(&session, "/accounts/ghost/routes", &fields).await,
