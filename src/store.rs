@@ -248,8 +248,9 @@ impl Store {
         self.connections
             .call(async |client| {
                 client
-            .execute(
-                "INSERT INTO accounts (id, provider, base_url, token, webhook_secret, enabled)
+                    .execute(
+                        "INSERT INTO accounts
+                     (id, provider, base_url, token, webhook_secret, enabled)
                  VALUES ($1, $2, $3, $4, $5, $6)
                  ON CONFLICT (id) DO UPDATE SET
                      provider = EXCLUDED.provider,
@@ -257,16 +258,16 @@ impl Store {
                      token = EXCLUDED.token,
                      webhook_secret = EXCLUDED.webhook_secret,
                      enabled = EXCLUDED.enabled",
-                &[
-                    &account.id.0,
-                    &account.provider.to_string(),
-                    &account.base_url.as_str(),
-                    &self.boxer.seal(&account.token),
-                    &self.boxer.seal(&account.webhook_secret),
-                    &account.enabled,
-                ],
-            )
-            .await?;
+                        &[
+                            &account.id.0,
+                            &account.provider.to_string(),
+                            &account.base_url.as_str(),
+                            &self.boxer.seal(&account.token),
+                            &self.boxer.seal(&account.webhook_secret),
+                            &account.enabled,
+                        ],
+                    )
+                    .await?;
                 Ok(())
             })
             .await
@@ -303,9 +304,10 @@ impl Store {
             .map(|DeliveryTarget::Http { url }| url.as_str());
         self.connections
             .call(async |client| {
-        client
-            .execute(
-                "INSERT INTO bots (id, name, delivery_url, format, token_hash, signing_secret, enabled)
+                client
+                    .execute(
+                        "INSERT INTO bots
+                     (id, name, delivery_url, format, token_hash, signing_secret, enabled)
                  VALUES ($1, $2, $3, $4, $5, $6, $7)
                  ON CONFLICT (id) DO UPDATE SET
                      name = EXCLUDED.name,
@@ -314,18 +316,18 @@ impl Store {
                      token_hash = EXCLUDED.token_hash,
                      signing_secret = EXCLUDED.signing_secret,
                      enabled = EXCLUDED.enabled",
-                &[
-                    &bot.id.0,
-                    &bot.name,
-                    &delivery_url,
-                    &bot.format.to_string(),
-                    &bot.token_hash.as_slice(),
-                    &self.boxer.seal(&bot.signing_secret),
-                    &bot.enabled,
-                ],
-            )
-            .await?;
-        Ok(())
+                        &[
+                            &bot.id.0,
+                            &bot.name,
+                            &delivery_url,
+                            &bot.format.to_string(),
+                            &bot.token_hash.as_slice(),
+                            &self.boxer.seal(&bot.signing_secret),
+                            &bot.enabled,
+                        ],
+                    )
+                    .await?;
+                Ok(())
             })
             .await
     }
