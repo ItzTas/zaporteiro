@@ -6,8 +6,8 @@
   {% endif %}
   {{ names::lines(section.loading, section.failed, "/accounts/" ~ section.account ~ "/grants", "#grants-" ~ section.account, false, false) }}
   {% for bot in section.bots %}
-  <article class="entry" aria-labelledby="grants-{{ section.account }}_{{ bot.id }}">
-    <h3 id="grants-{{ section.account }}_{{ bot.id }}">{{ bot.name }}</h3>
+  <article class="entry" aria-labelledby="grants-{{ section.account }}_bot_{{ bot.id }}">
+    <h3 id="grants-{{ section.account }}_bot_{{ bot.id }}">{{ bot.name }}</h3>
     <p><code>{{ bot.id }}</code></p>
     {% if !bot.enabled %}
     <p class="hint">This bot is disabled, so it can't send or call anything.</p>
@@ -32,7 +32,7 @@
     {% for warning in bot.raw_warnings %}
     <p class="warning">{{ warning }}</p>
     {% endfor %}
-    <p><a href="/accounts/{{ section.account }}/grants/{{ bot.id }}" aria-describedby="grants-{{ section.account }}_{{ bot.id }}">Edit</a></p>
+    <p><a href="/accounts/{{ section.account }}/grants/{{ bot.id }}" aria-describedby="grants-{{ section.account }}_bot_{{ bot.id }}">Edit</a></p>
   </article>
   {% else %}
   <p>No bots yet. <a href="/bots">Add a bot</a> first.</p>

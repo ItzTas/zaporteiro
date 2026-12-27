@@ -21,6 +21,7 @@ use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE};
 use axum::http::{Method, Request, StatusCode};
 use serde_json::json;
+use zaporteiro::crypto::hash_token;
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{AccountId, BotId, ChatId};
 use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission, SendGrant};
@@ -582,7 +583,7 @@ async fn a_bot_or_account_deleted_while_the_provider_is_asked_is_404() {
 }
 
 #[tokio::test]
-async fn hyphenated_slugs_do_not_share_element_ids() {
+async fn slugs_do_not_share_element_ids() {
     let Some(h) = Harness::start().await else {
         return;
     };
@@ -592,6 +593,10 @@ async fn hyphenated_slugs_do_not_share_element_ids() {
         other.id = AccountId(name.to_owned());
         h.store.upsert_account(&other).await.unwrap();
     }
+    let mut titled = bot();
+    titled.id = BotId("title".to_owned());
+    titled.token_hash = hash_token("title-token");
+    h.store.upsert_bot(&titled).await.unwrap();
     h.reload().await;
 
     for path in ["/", "/grants"] {
@@ -669,7 +674,7 @@ async fn what_one_bot_may_do_on_an_account_stays_apart_from_the_others() {
     let list = h.get(&session, "/grants").await;
     for (account, bot, operations) in pairs {
         let granted = (account, bot) != ("main", "alpha");
-        let id = format!(r#"aria-labelledby="grants-{account}_{bot}""#);
+        let id = format!(r#"aria-labelledby="grants-{account}_bot_{bot}""#);
         let article = list
             .body
             .split("<article ")
