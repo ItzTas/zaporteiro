@@ -797,3 +797,52 @@ async fn removing_a_grant_leaves_the_add_form_alone() {
     assert!(body.contains(&format!(r#"hx-get="{LIST}""#)), "{body}");
     assert!(!body.contains(r#"id="grant-form""#), "{body}");
 }
+
+#[tokio::test]
+async fn a_loading_line_shows_only_while_it_loads() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    for path in [
+        "/",
+        "/accounts",
+        "/accounts/main/routes/new",
+        "/grants",
+        EDIT,
+    ] {
+        let page = h.get(&session, path).await;
+
+        let loading: Vec<&str> = page
+            .body
+            .split('<')
+            .filter(|tag| tag.contains(r#"hx-trigger="load""#))
+            .collect();
+        assert!(!loading.is_empty(), "{path}: {}", page.body);
+        for tag in loading {
+            let classes = tag.split(r#"class=""#).nth(1).unwrap_or_default();
+            let classes = classes.split('"').next().unwrap();
+            let named = classes.split(' ').any(|class| class == "loading");
+            assert!(named, "{path}: {tag}");
+        }
+        let failures = page
+            .body
+            .split_once(r#""code":"[45]..""#)
+            .expect("the page says what htmx does with an error")
+            .1
+            .split('}')
+            .next()
+            .unwrap();
+        assert!(
+            failures.contains(r#""select":"unset""#),
+            "{path}: {failures}"
+        );
+    }
+    let css = h.get(&session, "/static/admin.css").await;
+    assert!(
+        css.body.contains(".loading:not(.htmx-request)"),
+        "{}",
+        css.body
+    );
+}
