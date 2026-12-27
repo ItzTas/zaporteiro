@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::future::pending;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock, Weak};
 use std::time::Duration;
@@ -9,8 +10,8 @@ use axum::routing::{get, post};
 use jiff::{SignedDuration, Timestamp};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::Notify;
-use tokio::time::timeout;
+use tokio::sync::{Notify, oneshot};
+use tokio::time::{sleep, timeout};
 
 use crate::admin;
 use crate::body_budget::BodyBudget;
@@ -24,6 +25,7 @@ use crate::inbound::{self, ConflictLimiter};
 use crate::journal::Journal;
 use crate::model::{Account, AccountId, Bot, BotId};
 use crate::outbound;
+use crate::outbound::downloads::Downloads;
 use crate::provider::Providers;
 use crate::provider::wuzapi::Limits;
 use crate::rules::RuleSet;
@@ -39,9 +41,23 @@ const WUZAPI_LIMITS: Limits = Limits {
     media: Duration::from_secs(30),
     answer_bytes: 64 * 1024 * 1024,
 };
+const SHUTDOWN_DRAIN_LIMIT: Duration = Duration::from_secs(60);
 const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
 const WEBHOOK_BODY_LIMIT: u32 = 32 * 1024 * 1024;
 const API_BODY_LIMIT: u32 = 64 * 1024 * 1024;
+
+#[derive(Clone, Copy)]
+pub struct DownloadSettings {
+    pub unread: Duration,
+}
+
+impl Default for DownloadSettings {
+    fn default() -> Self {
+        Self {
+            unread: Duration::from_secs(30),
+        }
+    }
+}
 
 pub(crate) struct Snapshot {
     accounts: HashMap<AccountId, Account>,
@@ -105,6 +121,7 @@ struct Inner {
     conflicts: ConflictLimiter,
     webhook_bodies: BodyBudget,
     api_bodies: BodyBudget,
+    downloads: Downloads,
 }
 
 #[derive(Clone)]
@@ -116,6 +133,7 @@ impl AppState {
         dispatcher: Dispatcher,
         providers: Providers,
         clock: Clock,
+        downloads: DownloadSettings,
     ) -> Self {
         Self(Arc::new(Inner {
             store,
@@ -130,6 +148,7 @@ impl AppState {
             conflicts: ConflictLimiter::default(),
             webhook_bodies: BodyBudget::new(WEBHOOK_BODY_LIMIT),
             api_bodies: BodyBudget::new(API_BODY_LIMIT),
+            downloads: Downloads::new(downloads.unread),
         }))
     }
 
@@ -266,6 +285,10 @@ impl AppState {
     pub(crate) fn api_bodies(&self) -> &BodyBudget {
         &self.0.api_bodies
     }
+
+    pub(crate) fn downloads(&self) -> &Downloads {
+        &self.0.downloads
+    }
 }
 
 async fn keep_reloading(inner: Weak<Inner>) {
@@ -333,6 +356,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         dispatcher,
         Providers::new(client, WUZAPI_LIMITS),
         clock,
+        DownloadSettings::default(),
     );
     state
         .reload()
@@ -343,8 +367,8 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("bind {}", config.listen_addr))?;
     tracing::info!(listen_addr = %config.listen_addr, "listening");
-    let served = axum::serve(listener, router(state.clone(), config.admin_password_hash))
-        .with_graceful_shutdown(shutdown)
+    let app = router(state.clone(), config.admin_password_hash);
+    let served = serve(listener, app, shutdown, SHUTDOWN_DRAIN_LIMIT)
         .await
         .context("serve");
     let store = state.store();
@@ -353,6 +377,33 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         tracing::warn!("stopped before every LID and phone number pair was saved");
     }
     served
+}
+
+pub async fn serve(
+    listener: TcpListener,
+    app: Router,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+    drain_limit: Duration,
+) -> std::io::Result<()> {
+    let (stopping, stopped) = oneshot::channel();
+    let signalled = async move {
+        shutdown.await;
+        let _ = stopping.send(());
+    };
+    let serving = axum::serve(listener, app).with_graceful_shutdown(signalled);
+    let overdue = async {
+        match stopped.await {
+            Ok(()) => sleep(drain_limit).await,
+            Err(_) => pending().await,
+        }
+    };
+    tokio::select! {
+        served = serving.into_future() => served,
+        () = overdue => {
+            tracing::warn!("stopped with requests still in flight");
+            Ok(())
+        }
+    }
 }
 
 async fn trim_activity_hourly(store: Arc<Store>, clock: Clock, retention: SignedDuration) {

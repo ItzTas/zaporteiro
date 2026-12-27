@@ -19,7 +19,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tower::ServiceExt;
-use zaporteiro::app::{AppState, router};
+use zaporteiro::app::{AppState, DownloadSettings, router};
 use zaporteiro::crypto::{hash_token, verify};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
@@ -166,6 +166,7 @@ impl Harness {
             dispatcher,
             Providers::new(reqwest::Client::new(), LIMITS),
             clock,
+            DownloadSettings::default(),
         );
         let app = router(state.clone(), Secret::new(String::new()));
         timeout(BOUND, state.reload())

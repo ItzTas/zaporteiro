@@ -183,16 +183,17 @@ Give the admin page a host name of its own. Browsers send a cookie to every port
 so another service on that host name would receive the session cookie. The stack file serves the
 page over plain HTTP, so the password crosses the LAN unencrypted.
 
-On `docker stop`, the router finishes the requests in flight; the stack file gives it 70 s. Events
-still queued for delivery are lost.
+On `docker stop`, the router waits up to 60 s for the requests in flight and then stops all the
+same; the stack file gives it 70 s. Events still queued for delivery are lost.
 
 ### Size and memory
 
 - Image: 22.4 MB on amd64, 20.7 MB on arm64.
-- Memory, measured on amd64: about 2 MiB idle, about 20 MiB during a login, and 495 to 512 MiB at
-  the peak of a test with large bodies, full queues and two bots that never answer. Each further
-  such bot can hold 32 MiB more, and nothing limits how many downloads run at once. The stack file
-  sets `mem_limit: 640m`.
+- Memory, measured on amd64: about 2 MiB idle, about 20 MiB during a login, and up to 710 MiB at the
+  peak of a test with large bodies, full queues, two bots that never answer and two downloads of 48
+  MiB at once. Each further such bot can hold 32 MiB more. The stack file sets `mem_limit: 896m`.
+  Downloads are limited to two at once. Other answers from WuzAPI, such as a long contact list, are
+  not limited in number and stay in memory until the bot has read them.
 
 ### Size limits
 
@@ -203,11 +204,31 @@ still queued for delivery are lost.
 | One body larger than its limit above | | 413 |
 | A body still arriving after 30 s | | 408 |
 | One answer from WuzAPI | 64 MiB | 502 `COMMAND_ERROR_CODE_PROVIDER_ERROR` |
+| Media downloads at once | 2 | Other downloads wait for their turn. |
+| Media in one download | 48 MiB | 422 `COMMAND_ERROR_CODE_INVALID`, and WuzAPI is not called. |
+| A download answer the bot stops reading | 30 s | The connection breaks before the answer is whole. |
 | Events waiting for one bot | 256 events or 32 MiB of raw bodies | The oldest are dropped. |
 | Delivery log rows and unmatched counts waiting for the database | 4096 | New ones are discarded. |
 
 WuzAPI carries media as base64 inside JSON, so media above about 48 MiB can be neither sent nor
 downloaded.
+
+The download limits apply to `downloadMedia` and the five raw `/chat/download*` operations. A
+download that waits for its turn keeps the bot's request open, with no time limit of the router's
+own, and leaves the queue if the bot gives up. The router checks the token, the grant and the raw
+permission when its turn comes.
+
+The router reads the media size from `mediaRef`, or from `FileLength` in a raw body. Whoever sent
+the message wrote that number. The limit keeps large files away from WuzAPI, but a sender who
+declares a small size for a large file gets past it: WuzAPI takes the whole file into memory, and
+the router then refuses an answer over 64 MiB with 502. A file of exactly 48 MiB passes the size
+check and gets 502 too, because the JSON around it takes the answer over 64 MiB.
+
+A bot has to keep reading its download answer. After 30 s in which it takes none of it, the router
+frees the answer's memory and its turn. A bot that reads 50 KiB a second or more keeps the answer.
+One that reads much more slowly can count as not reading, because the router sees progress only when
+the system's send buffer has drained far enough. A bot that reads again later gets fewer bytes than
+`content-length` says, and then the connection closes.
 
 ### When Postgres stops answering
 
@@ -550,8 +571,9 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 64 MiB. |
 
 The router waits 10 s for WuzAPI, or 30 s for `sendMedia`, `downloadMedia` and the raw operations
-that send or download media. After a 502 the message may have been sent all the same, so do not
-resend blindly.
+that send or download media. A download's wait for its turn is not part of those 30 s, so give the
+bot's HTTP client a generous timeout. After a 502 the message may have been sent all the same, so do
+not resend blindly.
 
 ### Raw operations
 

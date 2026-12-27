@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, Method, Request, StatusCode};
 use reqwest::Url;
 use tokio::time::timeout;
 use tower::ServiceExt;
-use zaporteiro::app::{AppState, router};
+use zaporteiro::app::{AppState, DownloadSettings, router};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
@@ -94,6 +94,7 @@ impl Harness {
             dispatcher,
             Providers::new(reqwest::Client::new(), LIMITS),
             clock,
+            DownloadSettings::default(),
         );
         let app = router(state.clone(), Secret::new(PASSWORD_HASH.to_owned()));
         let harness = Self {

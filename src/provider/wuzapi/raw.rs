@@ -2,12 +2,15 @@ use std::fmt;
 
 use axum::http::Method;
 use reqwest::Url;
-use serde::de::{Deserializer as _, Error as _, IgnoredAny, MapAccess, Visitor};
+use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, MapAccess, Visitor};
+use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
 use crate::model::ChatId;
 use crate::provider::{ListedRawOperation, ProviderError, RawAnswer, RawReach, RawTarget};
 use crate::rules::RawOperation;
+
+use super::{MEDIA_LIMIT, MEDIA_TOO_LARGE};
 
 const JID_PARAMETER: &str = "{jid}";
 const NOT_CANONICAL: &str = "a chat id is not complete and canonical";
@@ -35,6 +38,7 @@ struct Operation {
     chat: ChatSource,
     answer: AnswerRule,
     media: bool,
+    download: bool,
 }
 
 const fn operation(name: &'static str, chat: ChatSource) -> Operation {
@@ -43,6 +47,7 @@ const fn operation(name: &'static str, chat: ChatSource) -> Operation {
         chat,
         answer: AnswerRule::Unchanged,
         media: false,
+        download: false,
     }
 }
 
@@ -50,6 +55,11 @@ impl Operation {
     const fn media(mut self) -> Self {
         self.media = true;
         self
+    }
+
+    const fn download(mut self) -> Self {
+        self.download = true;
+        self.media()
     }
 
     const fn answering(mut self, answer: AnswerRule) -> Self {
@@ -93,11 +103,11 @@ const OPERATIONS: [Operation; 27] = [
     operation("GET /group/list", ChatSource::Nowhere).answering(AnswerRule::GrantedGroups),
     operation("POST /user/info", ChatSource::Nowhere),
     operation("POST /user/avatar", ChatSource::Nowhere),
-    operation("POST /chat/downloadimage", ChatSource::Nowhere).media(),
-    operation("POST /chat/downloadvideo", ChatSource::Nowhere).media(),
-    operation("POST /chat/downloadaudio", ChatSource::Nowhere).media(),
-    operation("POST /chat/downloaddocument", ChatSource::Nowhere).media(),
-    operation("POST /chat/downloadsticker", ChatSource::Nowhere).media(),
+    operation("POST /chat/downloadimage", ChatSource::Nowhere).download(),
+    operation("POST /chat/downloadvideo", ChatSource::Nowhere).download(),
+    operation("POST /chat/downloadaudio", ChatSource::Nowhere).download(),
+    operation("POST /chat/downloaddocument", ChatSource::Nowhere).download(),
+    operation("POST /chat/downloadsticker", ChatSource::Nowhere).download(),
     operation("GET /session/status", ChatSource::Nowhere).answering(AnswerRule::SessionState),
     operation("GET /user/lid/{jid}", ChatSource::LookedUp),
     operation("GET /user/contacts", ChatSource::Nowhere).answering(AnswerRule::AddressBook),
@@ -185,6 +195,17 @@ impl RawCall {
         }
     }
 
+    pub fn is_download(&self) -> bool {
+        self.operation.download
+    }
+
+    pub fn check_size(&self, body: &[u8]) -> Result<(), &'static str> {
+        match self.operation.download && declares_too_much(body) {
+            true => Err(MEDIA_TOO_LARGE),
+            false => Ok(()),
+        }
+    }
+
     pub(super) fn method(&self) -> Method {
         self.method.clone()
     }
@@ -262,6 +283,59 @@ fn query_chat(parameter: &str, query: Option<&str>) -> Result<ChatId, &'static s
         return Err(NOT_ONE_CHAT);
     }
     Ok(ChatId(chat.into_owned()))
+}
+
+struct FileLengthKey(bool);
+
+impl<'de> Deserialize<'de> for FileLengthKey {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_bytes(FileLengthKeyVisitor)
+    }
+}
+
+struct FileLengthKeyVisitor;
+
+impl Visitor<'_> for FileLengthKeyVisitor {
+    type Value = FileLengthKey;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an object key")
+    }
+
+    fn visit_bytes<E: Error>(self, key: &[u8]) -> Result<FileLengthKey, E> {
+        Ok(FileLengthKey(key.eq_ignore_ascii_case(b"FileLength")))
+    }
+}
+
+struct TooLargeSeen<'a>(&'a mut bool);
+
+impl<'de> Visitor<'de> for TooLargeSeen<'_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a JSON object")
+    }
+
+    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<(), M::Error> {
+        while let Some(FileLengthKey(matches)) = map.next_key()? {
+            if !matches {
+                map.next_value::<IgnoredAny>()?;
+                continue;
+            }
+            let value: &RawValue = map.next_value()?;
+            *self.0 |= value
+                .get()
+                .parse()
+                .is_ok_and(|length: f64| length > MEDIA_LIMIT as f64);
+        }
+        Ok(())
+    }
+}
+
+fn declares_too_much(body: &[u8]) -> bool {
+    let mut seen = false;
+    let _ = serde_json::Deserializer::from_slice(body).deserialize_map(TooLargeSeen(&mut seen));
+    seen
 }
 
 fn rewrite_data(

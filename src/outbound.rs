@@ -1,4 +1,4 @@
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
@@ -20,6 +20,7 @@ use self::caller::Caller;
 use self::validate::Access;
 
 mod caller;
+pub(crate) mod downloads;
 pub(crate) mod raw;
 mod validate;
 
@@ -80,7 +81,7 @@ impl IntoResponse for Refusal {
             code: code as i32,
             message: self.to_string(),
         };
-        json_response(status, &error)
+        json_response(status, Body::from(serialized(&error)))
     }
 }
 
@@ -92,6 +93,10 @@ pub(crate) async fn command(
 ) -> Result<Response, Refusal> {
     caller.check_on_arrival(&account, None)?;
     let (command, _reservation) = read_command(state.api_bodies(), request, &account).await?;
+    let slot = match command {
+        Kind::DownloadMedia(_) => Some(state.downloads().slot().await),
+        _ => None,
+    };
     let performed = async {
         let snapshot = state.snapshot();
         perform(
@@ -109,7 +114,12 @@ pub(crate) async fn command(
     let result = v1::CommandResult {
         outcome: Some(performed?),
     };
-    Ok(json_response(StatusCode::OK, &result))
+    let body = serialized(&result);
+    let body = match slot {
+        Some(slot) => slot.answer(body),
+        None => Body::from(body),
+    };
+    Ok(json_response(StatusCode::OK, body))
 }
 
 async fn read_body(
@@ -213,8 +223,13 @@ fn log_command(bot: &BotId, account: &AccountId, command: &Kind, refusal: Option
     tracing::warn!(%bot, %account, command, %outcome, "command refused");
 }
 
-fn json_response(status: StatusCode, body: &impl Serialize) -> Response {
-    let body = serde_json::to_vec(body).expect("serializing a contract message cannot fail");
+fn serialized(message: &impl Serialize) -> Bytes {
+    serde_json::to_vec(message)
+        .expect("serializing a contract message cannot fail")
+        .into()
+}
+
+fn json_response(status: StatusCode, body: Body) -> Response {
     (status, [(CONTENT_TYPE, "application/json")], body).into_response()
 }
 

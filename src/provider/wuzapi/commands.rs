@@ -16,7 +16,7 @@ use crate::contract::v1::{self, MediaKind, ParticipantAction, PresenceState};
 use crate::identity::without_device;
 use crate::model::{Account, ChatId, ChatKind, mime_essence};
 use crate::provider::wuzapi::media_ref::MediaRef;
-use crate::provider::wuzapi::{WuzApi, endpoint};
+use crate::provider::wuzapi::{MEDIA_LIMIT, MEDIA_TOO_LARGE, WuzApi, endpoint};
 use crate::provider::{ExecuteError, ProviderError};
 use crate::timestamp::to_proto;
 
@@ -300,6 +300,9 @@ impl WuzApi {
     ) -> Result<Outcome, ExecuteError> {
         let reference = MediaRef::decode(&command.media_ref)
             .ok_or(ExecuteError::Invalid("the media reference is not valid"))?;
+        if reference.body.file_length > MEDIA_LIMIT {
+            return Err(ExecuteError::Invalid(MEDIA_TOO_LARGE));
+        }
         let body =
             serde_json::to_value(&reference.body).expect("serializing strings and numbers works");
         let path = ["chat", reference.kind.download_route()];

@@ -29,6 +29,8 @@ pub use self::raw::RawCall;
 
 const SIGNATURE_HEADER: &str = "x-hmac-signature";
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+const MEDIA_LIMIT: u64 = 48 * 1024 * 1024;
+const MEDIA_TOO_LARGE: &str = "the media is larger than the 48 MiB limit";
 
 #[derive(Clone, Copy)]
 pub struct Limits {

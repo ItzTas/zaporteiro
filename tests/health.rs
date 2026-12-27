@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use tower::ServiceExt;
-use zaporteiro::app::{AppState, router};
+use zaporteiro::app::{AppState, DownloadSettings, router};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
@@ -46,6 +46,7 @@ async fn healthz_answers_ok() {
         dispatcher,
         Providers::new(reqwest::Client::new(), LIMITS),
         clock,
+        DownloadSettings::default(),
     );
     let request = Request::get("/healthz").body(Body::empty()).unwrap();
 

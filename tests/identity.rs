@@ -22,7 +22,7 @@ use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 use tower::ServiceExt;
-use zaporteiro::app::{AppState, router};
+use zaporteiro::app::{AppState, DownloadSettings, router};
 use zaporteiro::crypto::{hash_token, verify};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
@@ -120,6 +120,7 @@ fn app_state(store: &Arc<Store>) -> AppState {
         dispatcher,
         Providers::new(reqwest::Client::new(), LIMITS),
         clock,
+        DownloadSettings::default(),
     )
 }
 

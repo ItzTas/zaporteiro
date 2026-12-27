@@ -2594,6 +2594,7 @@ dependencies = [
  "deadpool-postgres",
  "hex",
  "hmac",
+ "http-body",
  "jiff",
  "pbjson",
  "pbjson-types",

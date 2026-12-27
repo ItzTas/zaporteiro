@@ -9,7 +9,7 @@ use reqwest::Url;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
-use zaporteiro::app::{AppState, router};
+use zaporteiro::app::{AppState, DownloadSettings, router};
 use zaporteiro::crypto::hash_token;
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
@@ -81,6 +81,17 @@ impl Harness {
     where
         A: Future<Output = (StatusCode, String)> + Send + 'static,
     {
+        Self::serving_with(respond, limits, DownloadSettings::default()).await
+    }
+
+    pub async fn serving_with<A>(
+        respond: impl Fn(&str, &str) -> A + Send + Sync + 'static,
+        limits: Limits,
+        downloads: DownloadSettings,
+    ) -> Option<Self>
+    where
+        A: Future<Output = (StatusCode, String)> + Send + 'static,
+    {
         let db = TestDb::create().await?;
         let store = Arc::new(db.store().await);
         let (base_url, requests) = FakeWuzApiServer::start(respond).await;
@@ -101,6 +112,7 @@ impl Harness {
             dispatcher,
             Providers::new(reqwest::Client::new(), limits),
             clock,
+            downloads,
         );
         let app = router(state.clone(), Secret::new(String::new()));
         Some(Self {
