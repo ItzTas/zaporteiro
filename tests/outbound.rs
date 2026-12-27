@@ -28,6 +28,7 @@ use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{Account, AccountId, Bot, BotId, ChatId, Format, ProviderKind};
 use zaporteiro::provider::Providers;
+use zaporteiro::provider::wuzapi::Timeouts;
 use zaporteiro::rules::{ChatMatcher, SendGrant};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::Store;
@@ -38,6 +39,10 @@ use fake_wuzapi_server::FakeWuzApiServer;
 use log_capture::{capture_logs, logged};
 
 const BOUND: Duration = Duration::from_secs(10);
+const TIMEOUTS: Timeouts = Timeouts {
+    command: BOUND,
+    media: BOUND,
+};
 const GROUP: &str = "120363000000000000@g.us";
 const OTHER_GROUP: &str = "120363000000000001@g.us";
 const PHONE: &str = "5500000000000@s.whatsapp.net";
@@ -181,7 +186,7 @@ impl Harness {
         let state = AppState::new(
             store.clone(),
             dispatcher,
-            Providers::new(reqwest::Client::new()),
+            Providers::new(reqwest::Client::new(), TIMEOUTS),
             clock,
         );
         let app = router(state.clone());

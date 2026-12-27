@@ -31,6 +31,7 @@ use zaporteiro::identity::{LidPhone, look_up_lids};
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
+use zaporteiro::provider::wuzapi::Timeouts;
 use zaporteiro::provider::{Provider, ProviderError, Providers};
 use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant};
 use zaporteiro::secret::Secret;
@@ -44,6 +45,10 @@ use fake_wuzapi_server::FakeWuzApiServer;
 use log_capture::{capture_logs, logged};
 
 const BOUND: Duration = Duration::from_secs(10);
+const TIMEOUTS: Timeouts = Timeouts {
+    command: BOUND,
+    media: BOUND,
+};
 const PHONE: &str = "5500000000000@s.whatsapp.net";
 const FIRST_LID: &str = "100000000000001@lid";
 const SECOND_LID: &str = "100000000000002@lid";
@@ -111,7 +116,7 @@ fn app_state(store: &Arc<Store>) -> AppState {
     AppState::new(
         store.clone(),
         dispatcher,
-        Providers::new(reqwest::Client::new()),
+        Providers::new(reqwest::Client::new(), TIMEOUTS),
         clock,
     )
 }
@@ -638,7 +643,7 @@ async fn a_lookup_reads_each_kind_of_provider_answer() {
             Ok(None),
         ),
     ];
-    let providers = Providers::new(reqwest::Client::new());
+    let providers = Providers::new(reqwest::Client::new(), TIMEOUTS);
     let wuzapi = providers.for_kind(ProviderKind::WuzApi);
 
     for (prefix, phone, answer, path, expected) in cases {

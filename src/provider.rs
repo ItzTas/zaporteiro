@@ -12,7 +12,7 @@ use crate::envelope::Envelope;
 use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
 
-use self::wuzapi::WuzApi;
+use self::wuzapi::{Timeouts, WuzApi};
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum WebhookError {
@@ -213,9 +213,9 @@ pub struct Providers {
 }
 
 impl Providers {
-    pub fn new(client: Client) -> Self {
+    pub fn new(client: Client, timeouts: Timeouts) -> Self {
         Self {
-            wuzapi: AnyProvider::WuzApi(WuzApi::new(client)),
+            wuzapi: AnyProvider::WuzApi(WuzApi::new(client, timeouts)),
             #[cfg(test)]
             test: AnyProvider::Test(TestProvider::new(Capabilities::default())),
         }
@@ -232,11 +232,18 @@ impl Providers {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+
+    const TIMEOUTS: Timeouts = Timeouts {
+        command: Duration::from_secs(10),
+        media: Duration::from_secs(30),
+    };
 
     #[test]
     fn for_kind_returns_the_provider_of_that_kind() {
-        let providers = Providers::new(Client::new());
+        let providers = Providers::new(Client::new(), TIMEOUTS);
         for kind in [ProviderKind::WuzApi, ProviderKind::Test] {
             assert_eq!(providers.for_kind(kind).kind(), kind);
         }
@@ -252,10 +259,10 @@ mod tests {
         let provider = AnyProvider::Test(TestProvider::new(capabilities));
         assert_eq!(provider.capabilities(), capabilities);
         assert_eq!(
-            Providers::new(Client::new())
+            Providers::new(Client::new(), TIMEOUTS)
                 .for_kind(ProviderKind::WuzApi)
                 .capabilities(),
-            WuzApi::new(Client::new()).capabilities()
+            WuzApi::new(Client::new(), TIMEOUTS).capabilities()
         );
     }
 }

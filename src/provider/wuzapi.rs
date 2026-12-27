@@ -20,8 +20,15 @@ use crate::provider::{Capabilities, ExecuteError, Provider, ProviderError, Webho
 const SIGNATURE_HEADER: &str = "x-hmac-signature";
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 
+#[derive(Clone, Copy)]
+pub struct Timeouts {
+    pub command: Duration,
+    pub media: Duration,
+}
+
 pub struct WuzApi {
     client: Client,
+    timeouts: Timeouts,
 }
 
 #[derive(Deserialize)]
@@ -35,8 +42,8 @@ struct LidData {
 }
 
 impl WuzApi {
-    pub fn new(client: Client) -> Self {
-        Self { client }
+    pub fn new(client: Client, timeouts: Timeouts) -> Self {
+        Self { client, timeouts }
     }
 
     async fn call<T: DeserializeOwned>(

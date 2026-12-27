@@ -238,9 +238,12 @@ fn json_response(status: StatusCode, body: &impl Serialize) -> Response {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::model::ProviderKind;
     use crate::provider::AnyProvider;
+    use crate::provider::wuzapi::Timeouts;
     use crate::rules::{ChatMatcher, SendGrant};
     use crate::secret::Secret;
 
@@ -277,7 +280,11 @@ mod tests {
 
     #[tokio::test]
     async fn unsupported_command_is_rejected_before_provider() {
-        let providers = Providers::new(reqwest::Client::new());
+        let timeouts = Timeouts {
+            command: Duration::from_secs(10),
+            media: Duration::from_secs(30),
+        };
+        let providers = Providers::new(reqwest::Client::new(), timeouts);
         let AnyProvider::Test(provider) = providers.for_kind(ProviderKind::Test) else {
             panic!("the test provider serves the test kind");
         };

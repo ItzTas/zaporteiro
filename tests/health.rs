@@ -2,6 +2,7 @@
 mod db;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
@@ -11,9 +12,15 @@ use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::provider::Providers;
+use zaporteiro::provider::wuzapi::Timeouts;
 use zaporteiro::timestamp::system_clock;
 
 use db::TestDb;
+
+const TIMEOUTS: Timeouts = Timeouts {
+    command: Duration::from_secs(10),
+    media: Duration::from_secs(30),
+};
 
 #[tokio::test]
 async fn healthz_answers_ok() {
@@ -26,7 +33,7 @@ async fn healthz_answers_ok() {
         store.clone(),
         Deliveries::new(HttpDelivery::new(
             reqwest::Client::new(),
-            std::time::Duration::from_secs(5),
+            Duration::from_secs(5),
         )),
         clock.clone(),
         QueueSettings::default(),
@@ -34,7 +41,7 @@ async fn healthz_answers_ok() {
     let state = AppState::new(
         store,
         dispatcher,
-        Providers::new(reqwest::Client::new()),
+        Providers::new(reqwest::Client::new(), TIMEOUTS),
         clock,
     );
     let request = Request::get("/healthz").body(Body::empty()).unwrap();

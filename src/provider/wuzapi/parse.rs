@@ -682,6 +682,7 @@ fn parse_group_info(wuzapi_type: &str, event: GroupInfoEvent) -> Result<Parsed, 
 mod tests {
     use std::collections::BTreeMap;
     use std::path::PathBuf;
+    use std::time::Duration;
 
     use axum::http::{HeaderMap, HeaderName, HeaderValue};
     use base64::Engine;
@@ -691,7 +692,7 @@ mod tests {
     use super::*;
     use crate::crypto;
     use crate::provider::Provider;
-    use crate::provider::wuzapi::WuzApi;
+    use crate::provider::wuzapi::{Timeouts, WuzApi};
     use crate::secret::Secret;
 
     const SECRET: &str = "fixture-secret";
@@ -748,8 +749,16 @@ mod tests {
             .collect()
     }
 
+    fn wuzapi() -> WuzApi {
+        let timeouts = Timeouts {
+            command: Duration::from_secs(10),
+            media: Duration::from_secs(30),
+        };
+        WuzApi::new(reqwest::Client::new(), timeouts)
+    }
+
     async fn deliver(headers: &HeaderMap, body: &str) -> Result<Vec<Envelope>, WebhookError> {
-        WuzApi::new(reqwest::Client::new())
+        wuzapi()
             .parse_webhook(&account(), headers, body.as_bytes(), received_at())
             .await
     }
@@ -830,7 +839,7 @@ mod tests {
         let fixture = load("connected");
         let mut other = account();
         other.webhook_secret = Secret::new("other-secret".to_owned());
-        let result = WuzApi::new(reqwest::Client::new())
+        let result = wuzapi()
             .parse_webhook(
                 &other,
                 &fixture_headers(&fixture),

@@ -20,9 +20,6 @@ use crate::provider::wuzapi::{WuzApi, endpoint};
 use crate::provider::{ExecuteError, ProviderError};
 use crate::timestamp::to_proto;
 
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
-const MEDIA_TIMEOUT: Duration = Duration::from_secs(30);
-
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Sent {
@@ -125,7 +122,7 @@ impl WuzApi {
         account: &Account,
         url: Url,
     ) -> Result<T, ProviderError> {
-        self.call(account, self.client.get(url), COMMAND_TIMEOUT)
+        self.call(account, self.client.get(url), self.timeouts.command)
             .await
     }
 
@@ -142,7 +139,12 @@ impl WuzApi {
             &command.mentions,
         );
         let sent: Sent = self
-            .post(account, &["chat", "send", "text"], body, COMMAND_TIMEOUT)
+            .post(
+                account,
+                &["chat", "send", "text"],
+                body,
+                self.timeouts.command,
+            )
             .await?;
         Ok(Outcome::SendText(v1::send_text::Result {
             timestamp: Some(sent_at(sent.timestamp)?),
@@ -157,7 +159,7 @@ impl WuzApi {
     ) -> Result<Outcome, ExecuteError> {
         let (route, body) = media_request(command)?;
         let sent: Sent = self
-            .post(account, &["chat", "send", route], body, MEDIA_TIMEOUT)
+            .post(account, &["chat", "send", route], body, self.timeouts.media)
             .await?;
         Ok(Outcome::SendMedia(v1::send_media::Result {
             timestamp: Some(sent_at(sent.timestamp)?),
@@ -184,7 +186,7 @@ impl WuzApi {
         if names_author {
             body["Participant"] = command.target_sender_id.as_str().into();
         }
-        self.post::<IgnoredAny>(account, &["chat", "react"], body, COMMAND_TIMEOUT)
+        self.post::<IgnoredAny>(account, &["chat", "react"], body, self.timeouts.command)
             .await?;
         Ok(Outcome::SendReaction(v1::send_reaction::Result {}))
     }
@@ -201,7 +203,7 @@ impl WuzApi {
             _ => return Err(ExecuteError::Invalid("the presence state is not supported")),
         };
         let body = json!({"Phone": chat_id(&command.chat), "State": state, "Media": media});
-        self.post::<IgnoredAny>(account, &["chat", "presence"], body, COMMAND_TIMEOUT)
+        self.post::<IgnoredAny>(account, &["chat", "presence"], body, self.timeouts.command)
             .await?;
         Ok(Outcome::SetPresence(v1::set_presence::Result {}))
     }
@@ -249,7 +251,7 @@ impl WuzApi {
             "Action": action
         });
         let path = ["group", "updateparticipants"];
-        self.post::<IgnoredAny>(account, &path, body, COMMAND_TIMEOUT)
+        self.post::<IgnoredAny>(account, &path, body, self.timeouts.command)
             .await?;
         Ok(Outcome::UpdateParticipants(
             v1::update_participants::Result {},
@@ -264,7 +266,7 @@ impl WuzApi {
         let id = chat_id(&command.chat);
         let body = json!({"Phone": [id]});
         let answer: Users = self
-            .post(account, &["user", "info"], body, COMMAND_TIMEOUT)
+            .post(account, &["user", "info"], body, self.timeouts.command)
             .await?;
         let user = answer
             .users
@@ -284,7 +286,7 @@ impl WuzApi {
     ) -> Result<Outcome, ExecuteError> {
         let body = json!({"Phone": chat_id(&command.chat), "Preview": false});
         let avatar: Avatar = self
-            .post(account, &["user", "avatar"], body, COMMAND_TIMEOUT)
+            .post(account, &["user", "avatar"], body, self.timeouts.command)
             .await?;
         Ok(Outcome::GetAvatar(v1::get_avatar::Result {
             url: avatar.url,
@@ -301,7 +303,7 @@ impl WuzApi {
         let body =
             serde_json::to_value(&reference.body).expect("serializing strings and numbers works");
         let path = ["chat", reference.kind.download_route()];
-        let download: Download = self.post(account, &path, body, MEDIA_TIMEOUT).await?;
+        let download: Download = self.post(account, &path, body, self.timeouts.media).await?;
         let data = data_url_bytes(&download.data).ok_or(ProviderError::InvalidResponse)?;
         Ok(Outcome::DownloadMedia(v1::download_media::Result {
             mime_type: download.mimetype,
