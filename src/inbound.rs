@@ -85,7 +85,7 @@ fn count_unmatched(state: &AppState, envelope: &Envelope) {
     };
     let store = state.store();
     let account = envelope.account.clone();
-    let at = state.now();
+    let at = envelope.received_at;
     tokio::spawn(async move {
         if let Err(error) = store.record_unmatched(&account, &chat, at).await {
             tracing::warn!(account = %account.0, %error, "could not record the unmatched chat");
@@ -94,8 +94,10 @@ fn count_unmatched(state: &AppState, envelope: &Envelope) {
 }
 
 fn warn_format_conflict(state: &AppState, envelope: &Envelope, bot: &BotId) {
-    let now = state.now();
-    if !state.conflicts().due(&envelope.account, bot, now) {
+    if !state
+        .conflicts()
+        .due(&envelope.account, bot, envelope.received_at)
+    {
         return;
     }
     tracing::warn!(
