@@ -60,12 +60,12 @@ async fn forward(
         .forward_raw(account, &call, query.as_deref(), body)
         .await
         .map_err(Refusal::Provider)?;
-    state
-        .identities()
-        .view(&account.id, |lids| {
-            call.restrict(answer, |chat| rules.may_send(bot, &account.id, chat, lids))
-        })
-        .map_err(Refusal::Provider)
+    call.restrict(answer, |groups| {
+        state.identities().view(&account.id, |lids| {
+            groups.retain(|(chat, _)| rules.may_send(bot, &account.id, chat, lids));
+        });
+    })
+    .map_err(Refusal::Provider)
 }
 
 fn respond(answer: RawAnswer) -> Response {

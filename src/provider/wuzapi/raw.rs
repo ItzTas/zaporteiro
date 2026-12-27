@@ -150,7 +150,7 @@ impl RawCall {
     pub fn restrict(
         &self,
         answer: RawAnswer,
-        may_send: impl Fn(&ChatId) -> bool,
+        retain_granted: impl FnOnce(&mut Vec<(ChatId, Value)>),
     ) -> Result<RawAnswer, ProviderError> {
         if !answer.status.is_success() {
             return Ok(answer);
@@ -158,7 +158,7 @@ impl RawCall {
         match self.operation.answer {
             AnswerRule::Unchanged => Ok(answer),
             AnswerRule::GrantedGroups => {
-                rewrite_data(answer, |data| granted_groups(data, may_send))
+                rewrite_data(answer, |data| granted_groups(data, retain_granted))
             }
             AnswerRule::SessionState => rewrite_data(answer, session_state),
         }
@@ -261,18 +261,22 @@ fn rewrite_data(
     })
 }
 
-fn granted_groups(mut data: Value, may_send: impl Fn(&ChatId) -> bool) -> Option<Value> {
+fn granted_groups(
+    mut data: Value,
+    retain_granted: impl FnOnce(&mut Vec<(ChatId, Value)>),
+) -> Option<Value> {
     let groups = match data.get_mut("Groups")?.take() {
         Value::Null => Value::Null,
         Value::Array(groups) => {
-            let mut granted = Vec::new();
-            for group in groups {
-                let chat = ChatId(group.get("JID")?.as_str()?.to_owned());
-                if may_send(&chat) {
-                    granted.push(group);
-                }
-            }
-            Value::Array(granted)
+            let mut named = groups
+                .into_iter()
+                .map(|group| {
+                    let chat = ChatId(group.get("JID")?.as_str()?.to_owned());
+                    Some((chat, group))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            retain_granted(&mut named);
+            named.into_iter().map(|(_, group)| group).collect()
         }
         _ => return None,
     };
@@ -299,6 +303,8 @@ fn session_state(data: Value) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
+    use axum::http::StatusCode;
+
     use super::*;
 
     const GROUP: &str = "120363000000000000@g.us";
@@ -346,6 +352,34 @@ mod tests {
             segments("user/lid/5500000000000%2540s.whatsapp.net").1,
             Err(NOT_CANONICAL)
         );
+    }
+
+    #[test]
+    fn only_a_group_list_asks_which_chats_are_granted() {
+        let asked = |path: &str, data: Value| {
+            let mut asked = Vec::new();
+            let answer = RawAnswer {
+                status: StatusCode::OK,
+                content_type: None,
+                body: json!({ "data": data }).to_string().into(),
+            };
+            RawCall::find(&Method::GET, path)
+                .unwrap()
+                .restrict(answer, |groups| {
+                    asked.extend(groups.iter().map(|(chat, _)| chat.clone()));
+                })
+                .unwrap();
+            asked
+        };
+        let session = json!({"connected": true, "loggedIn": true, "jid": "", "name": "main"});
+
+        assert_eq!(
+            asked("group/list", json!({"Groups": [{"JID": GROUP}]})),
+            [ChatId(GROUP.to_owned())]
+        );
+        assert_eq!(asked("group/list", json!({"Groups": null})), []);
+        assert_eq!(asked("session/status", session), []);
+        assert_eq!(asked("user/contacts", json!({})), []);
     }
 
     #[test]
