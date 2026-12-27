@@ -1173,6 +1173,15 @@ async fn the_route_list_loads_chat_names_once() {
 
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains(fragment), "{}", page.body);
+    for part in [
+        r##"hx-select="#routes-main-list""##,
+        r##"hx-target="#routes-main-list""##,
+        r#"<div id="routes-main-list">"#,
+        r#"hx-sync="closest section:abort""#,
+        r#"hx-sync="closest section:replace""#,
+    ] {
+        assert!(page.body.contains(part), "{part}: {}", page.body);
+    }
     assert!(page.body.contains(GROUP));
     assert!(!page.body.contains("Family"));
     assert!(calls.to("/api/group/list").is_empty());

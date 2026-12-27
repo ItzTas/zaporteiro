@@ -1,8 +1,9 @@
 <section class="card" id="routes-{{ section.account }}" aria-labelledby="routes-{{ section.account }}-title">
   <h2 id="routes-{{ section.account }}-title">{{ section.account }}{% if !section.enabled %} (disabled){% endif %}</h2>
   {% include "frame.html" %}
+  <div id="routes-{{ section.account }}-list">
   {% if section.loading %}
-  <p class="hint" hx-get="/accounts/{{ section.account }}/routes" hx-trigger="load" hx-target="#routes-{{ section.account }}" hx-swap="outerHTML">Loading the chat names...</p>
+  <p class="hint" hx-get="/accounts/{{ section.account }}/routes" hx-trigger="load" hx-target="#routes-{{ section.account }}-list" hx-select="#routes-{{ section.account }}-list" hx-swap="outerHTML" hx-sync="closest section:abort">Loading the chat names...</p>
   {% endif %}
   {% if section.failed %}
   <p class="hint">The group names could not be loaded, so the list shows ids.</p>
@@ -27,7 +28,7 @@
     {% for warning in route.warnings %}
     <p class="warning">{{ warning }}</p>
     {% endfor %}
-    <form class="actions" method="post" action="/routes/{{ route.id }}/enabled" hx-post="/routes/{{ route.id }}/enabled" hx-target="#routes-{{ section.account }}" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <form class="actions" method="post" action="/routes/{{ route.id }}/enabled" hx-post="/routes/{{ route.id }}/enabled" hx-target="#routes-{{ section.account }}" hx-swap="outerHTML" hx-sync="closest section:replace" hx-disabled-elt="find button">
       {% if !route.enabled %}
       <input type="hidden" name="enabled" value="on">
       {% endif %}
@@ -39,4 +40,5 @@
   <p>No routes, so no bot receives events from this account.</p>
   {% endfor %}
   <p><a href="/accounts/{{ section.account }}/routes/new">Add a route</a></p>
+  </div>
 </section>
