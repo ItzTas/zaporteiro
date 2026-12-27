@@ -375,14 +375,6 @@ async fn an_unrouted_method_needs_a_session_too() {
     }
 }
 
-fn is_path_of(pattern: &str, path: &str) -> bool {
-    pattern.split('/').count() == path.split('/').count()
-        && pattern
-            .split('/')
-            .zip(path.split('/'))
-            .all(|(wanted, found)| wanted == found || wanted.starts_with('{'))
-}
-
 fn posted_to(page: &str) -> Vec<String> {
     let mut targets = Vec::new();
     for form in forms(page) {
@@ -436,10 +428,10 @@ async fn every_form_posts_to_an_admin_route() {
     h.store.set_raw_permission(&permission).await.unwrap();
     h.reload().await;
     let session = h.log_in().await;
-    let posts: Vec<&str> = routes()
+    let posts: BTreeSet<String> = every_route()
         .into_iter()
-        .filter(|route| route.method == Method::POST)
-        .map(|route| route.path)
+        .filter(|(method, _)| *method == Method::POST)
+        .map(|(_, path)| path)
         .collect();
 
     let mut reached = BTreeSet::new();
@@ -454,15 +446,9 @@ async fn every_form_posts_to_an_admin_route() {
         let page = h.get(&session, &format!("{path}{query}")).await;
         assert_eq!(page.status, StatusCode::OK, "{path}: {}", page.body);
         for target in posted_to(&page.body) {
-            let matched: Vec<&str> = posts
-                .iter()
-                .copied()
-                .filter(|pattern| is_path_of(pattern, &target))
-                .collect();
-            assert!(!matched.is_empty(), "{path} posts to {target}");
-            reached.extend(matched);
+            assert!(posts.contains(&target), "{path} posts to {target}");
+            reached.insert(target);
         }
     }
-    let listed: BTreeSet<&str> = posts.into_iter().collect();
-    assert_eq!(reached, listed);
+    assert_eq!(reached, posts);
 }
