@@ -22,8 +22,8 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
 use serde_json::json;
 use zaporteiro::identity::LidPhone;
-use zaporteiro::model::{AccountId, ChatId};
-use zaporteiro::rules::{ChatMatcher, SendGrant};
+use zaporteiro::model::{AccountId, BotId, ChatId};
+use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission, SendGrant};
 
 use admin_disabling::assert_writers_disable_themselves;
 use admin_harness::{Answer, Harness, Session, account, bot};
@@ -594,5 +594,102 @@ async fn hyphenated_slugs_do_not_share_element_ids() {
 
     for path in ["/", "/grants"] {
         assert_ids_are_unambiguous(&h.get(&session, path).await, path);
+    }
+}
+
+#[tokio::test]
+async fn what_one_bot_may_do_on_an_account_stays_apart_from_the_others() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let mut second = account("http://example.invalid/api/".parse().unwrap());
+    second.id = AccountId("second".to_owned());
+    h.store.upsert_account(&second).await.unwrap();
+    let mut beta = bot();
+    beta.id.0 = "beta".to_owned();
+    beta.token_hash = [1; 32];
+    h.store.upsert_bot(&beta).await.unwrap();
+    let pairs: [(&str, &str, &[&str]); 3] = [
+        ("main", "alpha", &["GET /user/contacts"]),
+        ("main", "beta", &["GET /group/list", "POST /chat/send/text"]),
+        (
+            "second",
+            "alpha",
+            &[
+                "GET /group/list",
+                "GET /user/contacts",
+                "POST /chat/send/text",
+            ],
+        ),
+    ];
+    for (account, bot, operations) in pairs {
+        h.store
+            .set_raw_permission(&RawPermission {
+                bot: BotId(bot.to_owned()),
+                account: AccountId(account.to_owned()),
+                operations: operations
+                    .iter()
+                    .map(|name| RawOperation((*name).to_owned()))
+                    .collect(),
+            })
+            .await
+            .unwrap();
+    }
+    h.reload().await;
+    for (account, bot, _) in pairs {
+        let edit = format!("/accounts/{account}/grants/{bot}");
+        let added = h.post(&session, &edit, &group(GROUP)).await;
+        assert_says(&added, "Grant added.");
+    }
+
+    let fields = [("matcher", "chat"), ("chat_id", GROUP)];
+    let removed = h.post(&session, REMOVE, &fields).await;
+
+    assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
+    let mut stored: Vec<String> = h
+        .store
+        .grants()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|grant| format!("{} {} {:?}", grant.account.0, grant.bot.0, grant.matcher))
+        .collect();
+    stored.sort();
+    let kept = chat(GROUP);
+    assert_eq!(
+        stored,
+        [
+            format!("main beta {kept:?}"),
+            format!("second alpha {kept:?}")
+        ]
+    );
+    let list = h.get(&session, "/grants").await;
+    for (account, bot, operations) in pairs {
+        let granted = (account, bot) != ("main", "alpha");
+        let id = format!(r#"aria-labelledby="grants-{account}_{bot}""#);
+        let article = list
+            .body
+            .split("<article ")
+            .find(|article| article.contains(&id))
+            .unwrap_or_else(|| panic!("there is an entry for {id}: {}", list.body));
+        let article = article.split("</article>").next().unwrap();
+        assert_eq!(article.contains(GROUP), granted, "{article}");
+        let count = format!("Raw operations: {}</p>", operations.len());
+        assert!(article.contains(&count), "{article}");
+
+        let edit = format!("/accounts/{account}/grants/{bot}");
+        let page = h.get(&session, &edit).await;
+        let listed = format!(r#"name="chat_id" value="{GROUP}""#);
+        assert_eq!(page.body.contains(&listed), granted, "{edit}");
+        let mut checked: Vec<&str> = page
+            .body
+            .split('<')
+            .filter(|tag| tag.contains(r#"name="operation""#) && tag.contains(" checked"))
+            .map(|tag| tag.split(r#"value=""#).nth(1).unwrap())
+            .map(|value| value.split('"').next().unwrap())
+            .collect();
+        checked.sort_unstable();
+        assert_eq!(checked, operations, "{edit}");
     }
 }
