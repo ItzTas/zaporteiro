@@ -77,7 +77,7 @@ CREATE INDEX delivery_log_logged_at ON delivery_log (logged_at);
 CREATE INDEX delivery_log_bot_logged_at ON delivery_log (bot, logged_at DESC);
 
 CREATE TABLE unmatched_events (
-    account text NOT NULL,
+    account text NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     chat_id text NOT NULL,
     last_seen timestamptz NOT NULL,
     count bigint NOT NULL,

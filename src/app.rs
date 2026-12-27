@@ -323,7 +323,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         clock.clone(),
         QueueSettings::default(),
     );
-    tokio::spawn(trim_delivery_log_hourly(
+    tokio::spawn(trim_activity_hourly(
         store.clone(),
         clock.clone(),
         config.delivery_log_retention,
@@ -355,16 +355,16 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     served
 }
 
-async fn trim_delivery_log_hourly(store: Arc<Store>, clock: Clock, retention: SignedDuration) {
+async fn trim_activity_hourly(store: Arc<Store>, clock: Clock, retention: SignedDuration) {
     let mut ticks = tokio::time::interval(LOG_TRIM_INTERVAL);
     loop {
         ticks.tick().await;
         let Ok(cutoff) = clock().checked_sub(retention) else {
-            tracing::warn!("delivery log not trimmed: the cutoff is out of range");
+            tracing::warn!("old activity not trimmed: the cutoff is out of range");
             continue;
         };
-        if let Err(error) = store.trim_delivery_log(cutoff).await {
-            tracing::warn!(%error, "could not trim the delivery log");
+        if let Err(error) = store.trim_activity(cutoff).await {
+            tracing::warn!(%error, "could not trim the old activity");
         }
     }
 }

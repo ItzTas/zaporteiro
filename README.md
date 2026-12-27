@@ -137,7 +137,7 @@ The router reads environment variables only. An empty value counts as unset.
 | `SECRETS_KEY` | yes | | 32 bytes in standard base64. |
 | `LISTEN_ADDR` | no | `0.0.0.0:8080` | IP address and port to listen on. |
 | `PUBLIC_BASE_URL` | no | | Checked to be an absolute URL. Nothing uses it yet. |
-| `DELIVERY_LOG_RETENTION_DAYS` | no | `7` | Days to keep the delivery log, at least 1. |
+| `DELIVERY_LOG_RETENTION_DAYS` | no | `7` | Days to keep the delivery log and the unmatched chats, at least 1. |
 | `RUST_LOG` | no | `info` | Log filter. Logs are JSON lines on standard output. |
 
 The router creates its tables at startup, so the database user needs the right to create them. It
@@ -319,6 +319,8 @@ and press **Add grant**. What a grant opens:
   operations**.
 
 **Activity** shows each bot's queue, the last deliveries and the chats whose events no bot received.
+The router removes a delivery from the log after `DELIVERY_LOG_RETENTION_DAYS`, and a chat once it
+has had no such event for as long. Deleting an account removes its chats from that list.
 
 ## Receiving deliveries
 

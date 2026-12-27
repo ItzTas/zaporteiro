@@ -45,7 +45,7 @@
 {% endfor %}
 <h2>Unmatched chats</h2>
 <p class="hint">Up to 50 chats per account, the one with the latest unmatched event first.</p>
-<p class="hint">An event is counted here when no enabled route covers its chat, when route conditions leave it out (for example the account's own messages, reactions or read receipts, on a route that takes only other people's messages), or when the routes that match it have no enabled bot that accepts this account's provider. So a chat listed here may have a route. It stays on the list after you add one.</p>
+<p class="hint">An event is counted here when no enabled route covers its chat, when route conditions leave it out (for example the account's own messages, reactions or read receipts, on a route that takes only other people's messages), or when the routes that match it have no enabled bot that accepts this account's provider. So a chat listed here may have a route. It stays on the list after you add one. A chat leaves the list once no event of it has been counted for as many days as the delivery log is kept.</p>
 <p class="hint">Not counted: events without a chat, events of a disabled account, and events that a route sends to an enabled bot without a delivery URL.</p>
 {% for section in sections %}
 {% include "unmatched.html" %}

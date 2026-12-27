@@ -613,7 +613,7 @@ async fn trim_removes_only_old_rows() {
         .await
         .unwrap();
 
-    let removed = store.trim_delivery_log(at(200)).await.unwrap();
+    let removed = store.trim_activity(at(200)).await.unwrap();
 
     assert_eq!(removed, 1);
     let left: BTreeSet<String> = store
@@ -631,7 +631,7 @@ async fn unmatched_counts_accumulate() {
     let Some(db) = TestDb::create().await else {
         return;
     };
-    let store = db.store().await;
+    let store = seeded(&db).await;
 
     store
         .record_unmatched(&account_id(), &chat(GROUP), at(100))
@@ -667,6 +667,63 @@ async fn unmatched_counts_accumulate() {
             .unwrap()
             .is_empty()
     );
+}
+
+async fn record(store: &Store, chat_id: &str, seconds: i64) {
+    store
+        .record_unmatched(&account_id(), &chat(chat_id), at(seconds))
+        .await
+        .unwrap();
+}
+
+async fn unmatched_chats(store: &Store) -> Vec<ChatId> {
+    let rows = store.unmatched(&account_id(), 10).await.unwrap();
+    rows.into_iter().map(|row| row.chat).collect()
+}
+
+#[tokio::test]
+async fn trim_removes_the_unmatched_chats_not_seen_since_the_cutoff() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    record(&store, "old@g.us", 100).await;
+    record(&store, "edge@g.us", 200).await;
+    record(&store, "back@g.us", 100).await;
+    record(&store, "back@g.us", 300).await;
+
+    let removed = store.trim_activity(at(200)).await.unwrap();
+
+    assert_eq!(removed, 1);
+    assert_eq!(
+        unmatched_chats(&store).await,
+        [chat("back@g.us"), chat("edge@g.us")]
+    );
+}
+
+#[tokio::test]
+async fn unmatched_counts_go_with_their_account() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    record(&store, GROUP, 100).await;
+
+    store.delete_account(&account_id()).await.unwrap();
+
+    assert!(unmatched_chats(&store).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_chat_of_a_deleted_account_is_not_counted() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = db.store().await;
+
+    record(&store, GROUP, 100).await;
+
+    assert!(unmatched_chats(&store).await.is_empty());
 }
 
 fn pair(lid: &str, phone: &str) -> LidPhone {

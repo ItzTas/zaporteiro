@@ -500,6 +500,8 @@ async fn an_unmatched_chat_may_have_a_route() {
          route that takes only other people's messages), or when the routes that match it have no enabled bot that accepts this \
          account's provider. So a chat listed here may have a route. It stays on the list after \
          you add one.",
+        "A chat leaves the list once no event of it has been counted for as many days as the \
+         delivery log is kept.",
         "Not counted: events without a chat, events of a disabled account, and events that a \
          route sends to an enabled bot without a delivery URL.",
     ] {
@@ -535,7 +537,6 @@ async fn activity_of_a_missing_bot_or_account_is_404() {
     };
     let session = h.log_in().await;
     h.log(delivered("gone", GROUP)).await;
-    h.unmatched("gone", GROUP, Timestamp::now()).await;
     let headers = [(COOKIE.as_str(), &*session.cookie), ("hx-request", "true")];
 
     for path in [

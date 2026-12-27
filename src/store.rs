@@ -601,14 +601,20 @@ impl Store {
             .await
     }
 
-    pub async fn trim_delivery_log(&self, older_than: Timestamp) -> Result<u64> {
+    pub async fn trim_activity(&self, older_than: Timestamp) -> Result<u64> {
         let cutoff = to_system_time(older_than)?;
         self.connections
             .call(async |client| {
-                let removed = client
+                let rows = client
                     .execute("DELETE FROM delivery_log WHERE logged_at < $1", &[&cutoff])
                     .await?;
-                Ok(removed)
+                let chats = client
+                    .execute(
+                        "DELETE FROM unmatched_events WHERE last_seen < $1",
+                        &[&cutoff],
+                    )
+                    .await?;
+                Ok(rows + chats)
             })
             .await
     }
@@ -625,7 +631,8 @@ impl Store {
                 client
                     .execute(
                         "INSERT INTO unmatched_events (account, chat_id, last_seen, count)
-                 VALUES ($1, $2, $3, 1)
+                 SELECT id, $2::text, $3::timestamptz, 1 FROM accounts WHERE id = $1
+                 FOR KEY SHARE
                  ON CONFLICT (account, chat_id) DO UPDATE SET
                      last_seen = GREATEST(unmatched_events.last_seen, EXCLUDED.last_seen),
                      count = unmatched_events.count + 1",
