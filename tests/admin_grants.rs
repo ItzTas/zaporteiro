@@ -466,6 +466,12 @@ async fn grants_page_shows_group_names() {
     );
     assert_eq!(calls.to("/api/group/list").len(), 1);
     assert_writers_disable_themselves(&cached, EDIT);
+    let picker = edit
+        .body
+        .split('<')
+        .find(|tag| tag.contains(r#"id="grant-chat-names""#))
+        .expect("the group picker loads the names");
+    assert!(picker.contains(r#"hx-sync="this""#), "{picker}");
 }
 
 #[tokio::test]
