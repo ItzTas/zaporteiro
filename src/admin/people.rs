@@ -1,13 +1,18 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::identity::{LidMap, is_lid, is_phone};
-use crate::model::{Account, ChatId};
+use crate::model::{Account, ChatId, ChatKind};
 use crate::provider::{AnyProvider, Provider};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Typed {
     Id(ChatId),
     Number(String),
+}
+
+pub(super) struct Note {
+    pub(super) numbers: Vec<String>,
+    pub(super) notices: Vec<String>,
 }
 
 pub(super) struct Resolved {
@@ -125,6 +130,36 @@ fn missing(id: &ChatId, lids: &LidMap) -> Option<Missing> {
         return Some(Missing::Lid);
     }
     (is_lid(&id.0) && lids.phone_of(id).is_none()).then_some(Missing::Number)
+}
+
+pub(super) fn notes(field: &str, lids: &LidMap, list: List) -> Note {
+    let people: Vec<ChatId> = field
+        .lines()
+        .map(str::trim)
+        .map(|line| ChatId(line.to_owned()))
+        .filter(|id| id.kind() == ChatKind::Direct && id.is_canonical())
+        .collect();
+    let numbers = people
+        .iter()
+        .filter_map(|lid| {
+            let phone = lids.phone_of(lid)?;
+            Some(format!("{} is {}", lid.0, shown(phone, lids)))
+        })
+        .collect();
+    Note {
+        numbers,
+        notices: notices(&people, lids, list),
+    }
+}
+
+pub(super) fn not_on_whatsapp(numbers: &[String]) -> String {
+    match numbers {
+        [number] => format!("{number} is not on WhatsApp. Check the number."),
+        numbers => format!(
+            "{} are not on WhatsApp. Check the numbers.",
+            numbers.join(", ")
+        ),
+    }
 }
 
 #[derive(Clone, Copy)]

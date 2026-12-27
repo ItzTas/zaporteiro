@@ -8,7 +8,7 @@ use crate::rules::{
 
 use super::chat_choice::{ChatChoice, ChoiceErrors, Chosen};
 use super::input::Choice;
-use super::people::{self, Resolved, Typed};
+use super::people::{self, Resolved, Typed, not_on_whatsapp};
 
 const PEOPLE_LIMIT: usize = 100;
 const TEXT_LIMIT: usize = 1000;
@@ -423,16 +423,6 @@ fn ids_of(people: &BTreeSet<Typed>, resolved: &Resolved) -> Result<BTreeSet<Chat
         return Err(not_on_whatsapp(&missing));
     }
     Ok(ids)
-}
-
-fn not_on_whatsapp(numbers: &[String]) -> String {
-    match numbers {
-        [number] => format!("{number} is not on WhatsApp. Check the number."),
-        numbers => format!(
-            "{} are not on WhatsApp. Check the numbers.",
-            numbers.join(", ")
-        ),
-    }
 }
 
 fn lines<'a>(ids: impl Iterator<Item = &'a ChatId>) -> String {

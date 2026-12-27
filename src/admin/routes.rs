@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Form};
 
 use crate::identity::LidMap;
-use crate::model::{Account, AccountId, Bot, BotId, ChatId, ChatKind, RouteId};
+use crate::model::{Account, AccountId, Bot, BotId, ChatId, RouteId};
 use crate::rules::{ChatMatcher, Conditions, Route, TextOp};
 use crate::store::NewRoute;
 
@@ -15,7 +15,7 @@ use super::auth::Session;
 use super::bots::format_name;
 use super::chats::{Group, Groups, listed};
 use super::gate::Writer;
-use super::people::{self, List};
+use super::people::{self, List, Note, notes};
 use super::picker::{Picker, cached_names, chat_title, load_names, picker};
 use super::route_form::{self, ACCOUNT_KINDS, Checked, EVENT_KINDS, Errors, RouteForm, name_of};
 use super::{
@@ -57,11 +57,6 @@ struct RoutesPage {
 struct SectionFragment {
     frame: Frame,
     section: Section,
-}
-
-struct Note {
-    numbers: Vec<String>,
-    notices: Vec<String>,
 }
 
 struct BotChoice {
@@ -455,26 +450,6 @@ fn route_page(
         warnings,
         unchecked: None,
         form,
-    }
-}
-
-fn notes(field: &str, lids: &LidMap, list: List) -> Note {
-    let people: Vec<ChatId> = field
-        .lines()
-        .map(str::trim)
-        .map(|line| ChatId(line.to_owned()))
-        .filter(|id| id.kind() == ChatKind::Direct && id.is_canonical())
-        .collect();
-    let numbers = people
-        .iter()
-        .filter_map(|lid| {
-            let phone = lids.phone_of(lid)?;
-            Some(format!("{} is {}", lid.0, people::shown(phone, lids)))
-        })
-        .collect();
-    Note {
-        numbers,
-        notices: people::notices(&people, lids, list),
     }
 }
 
