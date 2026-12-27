@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Activity</h1>
 <h2>Bots</h2>
-<p class="hint">Counted since the router started, or since the bot was last enabled or given a delivery URL. Waiting does not include the event being sent.</p>
+<p class="hint">Counted since the router started, or since the bot was last enabled or given a delivery URL. Changing the URL does not reset the counts. Waiting does not include the event being sent.</p>
 {% include "outcomes.html" %}
 {% for queue in queues %}
 <section class="card" aria-labelledby="queue-{{ queue.id }}">

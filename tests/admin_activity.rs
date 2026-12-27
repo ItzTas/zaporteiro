@@ -294,7 +294,7 @@ async fn activity_shows_dropped_events() {
     assert_says(
         &dropped.body,
         "Counted since the router started, or since the bot was last enabled or given a \
-         delivery URL.",
+         delivery URL. Changing the URL does not reset the counts.",
     );
 }
 
