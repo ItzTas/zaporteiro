@@ -365,7 +365,7 @@ fn row(bot: &Bot) -> Row {
     }
 }
 
-fn format_name(format: Format) -> String {
+pub(super) fn format_name(format: Format) -> String {
     let value = format.to_string();
     let named = FORMATS.iter().find(|(known, _)| *known == value);
     named.map_or(value, |(_, name)| (*name).to_owned())

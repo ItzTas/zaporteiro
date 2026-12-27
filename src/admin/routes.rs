@@ -12,6 +12,7 @@ use crate::rules::{ChatMatcher, Conditions, Route, TextOp};
 use crate::store::NewRoute;
 
 use super::auth::Session;
+use super::bots::format_name;
 use super::chats::{self, Group, Groups};
 use super::gate::Writer;
 use super::people::{self, List};
@@ -719,7 +720,9 @@ fn warnings(route: &Route, account: &Account, bots: &[Bot]) -> Vec<String> {
         .map(|bot| {
             format!(
                 "{} gets nothing from this route: its format is {}, and this account uses {}.",
-                bot.name, bot.format, account.provider
+                bot.name,
+                format_name(bot.format),
+                account.provider
             )
         });
     warnings.extend(conflicts);
@@ -799,7 +802,7 @@ mod tests {
 
     #[test]
     fn route_page_shows_format_conflict_warning() {
-        let warning = "Alpha bot gets nothing from this route: its format is raw:wuzapi, and this \
+        let warning = "Alpha bot gets nothing from this route: its format is Raw WuzAPI events, and this \
                        account uses test.";
 
         assert!(list_page(ProviderKind::Test).contains(warning));
