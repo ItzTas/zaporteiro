@@ -30,7 +30,7 @@ use zaporteiro::identity::{LidPhone, look_up_lids};
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
-use zaporteiro::provider::{LookupError, Provider, Providers};
+use zaporteiro::provider::{Provider, ProviderError, Providers};
 use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::{NewRoute, Store};
@@ -624,21 +624,21 @@ async fn a_lookup_reads_each_kind_of_provider_answer() {
             PHONE,
             (StatusCode::INTERNAL_SERVER_ERROR, String::new()),
             plain.clone(),
-            Err(LookupError::Status(500)),
+            Err(ProviderError::Status(500)),
         ),
         (
             "",
             PHONE,
             (StatusCode::UNAUTHORIZED, String::new()),
             plain.clone(),
-            Err(LookupError::Status(401)),
+            Err(ProviderError::Status(401)),
         ),
         (
             "",
             PHONE,
             (StatusCode::OK, "{".to_owned()),
             plain.clone(),
-            Err(LookupError::InvalidResponse),
+            Err(ProviderError::InvalidResponse),
         ),
         ("", PHONE, lid_answer(device_lid), plain.clone(), paired()),
         (
@@ -646,7 +646,7 @@ async fn a_lookup_reads_each_kind_of_provider_answer() {
             PHONE,
             lid_answer(PHONE),
             plain,
-            Err(LookupError::InvalidResponse),
+            Err(ProviderError::InvalidResponse),
         ),
         (
             "deep/prefix",

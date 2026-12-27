@@ -18,7 +18,7 @@ pub enum WebhookError {
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
-pub enum LookupError {
+pub enum ProviderError {
     #[error("timeout")]
     Timeout,
     #[error("connect")]
@@ -64,7 +64,7 @@ pub trait Provider {
         &self,
         account: &Account,
         phone: &ChatId,
-    ) -> impl Future<Output = Result<Option<LidPhone>, LookupError>> + Send;
+    ) -> impl Future<Output = Result<Option<LidPhone>, ProviderError>> + Send;
 }
 
 #[cfg(test)]
@@ -103,7 +103,7 @@ impl Provider for TestProvider {
         &self,
         _account: &Account,
         _phone: &ChatId,
-    ) -> Result<Option<LidPhone>, LookupError> {
+    ) -> Result<Option<LidPhone>, ProviderError> {
         Ok(None)
     }
 }
@@ -157,7 +157,7 @@ impl Provider for AnyProvider {
         &self,
         account: &Account,
         phone: &ChatId,
-    ) -> Result<Option<LidPhone>, LookupError> {
+    ) -> Result<Option<LidPhone>, ProviderError> {
         match self {
             AnyProvider::WuzApi(provider) => provider.lookup_lid(account, phone).await,
             #[cfg(test)]

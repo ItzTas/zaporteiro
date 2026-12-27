@@ -3,14 +3,15 @@ mod parse;
 use std::time::Duration;
 
 use axum::http::HeaderMap;
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, RequestBuilder, StatusCode, Url};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use crate::crypto;
 use crate::envelope::Envelope;
 use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
-use crate::provider::{Capabilities, LookupError, Provider, WebhookError};
+use crate::provider::{Capabilities, Provider, ProviderError, WebhookError};
 
 const SIGNATURE_HEADER: &str = "x-hmac-signature";
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -20,8 +21,8 @@ pub struct WuzApi {
 }
 
 #[derive(Deserialize)]
-struct LidAnswer {
-    data: LidData,
+struct Answer<T> {
+    data: T,
 }
 
 #[derive(Deserialize)]
@@ -33,13 +34,44 @@ impl WuzApi {
     pub fn new(client: Client) -> Self {
         Self { client }
     }
+
+    async fn call<T: DeserializeOwned>(
+        &self,
+        account: &Account,
+        request: RequestBuilder,
+        timeout: Duration,
+    ) -> Result<T, ProviderError> {
+        let response = request
+            .timeout(timeout)
+            .header("token", account.token.expose())
+            .send()
+            .await
+            .map_err(transport_error)?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(ProviderError::Status(status.as_u16()));
+        }
+        let body = response.bytes().await.map_err(transport_error)?;
+        serde_json::from_slice::<Answer<T>>(&body)
+            .map(|answer| answer.data)
+            .map_err(|_| ProviderError::InvalidResponse)
+    }
 }
 
-fn transport_error(error: reqwest::Error) -> LookupError {
+fn endpoint(account: &Account, path: &[&str]) -> Result<Url, ProviderError> {
+    let mut url = account.base_url.clone();
+    url.path_segments_mut()
+        .map_err(|()| ProviderError::InvalidBaseUrl)?
+        .pop_if_empty()
+        .extend(path);
+    Ok(url)
+}
+
+fn transport_error(error: reqwest::Error) -> ProviderError {
     match (error.is_timeout(), error.is_connect()) {
-        (true, _) => LookupError::Timeout,
-        (_, true) => LookupError::Connect,
-        _ => LookupError::Network,
+        (true, _) => ProviderError::Timeout,
+        (_, true) => ProviderError::Connect,
+        _ => ProviderError::Network,
     }
 }
 
@@ -84,32 +116,17 @@ impl Provider for WuzApi {
         &self,
         account: &Account,
         phone: &ChatId,
-    ) -> Result<Option<LidPhone>, LookupError> {
-        let mut url = account.base_url.clone();
-        url.path_segments_mut()
-            .map_err(|()| LookupError::InvalidBaseUrl)?
-            .pop_if_empty()
-            .extend(["user", "lid", &phone.0]);
-        let response = self
-            .client
-            .get(url)
-            .timeout(LOOKUP_TIMEOUT)
-            .header("token", account.token.expose())
-            .send()
-            .await
-            .map_err(transport_error)?;
-        let status = response.status();
-        if status == StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        if !status.is_success() {
-            return Err(LookupError::Status(status.as_u16()));
-        }
-        let body = response.bytes().await.map_err(transport_error)?;
-        let answer: LidAnswer =
-            serde_json::from_slice(&body).map_err(|_| LookupError::InvalidResponse)?;
-        LidPhone::new(&answer.data.lid, &phone.0)
+    ) -> Result<Option<LidPhone>, ProviderError> {
+        let url = endpoint(account, &["user", "lid", &phone.0])?;
+        let request = self.client.get(url);
+        let data: LidData = match self.call(account, request, LOOKUP_TIMEOUT).await {
+            Err(ProviderError::Status(status)) if status == StatusCode::NOT_FOUND.as_u16() => {
+                return Ok(None);
+            }
+            answer => answer?,
+        };
+        LidPhone::new(&data.lid, &phone.0)
             .map(Some)
-            .ok_or(LookupError::InvalidResponse)
+            .ok_or(ProviderError::InvalidResponse)
     }
 }
