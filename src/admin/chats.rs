@@ -112,7 +112,12 @@ pub(super) async fn load_names_of(
             (account.id, names)
         });
     }
-    Ok(loads.join_all().await.into_iter().collect())
+    let mut names = BTreeMap::new();
+    while let Some(loaded) = loads.join_next().await {
+        let (account, groups) = loaded?;
+        names.insert(account, groups);
+    }
+    Ok(names)
 }
 
 async fn fill(admin: &Admin, slot: &Slot, account: &Account) -> Groups {

@@ -166,8 +166,12 @@ async fn unmatched_of(
             rows.map(|rows| (id, rows))
         });
     }
-    let read = reads.join_all().await.into_iter();
-    Ok(read.collect::<Result<_, _>>()?)
+    let mut unmatched = HashMap::new();
+    while let Some(read) = reads.join_next().await {
+        let (id, rows) = read??;
+        unmatched.insert(id, rows);
+    }
+    Ok(unmatched)
 }
 
 fn queues(admin: &Admin, mut bots: Vec<Bot>) -> Vec<Queue> {
