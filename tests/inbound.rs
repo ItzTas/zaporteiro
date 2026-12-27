@@ -504,13 +504,26 @@ async fn refusals_do_not_wait_for_the_budget() {
     let Some(h) = Harness::start().await else {
         return;
     };
+    h.store
+        .upsert_account(&Account {
+            id: AccountId("off".to_owned()),
+            provider: ProviderKind::WuzApi,
+            base_url: "http://wuzapi.internal:8080".parse().unwrap(),
+            token: Secret::new("provider-token".to_owned()),
+            webhook_secret: webhook_secret(),
+            enabled: false,
+        })
+        .await
+        .unwrap();
     let server = paused_server(&h).await;
     let mut holder = declaring(server, Some(WEBHOOK_LIMIT)).await;
     holder.admitted().await;
 
+    let mut disabled = server.post("/webhooks/off", &[], Some(1)).await;
     let mut unknown = server.post("/webhooks/nobody", &[], Some(1)).await;
     let mut too_large = declaring(server, Some(WEBHOOK_LIMIT + 1)).await;
 
+    assert_eq!(disabled.answer().await.0, 404);
     assert_eq!(unknown.answer().await.0, 404);
     assert_eq!(too_large.answer().await.0, 413);
 }
