@@ -43,6 +43,13 @@ CREATE TABLE send_grants (
 
 CREATE UNIQUE INDEX send_grants_unique ON send_grants (bot, account, matcher, coalesce(chat_id, ''));
 
+CREATE TABLE raw_permissions (
+    bot text NOT NULL REFERENCES bots (id) ON DELETE CASCADE,
+    account text NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    operation text NOT NULL,
+    PRIMARY KEY (bot, account, operation)
+);
+
 CREATE TABLE lid_phones (
     account text NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     lid text NOT NULL,

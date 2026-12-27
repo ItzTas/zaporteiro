@@ -48,7 +48,7 @@ impl Snapshot {
         Self {
             accounts: HashMap::new(),
             bots: HashMap::new(),
-            rules: RuleSet::new(Vec::new(), Vec::new(), &[]),
+            rules: RuleSet::new(Vec::new(), Vec::new(), Vec::new(), &[]),
         }
     }
 

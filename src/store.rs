@@ -14,7 +14,10 @@ use crate::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ModelError, ProviderKind,
     RouteId,
 };
-use crate::rules::{ChatMatcher, CompiledConditions, Conditions, Route, RuleSet, SendGrant};
+use crate::rules::{
+    ChatMatcher, CompiledConditions, Conditions, RawOperation, RawPermission, Route, RuleSet,
+    SendGrant,
+};
 use crate::secret::Secret;
 
 const MIGRATIONS: &[(i32, &str)] = &[(1, include_str!("../sql/schema/00001_init.sql"))];
@@ -347,6 +350,37 @@ impl Store {
         Ok(())
     }
 
+    pub async fn raw_permissions(&self) -> Result<Vec<RawPermission>> {
+        let client = self.pool.get().await?;
+        read_raw_permissions(&**client).await
+    }
+
+    pub async fn set_raw_permission(&self, permission: &RawPermission) -> Result<()> {
+        let (bot, account) = (&permission.bot.0, &permission.account.0);
+        let operations: Vec<&str> = permission
+            .operations
+            .iter()
+            .map(|operation| operation.0.as_str())
+            .collect();
+        let mut client = self.pool.get().await?;
+        let tx = client.transaction().await?;
+        tx.execute("SELECT 1 FROM bots WHERE id = $1 FOR NO KEY UPDATE", &[bot])
+            .await?;
+        tx.execute(
+            "DELETE FROM raw_permissions WHERE bot = $1 AND account = $2",
+            &[bot, account],
+        )
+        .await?;
+        tx.execute(
+            "INSERT INTO raw_permissions (bot, account, operation)
+             SELECT $1, $2, unnest($3::text[])",
+            &[bot, account, &operations],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn load_routing(&self) -> Result<Routing> {
         let mut client = self.pool.get().await?;
         let tx = client
@@ -360,11 +394,12 @@ impl Store {
             self.read_bots(&*tx),
             read_routes(&*tx),
             read_grants(&*tx),
+            read_raw_permissions(&*tx),
             read_lid_phones(&*tx)
         );
         tx.commit().await?;
-        let (accounts, bots, routes, grants, pairs) = reads?;
-        let rules = RuleSet::new(routes, grants, &bots);
+        let (accounts, bots, routes, grants, raw_permissions, pairs) = reads?;
+        let rules = RuleSet::new(routes, grants, raw_permissions, &bots);
         Ok(Routing {
             accounts,
             bots,
@@ -557,6 +592,29 @@ async fn read_grants(client: &impl GenericClient) -> Result<Vec<SendGrant>> {
             })
         })
         .collect()
+}
+
+async fn read_raw_permissions(client: &impl GenericClient) -> Result<Vec<RawPermission>> {
+    let rows = client
+        .query(
+            "SELECT bot, account, array_agg(operation ORDER BY operation) AS operations
+             FROM raw_permissions
+             GROUP BY bot, account
+             ORDER BY bot, account",
+            &[],
+        )
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let operations: Vec<String> = row.get("operations");
+            RawPermission {
+                bot: BotId(row.get("bot")),
+                account: AccountId(row.get("account")),
+                operations: operations.into_iter().map(RawOperation).collect(),
+            }
+        })
+        .collect())
 }
 
 async fn read_lid_phones(client: &impl GenericClient) -> Result<Vec<(AccountId, LidPhone)>> {

@@ -12,7 +12,9 @@ use zaporteiro::identity::{LidMap, LidPhone};
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
-use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant, TextCondition, TextOp};
+use zaporteiro::rules::{
+    ChatMatcher, Conditions, RawOperation, RawPermission, SendGrant, TextCondition, TextOp,
+};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, NewRoute, Store};
 
@@ -324,6 +326,112 @@ async fn load_routing_reflects_writes() {
             .bots
             .is_empty()
     );
+}
+
+fn operations(names: &[&str]) -> BTreeSet<RawOperation> {
+    names
+        .iter()
+        .map(|name| RawOperation((*name).to_owned()))
+        .collect()
+}
+
+fn permission(bot: &str, names: &[&str]) -> RawPermission {
+    RawPermission {
+        bot: bot_id(bot),
+        account: account_id(),
+        operations: operations(names),
+    }
+}
+
+#[tokio::test]
+async fn raw_permission_round_trip() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let send = RawOperation("POST /chat/send/text".to_owned());
+    let alpha = permission("alpha", &["GET /group/list", "POST /chat/send/text"]);
+    let beta = permission("beta", &["GET /user/contacts"]);
+    store.set_raw_permission(&beta).await.unwrap();
+    store.set_raw_permission(&alpha).await.unwrap();
+
+    assert_eq!(
+        store.raw_permissions().await.unwrap(),
+        [alpha, beta.clone()]
+    );
+    let rules = store.load_routing().await.unwrap().rules;
+    assert!(rules.may_call_raw(&bot_id("alpha"), &account_id(), &send));
+    assert!(!rules.may_call_raw(&bot_id("beta"), &account_id(), &send));
+
+    let replaced = permission("alpha", &["GET /group/info"]);
+    store.set_raw_permission(&replaced).await.unwrap();
+
+    assert_eq!(
+        store.raw_permissions().await.unwrap(),
+        [replaced, beta.clone()]
+    );
+
+    store
+        .set_raw_permission(&permission("alpha", &[]))
+        .await
+        .unwrap();
+
+    assert_eq!(store.raw_permissions().await.unwrap(), [beta]);
+}
+
+#[tokio::test]
+async fn concurrent_raw_permission_writes_leave_one_of_the_sets() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let one = permission("alpha", &["GET /group/list"]);
+    let other = permission("alpha", &["GET /user/contacts"]);
+
+    for _ in 0..20 {
+        let (first, second) = tokio::join!(
+            store.set_raw_permission(&one),
+            store.set_raw_permission(&other)
+        );
+        first.unwrap();
+        second.unwrap();
+
+        let stored = store.raw_permissions().await.unwrap();
+
+        assert!(
+            stored == [one.clone()] || stored == [other.clone()],
+            "{stored:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn deleting_a_bot_removes_its_raw_permissions() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    for bot in ["alpha", "beta"] {
+        store
+            .set_raw_permission(&permission(bot, &["GET /group/list"]))
+            .await
+            .unwrap();
+    }
+
+    store.delete_bot(&bot_id("alpha")).await.unwrap();
+
+    assert_eq!(
+        store.raw_permissions().await.unwrap(),
+        [permission("beta", &["GET /group/list"])]
+    );
+
+    raw(&db)
+        .await
+        .execute("DELETE FROM accounts", &[])
+        .await
+        .unwrap();
+
+    assert!(store.raw_permissions().await.unwrap().is_empty());
 }
 
 #[tokio::test]

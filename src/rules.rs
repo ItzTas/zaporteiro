@@ -232,6 +232,16 @@ pub struct SendGrant {
     pub matcher: ChatMatcher,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RawOperation(pub String);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RawPermission {
+    pub bot: BotId,
+    pub account: AccountId,
+    pub operations: BTreeSet<RawOperation>,
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Targets {
     pub bots: BTreeSet<BotId>,
@@ -242,11 +252,17 @@ pub struct Targets {
 pub struct RuleSet {
     routes: HashMap<AccountId, Vec<Route>>,
     grants: HashMap<(BotId, AccountId), Vec<ChatMatcher>>,
+    raw_operations: HashMap<(BotId, AccountId), BTreeSet<RawOperation>>,
     formats: HashMap<BotId, Format>,
 }
 
 impl RuleSet {
-    pub fn new(routes: Vec<Route>, grants: Vec<SendGrant>, bots: &[Bot]) -> Self {
+    pub fn new(
+        routes: Vec<Route>,
+        grants: Vec<SendGrant>,
+        raw_permissions: Vec<RawPermission>,
+        bots: &[Bot],
+    ) -> Self {
         let formats: HashMap<BotId, Format> = bots
             .iter()
             .filter(|bot| bot.enabled)
@@ -269,9 +285,15 @@ impl RuleSet {
                 .or_default()
                 .push(grant.matcher);
         }
+        let raw_operations = raw_permissions
+            .into_iter()
+            .filter(|permission| formats.contains_key(&permission.bot))
+            .map(|permission| ((permission.bot, permission.account), permission.operations))
+            .collect();
         Self {
             routes: routes_by_account,
             grants: grants_by_key,
+            raw_operations,
             formats,
         }
     }
@@ -309,6 +331,12 @@ impl RuleSet {
 
     pub fn has_any_grant(&self, bot: &BotId, account: &AccountId) -> bool {
         !self.grants_of(bot, account).is_empty()
+    }
+
+    pub fn may_call_raw(&self, bot: &BotId, account: &AccountId, operation: &RawOperation) -> bool {
+        self.raw_operations
+            .get(&(bot.clone(), account.clone()))
+            .is_some_and(|operations| operations.contains(operation))
     }
 
     pub(crate) fn routes_of(&self, account: &AccountId) -> &[Route] {
@@ -426,7 +454,7 @@ mod tests {
     }
 
     fn rules(routes: Vec<Route>, bots: &[Bot]) -> RuleSet {
-        RuleSet::new(routes, Vec::new(), bots)
+        RuleSet::new(routes, Vec::new(), Vec::new(), bots)
     }
 
     fn bot_set(ids: &[&str]) -> BTreeSet<BotId> {
@@ -980,6 +1008,7 @@ mod tests {
         let rules = RuleSet::new(
             Vec::new(),
             grants,
+            Vec::new(),
             &bots(&["exact", "groups", "direct", "account"]),
         );
         let may = |bot: &str, target: &str| {
@@ -1014,7 +1043,7 @@ mod tests {
             account: account(),
             matcher: ChatMatcher::Account,
         }];
-        let rules = RuleSet::new(Vec::new(), grants, &bots(&["account", "none"]));
+        let rules = RuleSet::new(Vec::new(), grants, Vec::new(), &bots(&["account", "none"]));
         assert!(rules.has_any_grant(&bot_id("account"), &account()));
         assert!(!rules.has_any_grant(&bot_id("account"), &AccountId("other".to_owned())));
         assert!(!rules.has_any_grant(&bot_id("none"), &account()));
@@ -1027,9 +1056,38 @@ mod tests {
             account: account(),
             matcher: ChatMatcher::AllGroups,
         }];
-        let rules = RuleSet::new(Vec::new(), grants, &[bot("off", Format::Canonical, false)]);
+        let rules = RuleSet::new(
+            Vec::new(),
+            grants,
+            Vec::new(),
+            &[bot("off", Format::Canonical, false)],
+        );
         assert!(!rules.has_any_grant(&bot_id("off"), &account()));
         assert!(!rules.may_send(&bot_id("off"), &account(), &chat(GROUP), &LidMap::default()));
+    }
+
+    #[test]
+    fn raw_calls_need_the_operation_in_the_permission_of_that_account() {
+        let send = RawOperation("POST /chat/send/text".to_owned());
+        let list = RawOperation("GET /group/list".to_owned());
+        let permissions = ["a", "off"].map(|bot| RawPermission {
+            bot: bot_id(bot),
+            account: account(),
+            operations: BTreeSet::from([send.clone()]),
+        });
+        let registered = [
+            bot("a", Format::Canonical, true),
+            bot("b", Format::Canonical, true),
+            bot("off", Format::Canonical, false),
+        ];
+
+        let rules = RuleSet::new(Vec::new(), Vec::new(), permissions.into(), &registered);
+
+        assert!(rules.may_call_raw(&bot_id("a"), &account(), &send));
+        assert!(!rules.may_call_raw(&bot_id("a"), &account(), &list));
+        assert!(!rules.may_call_raw(&bot_id("a"), &AccountId("other".to_owned()), &send));
+        assert!(!rules.may_call_raw(&bot_id("b"), &account(), &send));
+        assert!(!rules.may_call_raw(&bot_id("off"), &account(), &send));
     }
 
     const LID: &str = "100000000000001@lid";
@@ -1110,7 +1168,7 @@ mod tests {
                 account: account(),
                 matcher: ChatMatcher::Chat(chat(granted)),
             };
-            let rules = RuleSet::new(Vec::new(), vec![grant], &bots(&["a"]));
+            let rules = RuleSet::new(Vec::new(), vec![grant], Vec::new(), &bots(&["a"]));
             let may = |lids: &LidMap| rules.may_send(&bot_id("a"), &account(), &chat(target), lids);
             assert!(may(&known()), "{granted}");
             assert!(!may(&LidMap::default()), "{granted}");

@@ -291,7 +291,7 @@ mod tests {
             account: account().id,
             matcher: ChatMatcher::AllGroups,
         };
-        RuleSet::new(Vec::new(), vec![grant], &[bot])
+        RuleSet::new(Vec::new(), vec![grant], Vec::new(), &[bot])
     }
 
     #[tokio::test]
