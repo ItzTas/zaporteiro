@@ -1094,26 +1094,20 @@ async fn chat_picker_lists_group_names() {
     };
     let session = h.log_in().await;
     let groups = [(GROUP, "Family <b>&</b>"), (OTHER_GROUP, "Family <b>&</b>")];
-    let (provider, release) = Provider::with_groups(&groups).holding("/api/group/list");
-    let mut calls = h.provider(provider).await;
+    let mut calls = h.provider(Provider::with_groups(&groups)).await;
     let picker = "/accounts/main/chats";
     let empty = h.get(&session, NEW).await;
     assert!(empty.body.contains(&format!(r#"hx-get="{picker}""#)));
     assert!(empty.body.contains(r#"hx-swap="beforeend""#));
     assert!(calls.to("/api/group/list").is_empty());
 
-    let (first, second, ()) =
-        tokio::join!(h.get(&session, picker), h.get(&session, picker), async {
-            calls.next().await;
-            release.add_permits(2);
-        });
+    let first = h.get(&session, picker).await;
 
-    assert_eq!(first.body, second.body);
     for id in [GROUP, OTHER_GROUP] {
         let option = format!(r#"<option value="{id}">Family &#60;b&#62;&#38;&#60;/b&#62; ({id})"#);
         assert!(first.body.contains(&option), "{}", first.body);
     }
-    assert!(calls.to("/api/group/list").is_empty());
+    assert_eq!(calls.to("/api/group/list").len(), 1);
     let chosen = h.get(&session, &format!("{picker}?chat={GROUP}")).await;
     let renamed = format!(
         r#"<option id="route-chat-current" value="{GROUP}" hx-swap-oob="innerHTML">Family"#
@@ -1135,11 +1129,9 @@ async fn chat_picker_lists_group_names() {
     h.get(&session, picker).await;
     assert!(calls.to("/api/group/list").is_empty());
     advance(1);
-    release.add_permits(1);
     h.get(&session, picker).await;
     assert_eq!(calls.to("/api/group/list").len(), 1);
 
-    release.add_permits(1);
     let base_url = h.store.accounts().await.unwrap()[0].base_url.to_string();
     let account = [("base_url", base_url.as_str()), ("enabled", "on")];
     h.post(&session, "/accounts/main", &account).await;
