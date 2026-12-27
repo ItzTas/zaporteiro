@@ -96,7 +96,7 @@ struct RoutePage {
     block_notes: Vec<Note>,
     bots: Vec<BotChoice>,
     warnings: Vec<String>,
-    unchecked: Vec<String>,
+    unchecked: Option<String>,
 }
 
 impl SectionPage for RoutePage {
@@ -298,7 +298,7 @@ async fn write(
     let bots: Vec<Bot> = applied.bots().cloned().collect();
     let form = RouteForm::of(&route);
     let mut page = route_page(&admin, account, Some(&route), &bots, form);
-    page.unchecked = unchecked;
+    page.unchecked = people::unchecked_notice(&unchecked);
     match target {
         Target::New(_) => created(page, &route.id),
         Target::Existing(_) => saved_section(page, "Route saved."),
@@ -494,7 +494,7 @@ fn route_page(
         block_notes,
         bots,
         warnings,
-        unchecked: Vec::new(),
+        unchecked: None,
         form,
     }
 }

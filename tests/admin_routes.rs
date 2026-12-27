@@ -808,7 +808,11 @@ async fn typed_number_is_saved_with_the_id_whatsapp_uses() {
     assert_eq!(allow, ids(&[LID, saved]));
     let block: Vec<ChatId> = conditions.sender_block.iter().cloned().collect();
     assert_eq!(block, ids(&[LID]));
-    assert!(!answer.body.contains("was not checked"), "{}", answer.body);
+    assert!(
+        !answer.body.contains("could not be checked"),
+        "{}",
+        answer.body
+    );
     let logs = logged();
     assert!(!logs.contains("5500"), "{logs}");
 }
@@ -868,13 +872,9 @@ async fn typed_number_is_saved_unchecked_when_the_provider_fails() {
         let answer = h.post(&session, CREATE, &fields).await;
 
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
-        assert!(
-            answer
-                .body
-                .contains("+5500000000000 was not checked with WhatsApp"),
-            "{}",
-            answer.body
-        );
+        let notice = "+5500000000000 could not be checked with WhatsApp, so this route may not \
+                      match it. Type the number again later to check it.";
+        assert!(answer.body.contains(notice), "{}", answer.body);
     }
 
     let routes = h.routes().await;
@@ -883,6 +883,39 @@ async fn typed_number_is_saved_unchecked_when_the_provider_fails() {
     let logs = logged();
     assert!(logs.contains("WARN"), "{logs}");
     assert!(!logs.contains("5500"), "{logs}");
+}
+
+#[tokio::test]
+async fn typing_an_unchecked_number_again_checks_it() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let _calls = h.provider(Provider::down()).await;
+    let fields = group_route(&[("sender_block", "+55 00 00000-0000\n+55 00 00000-0001")]);
+    let path = h.post(&session, CREATE, &fields).await;
+    let notice = "+5500000000000, +5500000000001 could not be checked with WhatsApp, so this \
+                  route may not match them. Type the numbers again later to check them.";
+    assert!(path.body.contains(notice), "{}", path.body);
+    let path = path.header("hx-push-url").to_owned();
+    let other = "5500900000001@s.whatsapp.net";
+    let users = [
+        ("+5500000000000", true, LID),
+        ("+5500000000001", true, other),
+    ];
+    let mut calls = h.provider(Provider::with_users(&users)).await;
+
+    let answer = h.post(&session, &path, &fields).await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert_eq!(calls.to("/api/user/check").len(), 1);
+    assert!(!answer.body.contains("could not be checked"));
+    let route = h.only_route().await;
+    let block = &route.conditions.source().sender_block;
+    assert_eq!(
+        block.iter().cloned().collect::<Vec<_>>(),
+        ids(&[LID, other])
+    );
 }
 
 #[tokio::test]
@@ -906,7 +939,7 @@ async fn a_waiting_provider_does_not_hold_other_writes() {
 
     assert_eq!(waiting.status, StatusCode::OK, "{}", waiting.body);
     assert!(
-        !waiting.body.contains("was not checked"),
+        !waiting.body.contains("could not be checked"),
         "{}",
         waiting.body
     );

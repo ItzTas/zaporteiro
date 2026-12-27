@@ -18,9 +18,9 @@
 <div id="route">
   <h1>{{ heading }}</h1>
   {% include "frame.html" %}
-  {% for number in unchecked %}
-  <p class="warning">{{ number }} was not checked with WhatsApp, because WuzAPI did not answer. It was saved as typed.</p>
-  {% endfor %}
+  {% if let Some(notice) = unchecked %}
+  <p class="warning">{{ notice }}</p>
+  {% endif %}
   {% for warning in warnings %}
   <p class="warning">{{ warning }}</p>
   {% endfor %}

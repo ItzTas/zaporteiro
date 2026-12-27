@@ -101,6 +101,19 @@ pub(super) fn shown(id: &ChatId, lids: &LidMap) -> String {
     }
 }
 
+pub(super) fn unchecked_notice(numbers: &[String]) -> Option<String> {
+    let (them, number) = match numbers.len() {
+        0 => return None,
+        1 => ("it", "number"),
+        _ => ("them", "numbers"),
+    };
+    Some(format!(
+        "{} could not be checked with WhatsApp, so this route may not match {them}. Type the \
+         {number} again later to check {them}.",
+        numbers.join(", ")
+    ))
+}
+
 #[derive(Clone, Copy)]
 enum Missing {
     Lid,
