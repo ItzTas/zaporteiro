@@ -1,0 +1,45 @@
+x-arcane:
+  urls:
+    - http://zaporteiro.lan
+
+services:
+  # WuzAPI's webhook URL is http://zaporteiro:8080/webhooks/<account>.
+  # In .env, put every value that contains $ (the argon2 hash does) in single quotes.
+  zaporteiro:
+    image: ghcr.io/itztas/zaporteiro:${ZAPORTEIRO_TAG:-latest}
+    container_name: zaporteiro
+    cpus: "1.0"
+    # Measured peak with large bodies, queues and answers at once: about 500 MiB. Idle: about 2 MiB.
+    mem_limit: 640m
+    pids_limit: 128
+    restart: unless-stopped
+    # A request in flight may need 30 s to be read and 30 s for WuzAPI, and the last save 5 s.
+    stop_grace_period: 70s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env
+    environment:
+      # The published port needs every interface, and the healthcheck port 8080, whatever .env says.
+      LISTEN_ADDR: 0.0.0.0:8080
+    ports:
+      - "127.0.0.1:8099:8080"
+    networks:
+      - default
+      - postgres
+    labels:
+      caddy: http://zaporteiro.lan
+      # WuzAPI and the bots use the Docker networks. A stranger on the LAN could otherwise hold the
+      # webhook body budget with stalled requests.
+      caddy.@internal.path: /webhooks/* /v1/*
+      caddy.respond: "@internal 404"
+      caddy.reverse_proxy: 127.0.0.1:8099
+
+networks:
+  # A bot without a database joins this one as an external network.
+  default:
+    name: zaporteiro
+  postgres:
+    external: true
