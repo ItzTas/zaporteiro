@@ -30,7 +30,7 @@ impl ConflictLimiter {
     }
 }
 
-pub async fn webhook(
+pub(crate) async fn webhook(
     State(state): State<AppState>,
     Path(account_id): Path<AccountId>,
     headers: HeaderMap,
