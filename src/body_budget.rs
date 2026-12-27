@@ -29,13 +29,15 @@ impl BodyBudget {
         request: Request,
     ) -> Result<(Bytes, OwnedSemaphorePermit), StatusCode> {
         let bytes = self.size_to_reserve(request.body().size_hint().upper())?;
-        let reservation = Arc::clone(&self.free)
+        let mut reservation = Arc::clone(&self.free)
             .acquire_many_owned(bytes)
             .await
             .expect("the budget is never closed");
         let body = timeout(READ_LIMIT, buffer(request.into_body(), bytes as usize))
             .await
             .map_err(|_| StatusCode::REQUEST_TIMEOUT)??;
+        let unused = reservation.num_permits() - body.len();
+        drop(reservation.split(unused));
         Ok((body, reservation))
     }
 
@@ -61,6 +63,7 @@ async fn buffer(mut body: Body, size: usize) -> Result<Bytes, StatusCode> {
         }
         buffer.extend_from_slice(&data);
     }
+    buffer.shrink_to_fit();
     Ok(buffer.into())
 }
 

@@ -36,6 +36,7 @@ use held_provider::holding_answers;
 use log_capture::{capture_logs, logged};
 use raw_client::{Client, Server};
 
+const API_LIMIT: usize = 64 * 1024 * 1024;
 const SEND_TEXT: &str = "POST /chat/send/text";
 
 const CHAT_OPERATIONS: [(&str, &str); 16] = [
@@ -1025,12 +1026,12 @@ async fn a_raw_call_holds_the_budget_until_wuzapi_answers() {
     h.permit(&[SEND_TEXT]).await;
     let server = Server::start(h.app.clone()).await;
     tokio::time::pause();
+    let body = json!({"Phone": GROUP, "Body": "hello there"}).to_string();
     let mut first = raw_client(server, "/chat/send/text", None).await;
     first.admitted().await;
-    first
-        .finish(&json!({"Phone": GROUP, "Body": "hello there"}).to_string())
-        .await;
-    let mut second = raw_client(server, "/chat/send/text", Some(1)).await;
+    first.finish(&body).await;
+    let rest = API_LIMIT - body.len();
+    let mut second = raw_client(server, "/chat/send/text", Some(rest + 1)).await;
     second.waiting().await;
     let mut unpermitted = raw_client(server, "/chat/send/image", Some(1)).await;
     assert_eq!(unpermitted.answer().await.0, 403);

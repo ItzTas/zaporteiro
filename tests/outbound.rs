@@ -1224,20 +1224,38 @@ async fn a_command_logs_the_bot_when_it_is_refused_after_its_body() {
 }
 
 #[tokio::test]
-async fn a_command_holds_its_reservation_until_the_provider_answers() {
+async fn a_command_holds_the_length_of_its_body_until_the_provider_answers() {
     let Some((_h, server, release)) = holding_provider().await else {
         return;
     };
+    let body = send_text(GROUP).to_string();
     let mut first = command_client(server, None).await;
     first.admitted().await;
-    first.finish(&send_text(GROUP).to_string()).await;
-    let mut second = command_client(server, Some(1)).await;
+    first.finish(&body).await;
+    let mut second = command_client(server, Some(API_LIMIT - body.len() + 1)).await;
     second.waiting().await;
 
     release.add_permits(1);
 
     assert_eq!(first.answer().await.0, 200);
     second.admitted().await;
+}
+
+#[tokio::test]
+async fn a_chunked_command_at_the_provider_leaves_the_rest_of_the_budget() {
+    let Some((_h, server, release)) = holding_provider().await else {
+        return;
+    };
+    let body = send_text(GROUP).to_string();
+    let mut first = command_client(server, None).await;
+    first.admitted().await;
+    first.finish(&body).await;
+
+    let mut second = command_client(server, Some(API_LIMIT - body.len())).await;
+
+    second.admitted().await;
+    release.add_permits(1);
+    assert_eq!(first.answer().await.0, 200);
 }
 
 #[tokio::test]
@@ -1248,7 +1266,7 @@ async fn a_client_that_leaves_during_the_provider_call_gives_its_reservation_bac
     let mut first = command_client(server, None).await;
     first.admitted().await;
     first.finish(&send_text(GROUP).to_string()).await;
-    let mut second = command_client(server, Some(1)).await;
+    let mut second = command_client(server, Some(API_LIMIT)).await;
     second.waiting().await;
     let start = Instant::now();
 
