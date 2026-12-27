@@ -1560,3 +1560,28 @@ async fn buttons_that_write_cannot_be_pressed_twice() {
         assert!(found > 0, "{path}");
     }
 }
+
+#[tokio::test]
+async fn no_two_elements_share_an_id() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let token = bot_fields("token", "Token", "", "canonical");
+    let signing = bot_fields("signing-secret", "Signing", "", "canonical");
+    h.post(&session, "/bots", &token).await;
+
+    let listed_with_secrets = h.post(&session, "/bots", &signing).await;
+
+    assert_eq!(listed_with_secrets.status, StatusCode::OK);
+    let mut ids: Vec<&str> = listed_with_secrets
+        .body
+        .split(" id=\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap())
+        .collect();
+    let all = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), all, "{}", listed_with_secrets.body);
+}

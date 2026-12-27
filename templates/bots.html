@@ -9,8 +9,8 @@
   {% if let Some(flash) = flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
   {% include "secrets.html" %}
   {% for bot in bots %}
-  <section class="card" aria-labelledby="bot-{{ bot.id }}">
-    <h2 id="bot-{{ bot.id }}"><a href="/bots/{{ bot.id }}">{{ bot.name }}</a></h2>
+  <section class="card" aria-labelledby="bot_{{ bot.id }}">
+    <h2 id="bot_{{ bot.id }}"><a href="/bots/{{ bot.id }}">{{ bot.name }}</a></h2>
     <dl>
       <dt>Id</dt>
       <dd><code>{{ bot.id }}</code></dd>
