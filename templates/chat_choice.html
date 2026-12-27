@@ -1,0 +1,17 @@
+{% import "fields.html" as field %}
+{% import "chat_picker.html" as chat_picker %}
+{% macro matchers(prefix, offered, error) %}
+    <fieldset id="{{ prefix }}-matcher"{{ field::invalid(prefix, "matcher", error) }}>
+      <legend>Which chats</legend>
+      {{ field::choices("matcher", "radio", offered) }}
+      {{ field::problem(prefix, "matcher", error) }}
+    </fieldset>
+{% endmacro %}
+{% macro one_chat(prefix, account, picker, typed, chat_error, typed_error, notes) %}
+      <fieldset>
+        <legend>Chat (only for One chat)</legend>
+        {{ chat_picker::select(prefix, account, picker, chat_error) }}
+        {% call field::text_field(prefix, "chat_typed", "Phone number or id", typed, "For a direct chat, or a chat that is not in the list.", typed_error) %}type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
+        {% include "people.html" %}
+      </fieldset>
+{% endmacro %}

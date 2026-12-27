@@ -1,12 +1,7 @@
 {% extends "layout.html" %}
 {% import "fields.html" as field %}
-{% import "chat_picker.html" as chat_picker %}
+{% import "chat_choice.html" as chat_choice %}
 {% block title %}{{ heading }}{% endblock %}
-{% macro choices(name, kind, offered) %}
-  {% for choice in offered %}
-  <label class="check"><input type="{{ kind }}" name="{{ name }}" value="{{ choice.value }}"{% if choice.chosen %} checked{% endif %}> {{ choice.label }}</label>
-  {% endfor %}
-{% endmacro %}
 {% macro people(name, label, value, hint, error) %}
   <label for="route-{{ name }}">{{ label }}</label>
   <textarea id="route-{{ name }}" name="{{ name }}" rows="3" autocapitalize="none" spellcheck="false"{{ field::invalid("route", name, error) }}>{{ value }}</textarea>
@@ -25,23 +20,13 @@
   {% endfor %}
   <form id="route-form" class="card" method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#route" hx-swap="outerHTML" hx-disabled-elt="find button">
     {{ field::rejected(form) }}
-    <fieldset id="route-matcher"{{ field::invalid("route", "matcher", form.errors.which.matcher) }}>
-      <legend>Which chats</legend>
-      {{ choices("matcher", "radio", form.matchers()) }}
-      {{ field::problem("route", "matcher", form.errors.which.matcher) }}
-    </fieldset>
+    {{ chat_choice::matchers("route", form.matchers(), form.errors.which.matcher) }}
     <fieldset class="chat-part">
       <legend>For chats (not used for Account events)</legend>
-      <fieldset>
-        <legend>Chat (only for One chat)</legend>
-        {{ chat_picker::select("route", account, picker, form.errors.which.chat) }}
-        {% call field::text_field("route", "chat_typed", "Phone number or id", form.which.chat_typed, "For a direct chat, or a chat that is not in the list.", form.errors.which.chat_typed) %}type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
-        {% let notes = chat_notes %}
-        {% include "people.html" %}
-      </fieldset>
+      {{ chat_choice::one_chat("route", account, picker, form.which.chat_typed, form.errors.which.chat, form.errors.which.chat_typed, chat_notes) }}
       <fieldset id="route-kinds"{{ field::invalid("route", "kinds", form.errors.kinds) }}>
         <legend>Events</legend>
-        {{ choices("kind", "checkbox", form.event_kinds()) }}
+        {{ field::choices("kind", "checkbox", form.event_kinds()) }}
         {{ field::problem("route", "kinds", form.errors.kinds) }}
       </fieldset>
       <fieldset>
@@ -70,7 +55,7 @@
     </fieldset>
     <fieldset id="route-account_kinds" class="account-part"{{ field::invalid("route", "account_kinds", form.errors.account_kinds) }}>
       <legend>Which account events (only for Account events)</legend>
-      {{ choices("account_kind", "checkbox", form.account_events()) }}
+      {{ field::choices("account_kind", "checkbox", form.account_events()) }}
       {{ field::problem("route", "account_kinds", form.errors.account_kinds) }}
     </fieldset>
     <fieldset id="route-bots"{{ field::invalid("route", "bots", form.errors.bots) }}>

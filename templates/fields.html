@@ -28,3 +28,8 @@
 {% macro checkbox(name, label, checked) %}
   <label class="check"><input type="checkbox" name="{{ name }}"{% if checked %} checked{% endif %}> {{ label }}</label>
 {% endmacro %}
+{% macro choices(name, kind, offered) %}
+  {% for choice in offered %}
+  <label class="check"><input type="{{ kind }}" name="{{ name }}" value="{{ choice.value }}"{% if choice.chosen %} checked{% endif %}> {{ choice.label }}</label>
+  {% endfor %}
+{% endmacro %}
