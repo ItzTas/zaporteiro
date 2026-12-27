@@ -45,7 +45,7 @@ const OTHER_PHONE: &str = "5500000000001@s.whatsapp.net";
 const LID: &str = "100000000000000@lid";
 const TOKEN: &str = "alpha-token";
 
-type Answer = fn(&str) -> (StatusCode, String);
+type Answer = fn(&str, &str) -> (StatusCode, String);
 
 fn success(data: Value) -> (StatusCode, String) {
     let body = json!({"code": 200, "success": true, "data": data});
@@ -97,7 +97,14 @@ fn group_result(id: &str) -> Value {
     })
 }
 
-fn wuzapi(path: &str) -> (StatusCode, String) {
+fn reacted(body: &str) -> (StatusCode, String) {
+    let request: Value = serde_json::from_str(body).unwrap();
+    let target = request["Id"].as_str().unwrap();
+    let id = target.strip_prefix("me:").unwrap_or(target);
+    success(json!({"Details": "Sent", "Timestamp": 1700000000, "Id": id}))
+}
+
+fn wuzapi(path: &str, body: &str) -> (StatusCode, String) {
     match path {
         "/api/group/info" => success(group(GROUP)),
         "/api/group/list" => success(json!({"Groups": [group(GROUP), group(OTHER_GROUP)]})),
@@ -107,7 +114,8 @@ fn wuzapi(path: &str) -> (StatusCode, String) {
             "Mimetype": "image/png",
             "Data": "data:image/png;base64,aGVsbG8="
         })),
-        path if path.starts_with("/api/chat/send") || path == "/api/chat/react" => {
+        "/api/chat/react" => reacted(body),
+        path if path.starts_with("/api/chat/send") => {
             success(json!({"Details": "Sent", "Timestamp": 1700000000, "Id": "3EB0SENT"}))
         }
         _ => success(json!({"Details": "Done"})),
@@ -154,7 +162,9 @@ impl Harness {
     async fn answering(answer: Answer) -> Option<Self> {
         let db = TestDb::create().await?;
         let store = Arc::new(db.store().await);
-        let respond = move |path: &str| -> Ready<(StatusCode, String)> { ready(answer(path)) };
+        let respond = move |path: &str, body: &str| -> Ready<(StatusCode, String)> {
+            ready(answer(path, body))
+        };
         let (base_url, requests) = FakeWuzApiServer::start(respond).await;
         store
             .upsert_account(&account("main", base_url.clone()))
@@ -826,7 +836,7 @@ async fn send_reaction_names_the_author_of_the_target() {
     for (reaction, expected) in cases {
         let answer = h.succeeds(json!({"sendReaction": reaction})).await;
 
-        assert_eq!(answer, json!({"sendReaction": {"messageId": "3EB0SENT"}}));
+        assert_eq!(answer, json!({"sendReaction": {}}));
         assert_eq!(h.posted("/chat/react"), expected);
     }
 }
@@ -891,7 +901,7 @@ async fn list_groups_is_filtered_to_granted_chats() {
 
 #[tokio::test]
 async fn list_groups_of_an_account_in_no_group_is_empty() {
-    let Some(mut h) = Harness::answering(|_| success(json!({"Groups": null}))).await else {
+    let Some(mut h) = Harness::answering(|_, _| success(json!({"Groups": null}))).await else {
         return;
     };
     h.grant(GROUP).await;
@@ -1003,18 +1013,18 @@ async fn download_media_sends_the_reference_to_the_route_of_its_kind() {
     }
 }
 
-fn failing(_path: &str) -> (StatusCode, String) {
+fn failing(_path: &str, _body: &str) -> (StatusCode, String) {
     let error = "leaked provider-token 5500000000000 hello there";
     let body = json!({"code": 500, "success": false, "error": error});
     (StatusCode::INTERNAL_SERVER_ERROR, body.to_string())
 }
 
-fn refusing(path: &str) -> (StatusCode, String) {
-    (StatusCode::BAD_REQUEST, failing(path).1)
+fn refusing(path: &str, body: &str) -> (StatusCode, String) {
+    (StatusCode::BAD_REQUEST, failing(path, body).1)
 }
 
-fn unreadable(path: &str) -> (StatusCode, String) {
-    (StatusCode::OK, failing(path).1)
+fn unreadable(path: &str, body: &str) -> (StatusCode, String) {
+    (StatusCode::OK, failing(path, body).1)
 }
 
 #[tokio::test]

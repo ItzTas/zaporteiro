@@ -11,7 +11,7 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 type Answer = Pin<Box<dyn Future<Output = (StatusCode, String)> + Send>>;
-type Respond = Box<dyn Fn(&str) -> Answer + Send + Sync>;
+type Respond = Box<dyn Fn(&str, &str) -> Answer + Send + Sync>;
 
 struct ServerState {
     respond: Respond,
@@ -22,7 +22,7 @@ pub struct FakeWuzApiServer;
 
 impl FakeWuzApiServer {
     pub async fn start<A>(
-        respond: impl Fn(&str) -> A + Send + Sync + 'static,
+        respond: impl Fn(&str, &str) -> A + Send + Sync + 'static,
     ) -> (Url, UnboundedReceiver<Request<String>>)
     where
         A: Future<Output = (StatusCode, String)> + Send + 'static,
@@ -35,7 +35,7 @@ impl FakeWuzApiServer {
             .parse()
             .unwrap();
         let state = Arc::new(ServerState {
-            respond: Box::new(move |path| Box::pin(respond(path))),
+            respond: Box::new(move |path, body| Box::pin(respond(path, body))),
             received,
         });
         let app = Router::new().fallback(handle).with_state(state);
@@ -50,7 +50,7 @@ async fn handle(State(state): State<Arc<ServerState>>, request: Request) -> (Sta
         .await
         .expect("read the request body");
     let body = String::from_utf8(body.to_vec()).expect("the request body is text");
-    let answer = (state.respond)(head.uri.path());
+    let answer = (state.respond)(head.uri.path(), &body);
     let _ = state.received.send(Request::from_parts(head, body));
     answer.await
 }

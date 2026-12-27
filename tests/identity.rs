@@ -360,7 +360,7 @@ async fn rule_phone_is_looked_up_after_reload() {
     let [chat, blocked, allowed, granted] =
         [0, 1, 2, 3].map(|last| format!("550000000000{last}@s.whatsapp.net"));
     let known = lookup_path(&chat);
-    let (base_url, mut lookups) = FakeWuzApiServer::start(move |path| {
+    let (base_url, mut lookups) = FakeWuzApiServer::start(move |path, _| {
         ready(match path == known {
             true => lid_answer(FIRST_LID),
             false => (StatusCode::NOT_FOUND, String::new()),
@@ -419,7 +419,7 @@ async fn lookup_failure_does_not_stop_reload_or_webhooks() {
         return;
     };
     capture_logs();
-    let (base_url, mut lookups) = FakeWuzApiServer::start(|_| pending()).await;
+    let (base_url, mut lookups) = FakeWuzApiServer::start(|_, _| pending()).await;
     h.store
         .upsert_account(&Account {
             base_url,
@@ -469,7 +469,7 @@ async fn a_looked_up_pair_does_not_replace_one_an_event_taught_meanwhile() {
     let release = Arc::new(Notify::new());
     let held = lookup_path(PHONE);
     let released = release.clone();
-    let (base_url, mut lookups) = FakeWuzApiServer::start(move |path| {
+    let (base_url, mut lookups) = FakeWuzApiServer::start(move |path, _| {
         let answer = match path == held {
             true => lid_answer(FIRST_LID),
             false => (StatusCode::NOT_FOUND, String::new()),
@@ -642,7 +642,8 @@ async fn a_lookup_reads_each_kind_of_provider_answer() {
     let wuzapi = providers.for_kind(ProviderKind::WuzApi);
 
     for (prefix, phone, answer, path, expected) in cases {
-        let (base_url, mut lookups) = FakeWuzApiServer::start(move |_| ready(answer.clone())).await;
+        let (base_url, mut lookups) =
+            FakeWuzApiServer::start(move |_, _| ready(answer.clone())).await;
         let account = Account {
             base_url: base_url.join(prefix).unwrap(),
             ..account("main")

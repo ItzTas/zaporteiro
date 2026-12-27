@@ -182,12 +182,9 @@ impl WuzApi {
         if !command.target_from_me && !command.target_sender_id.is_empty() {
             body["Participant"] = command.target_sender_id.as_str().into();
         }
-        let sent: Sent = self
-            .post(account, &["chat", "react"], body, COMMAND_TIMEOUT)
+        self.post::<IgnoredAny>(account, &["chat", "react"], body, COMMAND_TIMEOUT)
             .await?;
-        Ok(Outcome::SendReaction(v1::send_reaction::Result {
-            message_id: sent.id,
-        }))
+        Ok(Outcome::SendReaction(v1::send_reaction::Result {}))
     }
 
     async fn set_presence(
@@ -253,7 +250,7 @@ impl WuzApi {
         self.post::<IgnoredAny>(account, &path, body, COMMAND_TIMEOUT)
             .await?;
         Ok(Outcome::UpdateParticipants(
-            v1::update_participants::Result::default(),
+            v1::update_participants::Result {},
         ))
     }
 

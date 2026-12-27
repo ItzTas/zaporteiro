@@ -1332,7 +1332,6 @@ func (x *SendMedia_Result) GetTimestamp() *timestamppb.Timestamp {
 
 type SendReaction_Result struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1365,13 +1364,6 @@ func (x *SendReaction_Result) ProtoReflect() protoreflect.Message {
 // Deprecated: Use SendReaction_Result.ProtoReflect.Descriptor instead.
 func (*SendReaction_Result) Descriptor() ([]byte, []int) {
 	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{2, 0}
-}
-
-func (x *SendReaction_Result) GetMessageId() string {
-	if x != nil {
-		return x.MessageId
-	}
-	return ""
 }
 
 type SetPresence_Result struct {
@@ -1532,7 +1524,6 @@ func (x *ListGroups_Result) GetGroups() []*GetGroupInfo_Result {
 
 type UpdateParticipants_Result struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	FailedIds     []string               `protobuf:"bytes,1,rep,name=failed_ids,json=failedIds,proto3" json:"failed_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1565,13 +1556,6 @@ func (x *UpdateParticipants_Result) ProtoReflect() protoreflect.Message {
 // Deprecated: Use UpdateParticipants_Result.ProtoReflect.Descriptor instead.
 func (*UpdateParticipants_Result) Descriptor() ([]byte, []int) {
 	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{6, 0}
-}
-
-func (x *UpdateParticipants_Result) GetFailedIds() []string {
-	if x != nil {
-		return x.FailedIds
-	}
-	return nil
 }
 
 type GetUserInfo_Result struct {
@@ -1749,16 +1733,14 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x128\n" +
-	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xf2\x01\n" +
+	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xd3\x01\n" +
 	"\fSendReaction\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12*\n" +
 	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12(\n" +
 	"\x10target_sender_id\x18\x03 \x01(\tR\x0etargetSenderId\x12$\n" +
 	"\x0etarget_from_me\x18\x04 \x01(\bR\ftargetFromMe\x12\x14\n" +
-	"\x05emoji\x18\x05 \x01(\tR\x05emoji\x1a'\n" +
-	"\x06Result\x12\x1d\n" +
-	"\n" +
-	"message_id\x18\x01 \x01(\tR\tmessageId\"t\n" +
+	"\x05emoji\x18\x05 \x01(\tR\x05emoji\x1a\b\n" +
+	"\x06Result\"t\n" +
 	"\vSetPresence\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x122\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1c.zaporteiro.v1.PresenceStateR\x05state\x1a\b\n" +
@@ -1774,14 +1756,12 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"ListGroups\x1aD\n" +
 	"\x06Result\x12:\n" +
-	"\x06groups\x18\x01 \x03(\v2\".zaporteiro.v1.GetGroupInfo.ResultR\x06groups\"\xc9\x01\n" +
+	"\x06groups\x18\x01 \x03(\v2\".zaporteiro.v1.GetGroupInfo.ResultR\x06groups\"\xaa\x01\n" +
 	"\x12UpdateParticipants\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x128\n" +
 	"\x06action\x18\x02 \x01(\x0e2 .zaporteiro.v1.ParticipantActionR\x06action\x12'\n" +
-	"\x0fparticipant_ids\x18\x03 \x03(\tR\x0eparticipantIds\x1a'\n" +
-	"\x06Result\x12\x1d\n" +
-	"\n" +
-	"failed_ids\x18\x01 \x03(\tR\tfailedIds\"\x87\x01\n" +
+	"\x0fparticipant_ids\x18\x03 \x03(\tR\x0eparticipantIds\x1a\b\n" +
+	"\x06Result\"\x87\x01\n" +
 	"\vGetUserInfo\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x1aO\n" +
 	"\x06Result\x12-\n" +

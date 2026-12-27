@@ -385,11 +385,8 @@ pub struct SendReaction {
 }
 /// Nested message and enum types in `SendReaction`.
 pub mod send_reaction {
-    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-    pub struct Result {
-        #[prost(string, tag = "1")]
-        pub message_id: ::prost::alloc::string::String,
-    }
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct Result {}
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SetPresence {
@@ -445,11 +442,8 @@ pub struct UpdateParticipants {
 }
 /// Nested message and enum types in `UpdateParticipants`.
 pub mod update_participants {
-    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
-    pub struct Result {
-        #[prost(string, repeated, tag = "1")]
-        pub failed_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
-    }
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct Result {}
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GetUserInfo {
@@ -5160,14 +5154,8 @@ impl serde::Serialize for send_reaction::Result {
         S: serde::Serializer,
     {
         use serde::ser::SerializeStruct;
-        let mut len = 0;
-        if !self.message_id.is_empty() {
-            len += 1;
-        }
-        let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.SendReaction.Result", len)?;
-        if !self.message_id.is_empty() {
-            struct_ser.serialize_field("messageId", &self.message_id)?;
-        }
+        let len = 0;
+        let struct_ser = serializer.serialize_struct("zaporteiro.v1.SendReaction.Result", len)?;
         struct_ser.end()
     }
 }
@@ -5178,13 +5166,10 @@ impl<'de> serde::Deserialize<'de> for send_reaction::Result {
         D: serde::Deserializer<'de>,
     {
         const FIELDS: &[&str] = &[
-            "message_id",
-            "messageId",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
-            MessageId,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -5205,10 +5190,7 @@ impl<'de> serde::Deserialize<'de> for send_reaction::Result {
                     where
                         E: serde::de::Error,
                     {
-                        match value {
-                            "messageId" | "message_id" => Ok(GeneratedField::MessageId),
-                            _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
-                        }
+                            Err(serde::de::Error::unknown_field(value, FIELDS))
                     }
                 }
                 deserializer.deserialize_identifier(GeneratedVisitor)
@@ -5226,19 +5208,10 @@ impl<'de> serde::Deserialize<'de> for send_reaction::Result {
                 where
                     V: serde::de::MapAccess<'de>,
             {
-                let mut message_id__ = None;
-                while let Some(k) = map_.next_key()? {
-                    match k {
-                        GeneratedField::MessageId => {
-                            if message_id__.is_some() {
-                                return Err(serde::de::Error::duplicate_field("messageId"));
-                            }
-                            message_id__ = Some(map_.next_value()?);
-                        }
-                    }
+                while map_.next_key::<GeneratedField>()?.is_some() {
+                    let _ = map_.next_value::<serde::de::IgnoredAny>()?;
                 }
                 Ok(send_reaction::Result {
-                    message_id: message_id__.unwrap_or_default(),
                 })
             }
         }
@@ -5940,14 +5913,8 @@ impl serde::Serialize for update_participants::Result {
         S: serde::Serializer,
     {
         use serde::ser::SerializeStruct;
-        let mut len = 0;
-        if !self.failed_ids.is_empty() {
-            len += 1;
-        }
-        let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.UpdateParticipants.Result", len)?;
-        if !self.failed_ids.is_empty() {
-            struct_ser.serialize_field("failedIds", &self.failed_ids)?;
-        }
+        let len = 0;
+        let struct_ser = serializer.serialize_struct("zaporteiro.v1.UpdateParticipants.Result", len)?;
         struct_ser.end()
     }
 }
@@ -5958,13 +5925,10 @@ impl<'de> serde::Deserialize<'de> for update_participants::Result {
         D: serde::Deserializer<'de>,
     {
         const FIELDS: &[&str] = &[
-            "failed_ids",
-            "failedIds",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
-            FailedIds,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -5985,10 +5949,7 @@ impl<'de> serde::Deserialize<'de> for update_participants::Result {
                     where
                         E: serde::de::Error,
                     {
-                        match value {
-                            "failedIds" | "failed_ids" => Ok(GeneratedField::FailedIds),
-                            _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
-                        }
+                            Err(serde::de::Error::unknown_field(value, FIELDS))
                     }
                 }
                 deserializer.deserialize_identifier(GeneratedVisitor)
@@ -6006,19 +5967,10 @@ impl<'de> serde::Deserialize<'de> for update_participants::Result {
                 where
                     V: serde::de::MapAccess<'de>,
             {
-                let mut failed_ids__ = None;
-                while let Some(k) = map_.next_key()? {
-                    match k {
-                        GeneratedField::FailedIds => {
-                            if failed_ids__.is_some() {
-                                return Err(serde::de::Error::duplicate_field("failedIds"));
-                            }
-                            failed_ids__ = Some(map_.next_value()?);
-                        }
-                    }
+                while map_.next_key::<GeneratedField>()?.is_some() {
+                    let _ = map_.next_value::<serde::de::IgnoredAny>()?;
                 }
                 Ok(update_participants::Result {
-                    failed_ids: failed_ids__.unwrap_or_default(),
                 })
             }
         }

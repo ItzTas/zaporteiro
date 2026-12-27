@@ -55,9 +55,7 @@ message SendMedia {
 }
 
 message SendReaction {
-  message Result {
-    string message_id = 1;
-  }
+  message Result {}
 
   Chat chat = 1;
   string target_message_id = 2;
@@ -92,9 +90,7 @@ message ListGroups {
 }
 
 message UpdateParticipants {
-  message Result {
-    repeated string failed_ids = 1;
-  }
+  message Result {}
 
   Chat chat = 1;
   ParticipantAction action = 2;
