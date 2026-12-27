@@ -50,6 +50,10 @@ impl ChatId {
             .map_or(ChatKind::Other, |(_, kind)| *kind)
     }
 
+    pub(crate) fn is_person(&self) -> bool {
+        self.kind() == ChatKind::Direct && self.is_canonical()
+    }
+
     pub fn is_canonical(&self) -> bool {
         let digits =
             |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());

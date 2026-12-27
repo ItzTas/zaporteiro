@@ -100,6 +100,12 @@ pub trait Provider {
         phone: &ChatId,
     ) -> impl Future<Output = Result<Option<LidPhone>, ProviderError>> + Send;
 
+    fn find_people(
+        &self,
+        account: &Account,
+        numbers: &[String],
+    ) -> impl Future<Output = Result<Vec<Option<ChatId>>, ProviderError>> + Send;
+
     fn connection(
         &self,
         account: &Account,
@@ -168,6 +174,14 @@ impl Provider for TestProvider {
         _phone: &ChatId,
     ) -> Result<Option<LidPhone>, ProviderError> {
         Ok(None)
+    }
+
+    async fn find_people(
+        &self,
+        _account: &Account,
+        _numbers: &[String],
+    ) -> Result<Vec<Option<ChatId>>, ProviderError> {
+        Err(ProviderError::InvalidResponse)
     }
 
     async fn connection(&self, _account: &Account) -> Result<Connection, ProviderError> {
@@ -248,6 +262,18 @@ impl Provider for AnyProvider {
             AnyProvider::WuzApi(provider) => provider.lookup_lid(account, phone).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.lookup_lid(account, phone).await,
+        }
+    }
+
+    async fn find_people(
+        &self,
+        account: &Account,
+        numbers: &[String],
+    ) -> Result<Vec<Option<ChatId>>, ProviderError> {
+        match self {
+            AnyProvider::WuzApi(provider) => provider.find_people(account, numbers).await,
+            #[cfg(test)]
+            AnyProvider::Test(provider) => provider.find_people(account, numbers).await,
         }
     }
 

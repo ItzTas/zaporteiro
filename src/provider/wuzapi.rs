@@ -11,12 +11,13 @@ use axum::http::{HeaderMap, Method};
 use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::json;
 
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
 use crate::crypto;
 use crate::envelope::Envelope;
-use crate::identity::LidPhone;
+use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ProviderKind};
 use crate::provider::{
     Capabilities, Connection, ExecuteError, Provider, ProviderError, RawAnswer, WebhookError,
@@ -92,6 +93,47 @@ impl WuzApi {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct CheckedUsers {
+    users: Vec<CheckedUser>,
+}
+
+#[derive(Deserialize)]
+struct CheckedUser {
+    #[serde(rename = "Query")]
+    query: String,
+    #[serde(rename = "IsInWhatsapp")]
+    is_in_whatsapp: bool,
+    #[serde(rename = "JID", default)]
+    jid: String,
+}
+
+fn matched(
+    numbers: &[String],
+    users: &[CheckedUser],
+) -> Result<Vec<Option<ChatId>>, ProviderError> {
+    numbers.iter().map(|number| person(number, users)).collect()
+}
+
+fn person(number: &str, users: &[CheckedUser]) -> Result<Option<ChatId>, ProviderError> {
+    let user = users
+        .iter()
+        .find(|user| digits(&user.query) == number)
+        .ok_or(ProviderError::InvalidResponse)?;
+    if !user.is_in_whatsapp {
+        return Ok(None);
+    }
+    Some(ChatId(without_device(&user.jid)))
+        .filter(ChatId::is_person)
+        .map(Some)
+        .ok_or(ProviderError::InvalidResponse)
+}
+
+fn digits(text: &str) -> String {
+    text.chars().filter(char::is_ascii_digit).collect()
+}
+
 fn endpoint(account: &Account, path: &[&str]) -> Result<Url, ProviderError> {
     let mut url = account.base_url.clone();
     url.path_segments_mut()
@@ -164,6 +206,21 @@ impl Provider for WuzApi {
             .ok_or(ProviderError::InvalidResponse)
     }
 
+    async fn find_people(
+        &self,
+        account: &Account,
+        numbers: &[String],
+    ) -> Result<Vec<Option<ChatId>>, ProviderError> {
+        let phones: Vec<String> = numbers.iter().map(|number| format!("+{number}")).collect();
+        let request = self
+            .client
+            .post(endpoint(account, &["user", "check"])?)
+            .header(CONTENT_TYPE, "application/json")
+            .body(json!({ "Phone": phones }).to_string());
+        let data: CheckedUsers = self.call(account, request, LOOKUP_TIMEOUT).await?;
+        matched(numbers, &data.users)
+    }
+
     async fn connection(&self, account: &Account) -> Result<Connection, ProviderError> {
         let request = self.client.get(endpoint(account, &["session", "status"])?);
         let data: SessionData = self.call(account, request, self.timeouts.command).await?;
@@ -207,5 +264,52 @@ impl Provider for WuzApi {
             content_type,
             body,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn user(query: &str, found: bool, jid: &str) -> CheckedUser {
+        CheckedUser {
+            query: query.to_owned(),
+            is_in_whatsapp: found,
+            jid: jid.to_owned(),
+        }
+    }
+
+    fn people(users: Vec<CheckedUser>) -> Result<Vec<Option<ChatId>>, ProviderError> {
+        let numbers = ["5500000000000".to_owned(), "5500000000001".to_owned()];
+        matched(&numbers, &users)
+    }
+
+    #[test]
+    fn people_are_matched_by_the_digits_of_the_query() {
+        let found = people(vec![
+            user("+55 (00) 00000-0001", false, ""),
+            user("+5500000000000", true, "100000000000000:3@lid"),
+        ]);
+
+        let lid = ChatId("100000000000000@lid".to_owned());
+        assert_eq!(found, Ok(vec![Some(lid), None]));
+    }
+
+    #[test]
+    fn an_answer_that_misses_a_number_or_has_no_person_is_invalid() {
+        let other = user("+5500000000001", false, "");
+        for users in [
+            vec![other],
+            vec![
+                user("+5500000000001", false, ""),
+                user("+5500000000000", true, "120363000000000000@g.us"),
+            ],
+            vec![
+                user("+5500000000001", false, ""),
+                user("+5500000000000", true, "not an id"),
+            ],
+        ] {
+            assert_eq!(people(users), Err(ProviderError::InvalidResponse));
+        }
     }
 }
