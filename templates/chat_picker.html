@@ -8,7 +8,7 @@
           {% endfor %}
         </select>
         {% if picker.loading %}
-        <p id="{{ prefix }}-chat-names" class="hint" hx-get="/accounts/{{ account }}/chats" hx-trigger="load" hx-include="#{{ prefix }}-chat" hx-target="#{{ prefix }}-chat" hx-swap="beforeend" hx-disabled-elt="this">Loading the group names...</p>
+        <p id="{{ prefix }}-chat-names" class="hint loading" hx-get="/accounts/{{ account }}/chats" hx-trigger="load" hx-include="#{{ prefix }}-chat" hx-target="#{{ prefix }}-chat" hx-swap="beforeend" hx-disabled-elt="this">Loading the group names...</p>
         {% else %}
         {{ status(prefix, picker.failed, false) }}
         {% endif %}
