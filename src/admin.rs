@@ -1,8 +1,12 @@
 mod accounts;
 mod auth;
 mod bots;
+mod chats;
 mod gate;
 mod input;
+mod people;
+mod route_form;
+mod routes;
 
 use std::sync::Arc;
 
@@ -15,7 +19,7 @@ use axum::http::header::{
 };
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{MethodRouter, get, post};
 use tokio::sync::Semaphore;
 use tokio::task::JoinError;
@@ -25,6 +29,7 @@ use crate::secret::Secret;
 use crate::store::StoreError;
 
 use self::auth::{Session, Sessions};
+use self::chats::Chats;
 use self::gate::Gate;
 
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
@@ -41,6 +46,7 @@ struct Admin(Arc<Inner>);
 
 struct Inner {
     gate: Gate,
+    chats: Chats,
     password_hash: Secret,
     sessions: Sessions,
     logins: Arc<Semaphore>,
@@ -137,7 +143,15 @@ fn action<T: 'static>(path: &'static str, handler: impl Handler<T, Admin>) -> Ad
 
 pub fn routes() -> Vec<AdminRoute> {
     vec![
-        page("/", home),
+        page("/", routes::list),
+        page("/accounts/{id}/routes", routes::of_account),
+        action("/accounts/{id}/routes", routes::create),
+        page("/accounts/{id}/routes/new", routes::new),
+        page("/accounts/{id}/chats", routes::chats),
+        page("/routes/{id}", routes::show),
+        action("/routes/{id}", routes::update),
+        action("/routes/{id}/enabled", routes::enable),
+        action("/routes/{id}/delete", routes::delete),
         page("/bots", bots::list),
         action("/bots", bots::create),
         page("/bots/{id}", bots::show),
@@ -157,6 +171,7 @@ pub fn routes() -> Vec<AdminRoute> {
 pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
     let admin = Admin(Arc::new(Inner {
         gate: Gate::new(state),
+        chats: Chats::default(),
         password_hash,
         sessions: Sessions::default(),
         logins: Arc::new(Semaphore::new(LOGINS_AT_ONCE)),
@@ -199,10 +214,10 @@ impl Admin {
     fn gate(&self) -> &Gate {
         &self.0.gate
     }
-}
 
-async fn home() -> Redirect {
-    Redirect::to("/bots")
+    fn chats(&self) -> &Chats {
+        &self.0.chats
+    }
 }
 
 fn render(status: StatusCode, template: &impl Template) -> Result<Response, AdminError> {

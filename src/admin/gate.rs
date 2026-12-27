@@ -6,9 +6,11 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio::task::spawn;
 
 use crate::app::{AppState, Snapshot};
-use crate::model::{Account, AccountId, Bot, BotId, ProviderKind};
+use crate::identity::LidMap;
+use crate::model::{Account, AccountId, Bot, BotId, ProviderKind, RouteId};
 use crate::provider::AnyProvider;
-use crate::store::StoreError;
+use crate::rules::Route;
+use crate::store::{NewRoute, StoreError};
 
 use super::{AdminError, Lost};
 
@@ -50,6 +52,14 @@ impl Gate {
         self.state.store().bots().await
     }
 
+    pub(super) async fn routes(&self) -> Result<Vec<Route>, StoreError> {
+        self.state.store().routes().await
+    }
+
+    pub(super) fn lids<T>(&self, account: &AccountId, read: impl FnOnce(&LidMap) -> T) -> T {
+        self.state.identities().view(account, read)
+    }
+
     pub(super) async fn exclusively<W>(
         &self,
         work: impl FnOnce(Writer) -> W,
@@ -80,6 +90,18 @@ impl Writer {
 
     pub(super) async fn delete_bot(&self, id: &BotId) -> Result<(), StoreError> {
         self.state.store().delete_bot(id).await
+    }
+
+    pub(super) async fn insert_route(&self, route: NewRoute) -> Result<RouteId, StoreError> {
+        self.state.store().insert_route(route).await
+    }
+
+    pub(super) async fn update_route(&self, route: &Route) -> Result<(), StoreError> {
+        self.state.store().update_route(route).await
+    }
+
+    pub(super) async fn delete_route(&self, id: RouteId) -> Result<(), StoreError> {
+        self.state.store().delete_route(id).await
     }
 
     pub(super) async fn apply(&self) -> Result<Arc<Snapshot>, AdminError> {

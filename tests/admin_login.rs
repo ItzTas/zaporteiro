@@ -28,10 +28,10 @@ fn every_route() -> Vec<(Method, String)> {
     let routes: Vec<(Method, String)> = routes()
         .into_iter()
         .map(|route| {
-            let id = if route.path.starts_with("/bots") {
-                "alpha"
-            } else {
-                "main"
+            let id = match route.path.split('/').nth(1) {
+                Some("bots") => "alpha",
+                Some("routes") => "1",
+                _ => "main",
             };
             (route.method, route.path.replace("{id}", id))
         })
@@ -60,19 +60,6 @@ fn assert_security_headers(answer: &Answer, context: &str) {
 fn advance(now: &Mutex<Timestamp>, by: SignedDuration) {
     let mut now = now.lock().unwrap();
     *now = now.checked_add(by).unwrap();
-}
-
-#[tokio::test]
-async fn the_root_leads_to_the_bots() {
-    let Some(h) = Harness::start().await else {
-        return;
-    };
-    let session = h.log_in().await;
-
-    let answer = h.get(&session, "/").await;
-
-    assert_eq!(answer.status, StatusCode::SEE_OTHER);
-    assert_eq!(answer.header(LOCATION.as_str()), "/bots");
 }
 
 #[tokio::test]

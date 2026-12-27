@@ -5,8 +5,10 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Form};
 use serde::Deserialize;
 
+use crate::app::Snapshot;
 use crate::crypto;
-use crate::model::{Bot, BotId, DeliveryTarget, Format};
+use crate::model::{Bot, BotId, DeliveryTarget, Format, ProviderKind};
+use crate::rules::Route;
 use crate::secret::Secret;
 
 use super::auth::Session;
@@ -96,6 +98,12 @@ struct Row {
     format: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct Conflict {
+    route: i64,
+    account: String,
+}
+
 #[derive(Template)]
 #[template(path = "bots.html", blocks = ["section"])]
 struct BotsPage {
@@ -112,6 +120,7 @@ struct BotPage {
     secrets: Vec<Shown>,
     name: String,
     form: BotForm,
+    conflicts: Vec<Conflict>,
 }
 
 impl SectionPage for BotsPage {
@@ -146,7 +155,8 @@ pub(super) async fn show(
     Extension(session): Extension<Session>,
     Path(id): Path<String>,
 ) -> Result<Response, AdminError> {
-    full_page(page_of(find(&admin, &BotId(id)).await?), &session)
+    let bot = find(&admin, &BotId(id)).await?;
+    full_page(applied_page(&admin.gate().snapshot(), bot), &session)
 }
 
 pub(super) async fn create(
@@ -221,7 +231,7 @@ async fn update_from(
     let settings = match checked(&fields) {
         Ok(settings) => settings,
         Err(errors) => {
-            let mut page = page_of(current);
+            let mut page = applied_page(&admin.gate().snapshot(), current);
             page.form = typed(fields, "edit", errors);
             page.form.id = id.0;
             return rejected_section(page, "edit");
@@ -236,8 +246,8 @@ async fn update_from(
     };
     writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot updated");
-    writer.apply().await?;
-    saved_section(page_of(bot), "Bot saved.")
+    let applied = writer.apply().await?;
+    saved_section(applied_page(&applied, bot), "Bot saved.")
 }
 
 pub(super) async fn delete(
@@ -276,8 +286,9 @@ async fn replace_token(admin: Admin, writer: Writer, id: BotId) -> Result<Respon
     bot.token_hash = crypto::hash_token(token.expose());
     writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot token rotated");
-    writer.apply_losing(Lost::OneSecret).await?;
-    rotated(bot, "Token rotated.", Shown::token(token))
+    let applied = writer.apply_losing(Lost::OneSecret).await?;
+    let page = applied_page(&applied, bot);
+    rotated(page, "Token rotated.", Shown::token(token))
 }
 
 pub(super) async fn rotate_signing_secret(
@@ -301,13 +312,13 @@ async fn replace_signing_secret(
     bot.signing_secret = signing_secret.clone();
     writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot signing secret rotated");
-    writer.apply_losing(Lost::OneSecret).await?;
+    let applied = writer.apply_losing(Lost::OneSecret).await?;
     let shown = Shown::signing_secret(signing_secret);
-    rotated(bot, "Signing secret rotated.", shown)
+    let page = applied_page(&applied, bot);
+    rotated(page, "Signing secret rotated.", shown)
 }
 
-fn rotated(bot: Bot, flash: &'static str, shown: Shown) -> Result<Response, AdminError> {
-    let mut page = page_of(bot);
+fn rotated(mut page: BotPage, flash: &'static str, shown: Shown) -> Result<Response, AdminError> {
     page.secrets = vec![shown];
     saved_section(page, flash)
 }
@@ -360,7 +371,31 @@ fn format_name(format: Format) -> String {
     named.map_or(value, |(_, name)| (*name).to_owned())
 }
 
-fn page_of(bot: Bot) -> BotPage {
+fn applied_page(applied: &Snapshot, bot: Bot) -> BotPage {
+    let routes = applied.accounts().flat_map(|account| {
+        let routes = applied.rules().routes_of(&account.id);
+        routes.iter().map(move |route| (account.provider, route))
+    });
+    let conflicts = conflicts(&bot, routes);
+    page_of(bot, conflicts)
+}
+
+fn conflicts<'a>(
+    bot: &Bot,
+    routes: impl Iterator<Item = (ProviderKind, &'a Route)>,
+) -> Vec<Conflict> {
+    let mut conflicts: Vec<Conflict> = routes
+        .filter(|(provider, route)| route.bots.contains(&bot.id) && !bot.format.accepts(*provider))
+        .map(|(_, route)| Conflict {
+            route: route.id.0,
+            account: route.account.0.clone(),
+        })
+        .collect();
+    conflicts.sort_by_key(|conflict| conflict.route);
+    conflicts
+}
+
+fn page_of(bot: Bot, conflicts: Vec<Conflict>) -> BotPage {
     BotPage {
         frame: Frame::default(),
         secrets: Vec::new(),
@@ -375,6 +410,7 @@ fn page_of(bot: Bot) -> BotPage {
             enabled: bot.enabled,
             errors: Errors::default(),
         },
+        conflicts,
     }
 }
 
@@ -423,4 +459,40 @@ fn checked_delivery(typed: &str) -> Result<Option<DeliveryTarget>, &'static str>
         return Ok(None);
     }
     input::http_url(typed).map(|url| Some(DeliveryTarget::Http { url }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{AccountId, RouteId};
+    use crate::rules::{ChatMatcher, Conditions};
+
+    #[test]
+    fn a_route_of_another_provider_is_a_conflict_of_a_raw_bot() {
+        let bot = Bot {
+            id: BotId("alpha".to_owned()),
+            name: "Alpha bot".to_owned(),
+            delivery: None,
+            format: Format::Raw(ProviderKind::WuzApi),
+            token_hash: crypto::hash_token("token"),
+            signing_secret: Secret::new("signing".to_owned()),
+            enabled: true,
+        };
+        let route = Route {
+            id: RouteId(1),
+            account: AccountId("main".to_owned()),
+            matcher: ChatMatcher::Account,
+            conditions: Conditions::default().validate().unwrap(),
+            bots: [bot.id.clone()].into(),
+            enabled: true,
+        };
+        let routes = |provider| conflicts(&bot, [(provider, &route)].into_iter());
+
+        assert_eq!(routes(ProviderKind::WuzApi), []);
+        let conflict = Conflict {
+            route: 1,
+            account: "main".to_owned(),
+        };
+        assert_eq!(routes(ProviderKind::Test), [conflict]);
+    }
 }

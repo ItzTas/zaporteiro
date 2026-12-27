@@ -1,0 +1,42 @@
+<section class="card" id="routes-{{ section.account }}" aria-labelledby="routes-{{ section.account }}-title">
+  <h2 id="routes-{{ section.account }}-title">{{ section.account }}{% if !section.enabled %} (disabled){% endif %}</h2>
+  {% include "frame.html" %}
+  {% if section.loading %}
+  <p class="hint" hx-get="/accounts/{{ section.account }}/routes" hx-trigger="load" hx-target="#routes-{{ section.account }}" hx-swap="outerHTML">Loading the chat names...</p>
+  {% endif %}
+  {% if section.failed %}
+  <p class="hint">The group names could not be loaded, so the list shows ids.</p>
+  {% endif %}
+  {% for route in section.routes %}
+  <article class="route" aria-labelledby="route-{{ route.id }}">
+    <h3 id="route-{{ route.id }}">{{ route.title }}</h3>
+    {% if let Some(chat) = route.chat %}
+    <p><code>{{ chat }}</code></p>
+    {% endif %}
+    <ul>
+      {% for line in route.summary %}
+      <li>{{ line }}</li>
+      {% endfor %}
+    </ul>
+    <dl>
+      <dt>Bots</dt>
+      <dd>{{ route.bots }}</dd>
+      <dt>State</dt>
+      <dd>{% if route.enabled %}Enabled{% else %}Disabled{% endif %}</dd>
+    </dl>
+    {% for warning in route.warnings %}
+    <p class="warning">{{ warning }}</p>
+    {% endfor %}
+    <form class="actions" method="post" action="/routes/{{ route.id }}/enabled" hx-post="/routes/{{ route.id }}/enabled" hx-target="#routes-{{ section.account }}" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {% if !route.enabled %}
+      <input type="hidden" name="enabled" value="on">
+      {% endif %}
+      <button type="submit" class="quiet" aria-describedby="route-{{ route.id }}">{% if route.enabled %}Disable{% else %}Enable{% endif %}</button>
+      <a href="/routes/{{ route.id }}" aria-describedby="route-{{ route.id }}">Edit</a>
+    </form>
+  </article>
+  {% else %}
+  <p>No routes, so no bot receives events from this account.</p>
+  {% endfor %}
+  <p><a href="/accounts/{{ section.account }}/routes/new">Add a route</a></p>
+</section>

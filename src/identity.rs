@@ -12,7 +12,7 @@ fn is_lid(id: &str) -> bool {
     id.ends_with("@lid")
 }
 
-fn is_phone(id: &str) -> bool {
+pub(crate) fn is_phone(id: &str) -> bool {
     id.ends_with("@s.whatsapp.net")
 }
 
@@ -82,7 +82,11 @@ impl LidMap {
         self.person(one) == self.person(other)
     }
 
-    fn lid_of(&self, phone: &ChatId) -> Option<&ChatId> {
+    pub(crate) fn phone_of(&self, lid: &ChatId) -> Option<&ChatId> {
+        self.phones.get(lid).and_then(Option::as_ref)
+    }
+
+    pub(crate) fn lid_of(&self, phone: &ChatId) -> Option<&ChatId> {
         self.lids.get(phone).and_then(Option::as_ref)
     }
 

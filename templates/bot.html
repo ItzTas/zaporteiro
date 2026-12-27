@@ -9,6 +9,9 @@
   <p><code>{{ form.id }}</code></p>
   {% include "frame.html" %}
   {% include "secrets.html" %}
+  {% for conflict in conflicts %}
+  <p class="warning">This bot gets nothing from <a href="/routes/{{ conflict.route }}">route {{ conflict.route }} on {{ conflict.account }}</a>: its format does not fit that account's provider.</p>
+  {% endfor %}
   <section class="card" aria-labelledby="settings">
     <h2 id="settings">Settings</h2>
     <form method="post" action="/bots/{{ form.id }}" hx-post="/bots/{{ form.id }}" hx-target="#bot" hx-swap="outerHTML" hx-disabled-elt="find button">

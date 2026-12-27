@@ -1,0 +1,8 @@
+{% for note in notes %}
+{% if let Some(number) = note.number %}
+<p class="hint">{{ number }}</p>
+{% endif %}
+{% if let Some(notice) = note.notice %}
+<p class="warning">{{ notice }}</p>
+{% endif %}
+{% endfor %}

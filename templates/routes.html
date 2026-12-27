@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% block title %}Routes{% endblock %}
+{% block content %}
+<h1>Routes</h1>
+<p class="hint">A bot receives an event only when an enabled route matches it.</p>
+{% for section in sections %}
+{% include "route_list.html" %}
+{% else %}
+<p>No accounts yet. <a href="/accounts">Add an account</a> first.</p>
+{% endfor %}
+{% endblock %}

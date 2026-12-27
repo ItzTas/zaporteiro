@@ -1,0 +1,102 @@
+{% extends "layout.html" %}
+{% import "fields.html" as field %}
+{% block title %}{{ heading }}{% endblock %}
+{% macro choices(name, kind, offered) %}
+  {% for choice in offered %}
+  <label class="check"><input type="{{ kind }}" name="{{ name }}" value="{{ choice.value }}"{% if choice.chosen %} checked{% endif %}> {{ choice.label }}</label>
+  {% endfor %}
+{% endmacro %}
+{% macro people(name, label, value, hint, error) %}
+  <label for="route-{{ name }}">{{ label }}</label>
+  <textarea id="route-{{ name }}" name="{{ name }}" rows="3" autocapitalize="none" spellcheck="false"{{ field::invalid("route", name, error) }}>{{ value }}</textarea>
+  <p class="hint">{{ hint }}</p>
+  {{ field::problem("route", name, error) }}
+{% endmacro %}
+{% block content %}
+<p><a href="/">All routes</a></p>
+{% block section %}
+<div id="route">
+  <h1>{{ heading }}</h1>
+  {% include "frame.html" %}
+  {% for number in unchecked %}
+  <p class="warning">{{ number }} was not checked with WhatsApp, because WuzAPI did not answer. It was saved as typed.</p>
+  {% endfor %}
+  {% for warning in warnings %}
+  <p class="warning">{{ warning }}</p>
+  {% endfor %}
+  <form id="route-form" class="card" method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#route" hx-swap="outerHTML" hx-disabled-elt="find button">
+    {{ field::rejected(form) }}
+    <fieldset id="route-matcher"{{ field::invalid("route", "matcher", form.errors.matcher) }}>
+      <legend>Which chats</legend>
+      {{ choices("matcher", "radio", form.matchers()) }}
+      {{ field::problem("route", "matcher", form.errors.matcher) }}
+    </fieldset>
+    <fieldset class="chat-part">
+      <legend>For chats (not used for Account events)</legend>
+      <fieldset>
+        <legend>Chat (only for One chat)</legend>
+        <label for="route-chat">Group</label>
+        <select id="route-chat" name="chat"{{ field::invalid("route", "chat", form.errors.chat) }}>
+          {% include "chat_options.html" %}
+        </select>
+        {% if picker.loading %}
+        <p id="route-chat-names" class="hint" hx-get="/accounts/{{ account }}/chats" hx-trigger="load" hx-include="#route-chat" hx-target="#route-chat" hx-swap="innerHTML" hx-disabled-elt="this">Loading the group names...</p>
+        {% else %}
+        <p id="route-chat-names" class="hint">{% if picker.failed %}The group names could not be loaded. Type the id below instead.{% endif %}</p>
+        {% endif %}
+        {{ field::problem("route", "chat", form.errors.chat) }}
+        {% call field::text_field("route", "chat_typed", "Phone number or id", form.chat_typed, "For a direct chat, or a chat that is not in the list.", form.errors.chat_typed) %}type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
+        {% let notes = chat_notes %}
+        {% include "people.html" %}
+      </fieldset>
+      <fieldset id="route-kinds"{{ field::invalid("route", "kinds", form.errors.kinds) }}>
+        <legend>Events</legend>
+        {{ choices("kind", "checkbox", form.event_kinds()) }}
+        {{ field::problem("route", "kinds", form.errors.kinds) }}
+      </fieldset>
+      <fieldset>
+        <legend>Senders</legend>
+        {{ people("sender_allow", "Allowed senders", form.sender_allow, "One person per line, as a phone number or an id. Leave empty to allow everyone.", form.errors.sender_allow) }}
+        {% let notes = allow_notes %}
+        {% include "people.html" %}
+        {{ people("sender_block", "Blocked senders", form.sender_block, "One person per line. Blocking wins over allowing.", form.errors.sender_block) }}
+        {% let notes = block_notes %}
+        {% include "people.html" %}
+      </fieldset>
+      <fieldset>
+        <legend>Text</legend>
+        <label for="route-text_op">Comparison</label>
+        <select id="route-text_op" name="text_op"{{ field::invalid("route", "text_op", form.errors.text_op) }}>
+          {% for choice in form.text_ops() %}
+          <option value="{{ choice.value }}"{% if choice.chosen %} selected{% endif %}>{{ choice.label }}</option>
+          {% endfor %}
+        </select>
+        {{ field::problem("route", "text_op", form.errors.text_op) }}
+        {% call field::text_field("route", "text_value", "Text or pattern", form.text_value, "", form.errors.text_value) %}type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
+        {{ field::checkbox("case_sensitive", "Case sensitive", form.case_sensitive) }}
+      </fieldset>
+      {{ field::checkbox("include_from_me", "Include messages this account sends", form.include_from_me) }}
+    </fieldset>
+    <fieldset id="route-account_kinds" class="account-part"{{ field::invalid("route", "account_kinds", form.errors.account_kinds) }}>
+      <legend>Which account events (only for Account events)</legend>
+      {{ choices("account_kind", "checkbox", form.account_events()) }}
+      {{ field::problem("route", "account_kinds", form.errors.account_kinds) }}
+    </fieldset>
+    <fieldset id="route-bots"{{ field::invalid("route", "bots", form.errors.bots) }}>
+      <legend>Send to these bots</legend>
+      {% for bot in bots %}
+      <label class="check"><input type="checkbox" name="bot" value="{{ bot.id }}"{% if bot.chosen %} checked{% endif %}> {{ bot.name }}</label>
+      {% else %}
+      <p>No bots yet. <a href="/bots">Add a bot</a> first.</p>
+      {% endfor %}
+      {{ field::problem("route", "bots", form.errors.bots) }}
+    </fieldset>
+    {{ field::checkbox("enabled", "Enabled", form.enabled) }}
+    <button type="submit">{% if delete.is_some() %}Save route{% else %}Create route{% endif %}</button>
+  </form>
+  {% if let Some(path) = delete %}
+  <button type="button" class="danger" hx-post="{{ path }}" hx-target="#route" hx-disabled-elt="this" hx-confirm="Delete this route? Its bots stop receiving what it matches.">Delete route</button>
+  {% endif %}
+</div>
+{% endblock %}
+{% endblock %}

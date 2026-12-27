@@ -112,6 +112,7 @@ async fn create_from(admin: Admin, writer: Writer, fields: Fields) -> Result<Res
         }
     };
     writer.upsert_account(&account).await?;
+    admin.chats().forget(&account.id);
     tracing::info!(account = %account.id.0, "account created");
     let applied = writer.apply().await?;
     saved(&admin, &applied, "Account created.")
@@ -149,6 +150,7 @@ async fn update_from(
         }
     };
     writer.upsert_account(&account).await?;
+    admin.chats().forget(&id);
     tracing::info!(account = %id.0, "account updated");
     let applied = writer.apply().await?;
     saved(&admin, &applied, "Account saved.")
@@ -168,6 +170,7 @@ pub(super) async fn delete(
 async fn delete_by(admin: Admin, writer: Writer, id: AccountId) -> Result<Response, AdminError> {
     find(&admin, &id).await?;
     writer.delete_account(&id).await?;
+    admin.chats().forget(&id);
     tracing::info!(account = %id.0, "account deleted");
     let applied = writer.apply().await?;
     saved(&admin, &applied, "Account deleted.")
