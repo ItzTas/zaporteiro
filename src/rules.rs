@@ -15,6 +15,8 @@ pub enum RuleError {
     InvalidRegex(#[from] regex::Error),
     #[error("account_kinds must not be empty")]
     EmptyAccountKinds,
+    #[error("sender_allow must not be empty")]
+    EmptySenderAllow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -100,6 +102,9 @@ impl Conditions {
         }
         if self.account_kinds.as_ref().is_some_and(BTreeSet::is_empty) {
             return Err(RuleError::EmptyAccountKinds);
+        }
+        if self.sender_allow.as_ref().is_some_and(BTreeSet::is_empty) {
+            return Err(RuleError::EmptySenderAllow);
         }
         let text = self.text.as_ref().map(Pattern::compile).transpose()?;
         Ok(CompiledConditions { source: self, text })
@@ -759,6 +764,16 @@ mod tests {
         }
         .validate();
         assert!(matches!(result, Err(RuleError::EmptyAccountKinds)));
+    }
+
+    #[test]
+    fn empty_sender_allow_is_rejected_by_validate() {
+        let result = Conditions {
+            sender_allow: Some(BTreeSet::new()),
+            ..Conditions::default()
+        }
+        .validate();
+        assert!(matches!(result, Err(RuleError::EmptySenderAllow)));
     }
 
     #[test]

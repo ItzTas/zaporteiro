@@ -470,6 +470,9 @@ fn note_rule_error(errors: &mut Errors, error: RuleError) {
                 .account_kinds
                 .get_or_insert_with(|| "Choose at least one account event.".to_owned());
         }
+        RuleError::EmptySenderAllow => {
+            errors.sender_allow = Some("Name at least one person, or leave it empty.".to_owned());
+        }
         RuleError::UnsupportedVersion(_) => errors.matcher = Some(error.to_string()),
     }
 }

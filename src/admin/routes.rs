@@ -648,10 +648,7 @@ fn summary(matcher: &ChatMatcher, conditions: &Conditions, lids: &LidMap) -> Vec
     }
     let listed = |ids: &BTreeSet<ChatId>| {
         let shown: Vec<String> = ids.iter().map(|id| people::shown(id, lids)).collect();
-        match shown.is_empty() {
-            true => "nobody".to_owned(),
-            false => shown.join(", "),
-        }
+        shown.join(", ")
     };
     if let Some(allow) = &conditions.sender_allow {
         lines.push(format!("Only from {}", listed(allow)));
