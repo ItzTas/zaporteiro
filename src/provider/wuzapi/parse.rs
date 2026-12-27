@@ -1,9 +1,7 @@
 use std::fmt::Display;
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::value::RawValue;
 
 use crate::contract::v1::{self, event};
@@ -11,6 +9,7 @@ use crate::envelope::{AccountEventKind, Envelope, EventKind};
 use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ChatKind, ProviderKind};
 use crate::provider::WebhookError;
+use crate::provider::wuzapi::media_ref::{DownloadBody, MediaRef, MediaType};
 use crate::timestamp::to_proto;
 
 const ACCOUNT_TYPES: [(&str, AccountEventKind); 5] = [
@@ -232,46 +231,7 @@ struct AddressedEvent {
     info: Option<Addresses>,
 }
 
-#[derive(Serialize)]
-struct MediaRef<'a> {
-    kind: &'a str,
-    body: DownloadBody<'a>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-struct DownloadBody<'a> {
-    url: &'a str,
-    direct_path: &'a str,
-    media_key: &'a str,
-    mimetype: &'a str,
-    #[serde(rename = "FileEncSHA256")]
-    file_enc_sha256: &'a str,
-    #[serde(rename = "FileSHA256")]
-    file_sha256: &'a str,
-    file_length: u64,
-}
-
-#[derive(Clone, Copy)]
-enum MediaType {
-    Image,
-    Video,
-    Audio,
-    Document,
-    Sticker,
-}
-
 impl MediaType {
-    fn download_name(self) -> &'static str {
-        match self {
-            MediaType::Image => "image",
-            MediaType::Video => "video",
-            MediaType::Audio => "audio",
-            MediaType::Document => "document",
-            MediaType::Sticker => "sticker",
-        }
-    }
-
     fn media_kind(self, media: &MediaContent) -> v1::MediaKind {
         match self {
             MediaType::Image => v1::MediaKind::Image,
@@ -287,26 +247,24 @@ impl MediaType {
 impl MediaContent {
     fn to_proto(&self, media_type: MediaType) -> v1::Media {
         let reference = MediaRef {
-            kind: media_type.download_name(),
+            kind: media_type,
             body: DownloadBody {
-                url: &self.url,
-                direct_path: &self.direct_path,
-                media_key: &self.media_key,
-                mimetype: &self.mimetype,
-                file_enc_sha256: &self.file_enc_sha256,
-                file_sha256: &self.file_sha256,
+                url: self.url.clone(),
+                direct_path: self.direct_path.clone(),
+                media_key: self.media_key.clone(),
+                mimetype: self.mimetype.clone(),
+                file_enc_sha256: self.file_enc_sha256.clone(),
+                file_sha256: self.file_sha256.clone(),
                 file_length: self.file_length,
             },
         };
-        let encoded =
-            serde_json::to_vec(&reference).expect("serializing strings and numbers cannot fail");
         v1::Media {
             kind: media_type.media_kind(self) as i32,
             mime_type: self.mimetype.clone(),
             caption: self.caption.clone(),
             file_name: self.file_name.clone(),
             size: self.file_length,
-            media_ref: URL_SAFE_NO_PAD.encode(encoded),
+            media_ref: reference.encode(),
         }
     }
 }
@@ -722,6 +680,9 @@ fn parse_group_info(wuzapi_type: &str, event: GroupInfoEvent) -> Result<Parsed, 
 
 #[cfg(test)]
 mod tests {
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 

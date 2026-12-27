@@ -1,3 +1,4 @@
+mod media_ref;
 mod parse;
 
 use std::time::Duration;
