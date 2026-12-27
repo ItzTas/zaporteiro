@@ -91,17 +91,18 @@ docker run -d --name zaporteiro-try --network zaporteiro-try -p 127.0.0.1:8080:8
 `curl http://localhost:8080/healthz` answers `ok`, and the admin page is at
 `http://localhost:8080`. If the router does not start, `docker logs zaporteiro-try` has the reason.
 If WuzAPI runs in a container, put it on the trial's network, and the router reaches it by its
-container name:
+container name. Here `wuzapi` stands for the name of your WuzAPI container:
 
 ```sh
-docker network connect zaporteiro-try wuzapi    # the name of your WuzAPI container
+docker network connect zaporteiro-try wuzapi
 ```
 
-To remove the trial, database included:
+To remove the trial, database included. Run the `disconnect` line only if you connected a WuzAPI
+container:
 
 ```sh
 docker rm -f -v echo-bot zaporteiro-try zaporteiro-try-db
-docker network disconnect zaporteiro-try wuzapi    # if you connected one
+docker network disconnect zaporteiro-try wuzapi
 docker network rm zaporteiro-try
 ```
 
@@ -253,8 +254,8 @@ curl -sS "$WUZAPI_URL/webhook" -H @<(printf 'token: %s\n' "$WUZAPI_TOKEN") \
   -H 'Content-Type: application/json' -d "{\"webhookurl\":\"$WEBHOOK_URL\",\"events\":[\"All\"]}"
 ```
 
-In WuzAPI's log, the router answers a webhook with 401 for a missing or wrong signature, 400 for an
-event it cannot read and 404 for an unknown or disabled account.
+The router answers a webhook with 401 for a missing or wrong signature, 400 for an event it cannot
+read and 404 for an unknown or disabled account. WuzAPI logs the status.
 
 ### 3. A bot
 
