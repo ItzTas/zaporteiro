@@ -1479,3 +1479,30 @@ async fn a_write_answers_from_what_it_applied() {
         assert_eq!(answer.body.contains("bot-token"), table == "bots");
     }
 }
+
+#[tokio::test]
+async fn an_error_on_a_direct_visit_is_a_whole_page() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    let visited = h.get(&session, "/bots/ghost").await;
+    let swapped = h.post(&session, "/bots/ghost/delete", &[]).await;
+
+    assert_eq!(visited.status, StatusCode::NOT_FOUND);
+    for part in [
+        "<!DOCTYPE html>",
+        r#"<link rel="stylesheet" href="/static/admin.css">"#,
+        r#"<a href="/bots">Bots</a>"#,
+        CSRF_MARKER,
+        "That no longer exists. Reload the page.",
+    ] {
+        assert!(visited.body.contains(part), "{part}: {}", visited.body);
+    }
+    assert_eq!(swapped.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        swapped.body,
+        r#"<p class="error card">That no longer exists. Reload the page.</p>"#
+    );
+}

@@ -61,10 +61,14 @@ enum AdminError {
 }
 
 #[derive(Template)]
-#[template(path = "error.html")]
+#[template(path = "error.html", blocks = ["message"])]
 struct ErrorPage {
+    csrf: Option<String>,
     message: &'static str,
 }
+
+#[derive(Clone, Copy)]
+struct Problem(&'static str);
 
 pub struct AdminRoute {
     pub method: Method,
@@ -122,6 +126,7 @@ pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
             router.route(route.path, route.handler)
         })
         .route_layer(from_fn(auth::require_csrf))
+        .route_layer(from_fn(auth::whole_error_pages))
         .route_layer(from_fn_with_state(admin.clone(), auth::require_session));
     let login = Router::new()
         .route("/login", get(auth::login_page).post(auth::log_in))
@@ -207,8 +212,14 @@ fn rejected_section(section: &impl Template, form: &str) -> Result<Response, Adm
 }
 
 fn error_page(status: StatusCode, message: &'static str) -> Response {
-    let page = ErrorPage { message };
-    render(status, &page).unwrap_or_else(|_| (status, message).into_response())
+    let page = ErrorPage {
+        csrf: None,
+        message,
+    };
+    let mut response =
+        render(status, &page.as_message()).unwrap_or_else(|_| (status, message).into_response());
+    response.extensions_mut().insert(Problem(message));
+    response
 }
 
 async fn htmx() -> Response {

@@ -1,1 +1,5 @@
-<p class="error card">{{ message }}</p>
+{% extends "layout.html" %}
+{% block title %}Error{% endblock %}
+{% block content %}
+{% block message %}<p class="error card">{{ message }}</p>{% endblock %}
+{% endblock %}

@@ -16,7 +16,7 @@ use tokio::task::spawn_blocking;
 use crate::crypto;
 use crate::secret::Secret;
 
-use super::{Admin, AdminError, HX_REDIRECT, error_page, render};
+use super::{Admin, AdminError, ErrorPage, HX_REDIRECT, Problem, error_page, render};
 
 const COOKIE_PREFIX: &[u8] = b"zaporteiro_session=";
 const SESSION_LIFETIME: SignedDuration = SignedDuration::from_hours(12);
@@ -180,6 +180,28 @@ fn signed_out(headers: &HeaderMap) -> Response {
         return (StatusCode::UNAUTHORIZED, [(HX_REDIRECT, "/login")]).into_response();
     }
     Redirect::to("/login").into_response()
+}
+
+pub(super) async fn whole_error_pages(
+    Extension(session): Extension<Session>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.headers().contains_key(HX_REQUEST) {
+        return next.run(request).await;
+    }
+    let response = next.run(request).await;
+    let Some(&Problem(message)) = response.extensions().get() else {
+        return response;
+    };
+    let page = ErrorPage {
+        csrf: Some(session.csrf().to_owned()),
+        message,
+    };
+    match render(response.status(), &page) {
+        Ok(whole) => whole,
+        Err(error) => error.into_response(),
+    }
 }
 
 pub(super) async fn require_csrf(
