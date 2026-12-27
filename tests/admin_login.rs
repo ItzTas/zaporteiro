@@ -33,11 +33,15 @@ fn every_route() -> Vec<(Method, String)> {
                 Some("routes") => "1",
                 _ => "main",
             };
-            (route.method, route.path.replace("{id}", id))
+            let path = route.path.replace("{id}", id).replace("{bot}", "alpha");
+            (route.method, path)
         })
         .collect();
     assert!(routes.iter().any(|(method, _)| method == Method::GET));
     assert!(routes.iter().any(|(method, _)| method == Method::POST));
+    for path in ["/grants", "/accounts/main/grants/alpha"] {
+        assert!(routes.iter().any(|(_, listed)| listed == path), "{path}");
+    }
     routes
 }
 

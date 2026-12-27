@@ -18,6 +18,8 @@ mod form_reader;
 mod log_capture;
 #[path = "support/route_harness.rs"]
 mod route_harness;
+#[path = "support/unescape.rs"]
+mod unescape;
 
 use axum::http::StatusCode;
 use serde_json::json;

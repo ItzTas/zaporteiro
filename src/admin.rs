@@ -4,6 +4,8 @@ mod bots;
 mod chat_choice;
 mod chats;
 mod gate;
+mod grant_list;
+mod grants;
 mod input;
 mod people;
 mod picker;
@@ -155,6 +157,12 @@ pub fn routes() -> Vec<AdminRoute> {
         action("/routes/{id}", routes::update),
         action("/routes/{id}/enabled", routes::enable),
         action("/routes/{id}/delete", routes::delete),
+        page("/grants", grants::list),
+        page("/accounts/{id}/grants", grants::of_account),
+        page("/accounts/{id}/grants/{bot}", grants::show),
+        action("/accounts/{id}/grants/{bot}", grants::add),
+        page("/accounts/{id}/grants/{bot}/list", grants::names),
+        action("/accounts/{id}/grants/{bot}/remove", grants::remove),
         page("/bots", bots::list),
         action("/bots", bots::create),
         page("/bots/{id}", bots::show),

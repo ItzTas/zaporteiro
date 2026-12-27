@@ -9,7 +9,7 @@
   <p class="hint">The group names could not be loaded, so the list shows ids.</p>
   {% endif %}
   {% for route in section.routes %}
-  <article class="route" aria-labelledby="route-{{ route.id }}">
+  <article class="entry" aria-labelledby="route-{{ route.id }}">
     <h3 id="route-{{ route.id }}">{{ route.title }}</h3>
     {% if let Some(chat) = route.chat %}
     <p><code>{{ chat }}</code></p>

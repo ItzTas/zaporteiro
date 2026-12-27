@@ -36,7 +36,7 @@ CREATE TABLE route_bots (
 CREATE TABLE send_grants (
     bot text NOT NULL REFERENCES bots (id) ON DELETE CASCADE,
     account text NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
-    matcher text NOT NULL CHECK (matcher IN ('chat', 'all_groups', 'all_direct', 'account')),
+    matcher text NOT NULL CHECK (matcher IN ('chat', 'all_groups', 'all_direct')),
     chat_id text,
     CHECK ((matcher = 'chat') = (chat_id IS NOT NULL))
 );

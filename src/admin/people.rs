@@ -10,6 +10,7 @@ pub(super) enum Typed {
     Number(String),
 }
 
+#[derive(Default)]
 pub(super) struct Note {
     pub(super) numbers: Vec<String>,
     pub(super) notices: Vec<String>,
@@ -119,6 +120,14 @@ pub(super) fn unchecked_notice(numbers: &[String]) -> Option<String> {
     ))
 }
 
+pub(super) fn unchecked_grant_notice(numbers: &[String]) -> Option<String> {
+    let number = numbers.first()?;
+    Some(format!(
+        "{number} could not be checked with WhatsApp, so this grant may not match that person. \
+         Remove the grant and add the number again later."
+    ))
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Missing {
     Lid,
@@ -166,6 +175,7 @@ pub(super) fn not_on_whatsapp(numbers: &[String]) -> String {
 pub(super) enum List {
     Matched,
     Blocked,
+    Granted,
 }
 
 pub(super) fn notices<'a>(
@@ -205,7 +215,21 @@ fn notice(missing: Missing, list: List, names: &[String]) -> Option<String> {
             "The router does not know {what} of {names} yet. Until it does, messages that \
              WhatsApp sends under {under} still get through."
         ),
+        List::Granted => refused_sends(missing, what, &names),
     })
+}
+
+fn refused_sends(missing: Missing, what: &str, names: &str) -> String {
+    let (who, under) = match (missing, what.ends_with('s')) {
+        (Missing::Lid, false) => ("that person", "the LID"),
+        (Missing::Lid, true) => ("those people", "their LIDs"),
+        (Missing::Number, false) => ("that person", "the number"),
+        (Missing::Number, true) => ("those people", "their numbers"),
+    };
+    format!(
+        "The router does not know {what} of {names} yet, so it refuses what the bot sends to \
+         {who} under {under}."
+    )
 }
 
 #[cfg(test)]

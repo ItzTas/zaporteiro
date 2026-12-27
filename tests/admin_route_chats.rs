@@ -18,6 +18,8 @@ mod log_capture;
 mod movable_clock;
 #[path = "support/route_harness.rs"]
 mod route_harness;
+#[path = "support/unescape.rs"]
+mod unescape;
 
 use axum::http::StatusCode;
 use jiff::SignedDuration;
@@ -29,10 +31,11 @@ use admin_disabling::assert_writers_disable_themselves;
 use admin_harness::{Harness, bot};
 use admin_rejections::assert_scrolls_to_the_rejection;
 use fake_provider::Provider;
-use form_reader::{borrowed, submitted, unescaped, values};
+use form_reader::{borrowed, submitted, values};
 use log_capture::logged;
 use movable_clock::movable_clock;
 use route_harness::{CREATE, Fields, GROUP, assert_error, chat, group_route, route_of};
+use unescape::unescaped;
 
 const OTHER_GROUP: &str = "120363000000000000@g.us";
 const PERSON: &str = "5500000000000@s.whatsapp.net";

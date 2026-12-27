@@ -531,6 +531,22 @@ async fn grants_are_unique_per_triple_and_deletable() {
 }
 
 #[tokio::test]
+async fn the_schema_refuses_a_grant_for_account_events() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let grant = SendGrant {
+        bot: bot_id("alpha"),
+        account: account_id(),
+        matcher: ChatMatcher::Account,
+    };
+
+    assert!(store.insert_grant(&grant).await.is_err());
+    assert!(store.grants().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn recent_deliveries_filter_by_bot_and_list_newest_first() {
     let Some(db) = TestDb::create().await else {
         return;

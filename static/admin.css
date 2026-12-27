@@ -264,20 +264,20 @@ form:not(:has(input[name="matcher"][value="account"]:checked)) .account-part {
   border-left: 0.25rem solid var(--danger);
 }
 
-.route {
+.entry {
   margin-bottom: 1rem;
   border-top: 1px solid var(--line);
 }
 
-.route h3 {
+.entry h3 {
   font-size: 1.05rem;
 }
 
-.route ul {
+.entry ul {
   padding-left: 1.25rem;
 }
 
-.route li {
+.entry li {
   white-space: pre-wrap;
 }
 

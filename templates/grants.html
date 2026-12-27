@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% block title %}Grants{% endblock %}
+{% block content %}
+<h1>Grants</h1>
+<p class="hint">A bot sends only where a grant allows it.</p>
+{% for section in sections %}
+{% include "grant_list.html" %}
+{% else %}
+<p>No accounts yet. <a href="/accounts">Add an account</a> first.</p>
+{% endfor %}
+{% endblock %}
