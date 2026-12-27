@@ -1,0 +1,41 @@
+{% extends "layout.html" %}
+{% import "names.html" as names %}
+{% import "moment.html" as moments %}
+{% block title %}Deliveries of {{ name }}{% endblock %}
+{% block content %}
+<p><a href="/activity">All activity</a></p>
+<h1>{{ name }}</h1>
+<p><code>{{ bot }}</code></p>
+<p class="hint">The last 100 deliveries the router finished, the latest first. Events that are still waiting or were dropped are not listed.</p>
+<p class="hint">The time taken covers all attempts and the waits between them, not the wait in the queue.</p>
+<section class="card" aria-label="Deliveries">
+  {% block list %}
+  <div id="deliveries_list">
+    {{ names::lines(loading, false, "/activity/" ~ bot ~ "/list", "#deliveries_list", false, false) }}
+    {% for account in unnamed %}
+    <p class="hint" role="alert">The group names of {{ account }} could not be loaded, so its rows show no group names.</p>
+    {% endfor %}
+    {% if deliveries.is_empty() %}
+    <p>No deliveries in the log.</p>
+    {% else %}
+    <ol class="rows">
+      {% for delivery in deliveries %}
+      <li class="delivery{% if delivery.failed %} failed{% endif %}">
+        <p><strong>{% if delivery.failed %}Failed{% else %}Delivered{% endif %}</strong> {{ moments::time(delivery.when) }}</p>
+        {% if let Some(chat) = delivery.chat %}
+        <p>{{ chat.title }} <code>{{ chat.id }}</code></p>
+        {% else %}
+        <p>No chat</p>
+        {% endif %}
+        <p>Account {{ delivery.account }} · {{ delivery.kind }} · {{ delivery.attempts }} {% if delivery.attempts == 1 %}attempt{% else %}attempts{% endif %} · took {{ delivery.took }}</p>
+        {% if let Some(error) = delivery.error %}
+        <p>The router gave up: <code>{{ error }}</code></p>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </div>
+  {% endblock %}
+</section>
+{% endblock %}

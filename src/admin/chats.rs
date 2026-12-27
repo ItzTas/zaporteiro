@@ -1,7 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use jiff::{SignedDuration, Timestamp};
+use tokio::task::JoinSet;
 
 use crate::contract::v1;
 use crate::contract::v1::command::Kind;
@@ -88,11 +89,36 @@ pub(super) async fn load_names(
 ) -> Result<(Account, Groups), AdminError> {
     let slot = admin.chats().of(id);
     let account = admin.gate().account(id).await?;
-    let provider = admin.gate().provider(account.provider);
-    let names = slot
-        .load(|| admin.gate().now(), fetch(provider, &account))
-        .await;
+    let names = fill(admin, &slot, &account).await;
     Ok((account, names))
+}
+
+pub(super) async fn load_names_of(
+    admin: &Admin,
+    ids: impl IntoIterator<Item = AccountId>,
+) -> Result<BTreeMap<AccountId, Groups>, AdminError> {
+    let slots: BTreeMap<AccountId, Arc<Slot>> = ids
+        .into_iter()
+        .map(|id| (id.clone(), admin.chats().of(&id)))
+        .collect();
+    let mut loads = JoinSet::new();
+    for account in admin.gate().accounts().await? {
+        let Some(slot) = slots.get(&account.id).cloned() else {
+            continue;
+        };
+        let admin = admin.clone();
+        loads.spawn(async move {
+            let names = fill(&admin, &slot, &account).await;
+            (account.id, names)
+        });
+    }
+    Ok(loads.join_all().await.into_iter().collect())
+}
+
+async fn fill(admin: &Admin, slot: &Slot, account: &Account) -> Groups {
+    let provider = admin.gate().provider(account.provider);
+    slot.load(|| admin.gate().now(), fetch(provider, account))
+        .await
 }
 
 pub(super) fn cached_names(admin: &Admin, account: &AccountId) -> Option<Groups> {

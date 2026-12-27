@@ -28,6 +28,13 @@ pub(super) const EVENT_KINDS: [(EventKind, &str, &str); 8] = [
     (EventKind::Other, "other", "Other events"),
 ];
 
+pub(super) fn kind_label(kind: EventKind) -> &'static str {
+    match name_of(&EVENT_KINDS, kind) {
+        ("", _) => "Account events",
+        (_, label) => label,
+    }
+}
+
 pub(super) const ACCOUNT_KINDS: [(AccountEventKind, &str, &str); 5] = [
     (AccountEventKind::Connected, "connected", "Connected"),
     (

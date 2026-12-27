@@ -10,7 +10,7 @@ use super::bots::{format_name, named};
 use super::chat_choice::named as named_matcher;
 use super::chats::{Group, Groups, chat_title, listed};
 use super::people::{self, List};
-use super::route_form::{ACCOUNT_KINDS, EVENT_KINDS, name_of};
+use super::route_form::{ACCOUNT_KINDS, kind_label, name_of};
 use super::{Admin, Frame, SectionPage};
 
 pub(super) struct Item {
@@ -111,13 +111,7 @@ fn title(matcher: &ChatMatcher, groups: &[Group], lids: &LidMap) -> String {
 
 fn summary(matcher: &ChatMatcher, conditions: &Conditions, lids: &LidMap) -> Vec<String> {
     let kinds: Vec<&str> = match &conditions.kinds {
-        Some(kinds) => kinds
-            .iter()
-            .map(|kind| match name_of(&EVENT_KINDS, *kind) {
-                ("", _) => "Account events",
-                (_, label) => label,
-            })
-            .collect(),
+        Some(kinds) => kinds.iter().copied().map(kind_label).collect(),
         None => vec!["Messages"],
     };
     let mut lines = vec![format!("Events: {}", kinds.join(", "))];

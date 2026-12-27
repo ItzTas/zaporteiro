@@ -133,6 +133,10 @@ impl Harness {
     }
 
     pub async fn on(db: TestDb, clock: Clock) -> Self {
+        Self::seeded(db, clock, QueueSettings::default()).await
+    }
+
+    pub async fn seeded(db: TestDb, clock: Clock, queue: QueueSettings) -> Self {
         capture_logs();
         let store = Arc::new(db.store().await);
         let (base_url, _) =
@@ -143,7 +147,7 @@ impl Harness {
             store.clone(),
             Deliveries::new(HttpDelivery::new(reqwest::Client::new(), BOUND)),
             clock.clone(),
-            QueueSettings::default(),
+            queue,
         );
         let state = AppState::new(
             store.clone(),

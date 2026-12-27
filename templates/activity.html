@@ -1,0 +1,43 @@
+{% extends "layout.html" %}
+{% block title %}Activity{% endblock %}
+{% block content %}
+<h1>Activity</h1>
+<h2>Bots</h2>
+<p class="hint">Counted since the router started, or since the bot was last enabled or given a delivery URL. Waiting does not include the event being sent.</p>
+{% for queue in queues %}
+<section class="card" aria-labelledby="queue-{{ queue.id }}">
+  <h3 id="queue-{{ queue.id }}">{{ queue.name }}</h3>
+  <p><code>{{ queue.id }}</code></p>
+  {% match queue.stats %}
+  {% when Ok(stats) %}
+  <dl>
+    <dt>Waiting</dt>
+    <dd>{{ stats.queued }}</dd>
+    <dt>Delivered</dt>
+    <dd>{{ stats.delivered }}</dd>
+    <dt>Failed</dt>
+    <dd>{{ stats.failed }}</dd>
+    <dt>Dropped</dt>
+    <dd>{{ stats.dropped }}</dd>
+  </dl>
+  {% if stats.dropped > 0 %}
+  <p class="warning">Events were dropped: the bot was too slow and its queue was full, so the oldest ones went.</p>
+  {% endif %}
+  {% when Err(reason) %}
+  <p>{{ reason }}</p>
+  {% endmatch %}
+  <p><a href="/activity/{{ queue.id }}" aria-describedby="queue-{{ queue.id }}">Deliveries</a></p>
+</section>
+{% else %}
+<p>No bots yet. <a href="/bots">Add a bot</a> first.</p>
+{% endfor %}
+<h2>Unmatched chats</h2>
+<p class="hint">Up to 50 chats per account, the one with the latest unmatched event first.</p>
+<p class="hint">An event is counted here when no enabled route covers its chat, when route conditions leave it out, or when the routes that match it have no enabled bot that accepts this account's provider. So a chat listed here may have a route. It stays on the list after you add one.</p>
+<p class="hint">Not counted: events without a chat, events of a disabled account, and events that a route sends to an enabled bot without a delivery URL.</p>
+{% for section in sections %}
+{% include "unmatched.html" %}
+{% else %}
+<p>No accounts yet. <a href="/accounts">Add an account</a> first.</p>
+{% endfor %}
+{% endblock %}

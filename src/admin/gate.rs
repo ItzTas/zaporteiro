@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::response::Response;
@@ -6,11 +7,12 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio::task::spawn;
 
 use crate::app::{AppState, Snapshot};
+use crate::delivery::queue::QueueStats;
 use crate::identity::LidMap;
 use crate::model::{Account, AccountId, Bot, BotId, ProviderKind, RouteId};
 use crate::provider::AnyProvider;
 use crate::rules::{RawPermission, Route, SendGrant};
-use crate::store::{NewRoute, StoreError};
+use crate::store::{DeliveryLogRow, NewRoute, StoreError, UnmatchedRow};
 
 use super::{AdminError, Lost};
 
@@ -62,6 +64,26 @@ impl Gate {
 
     pub(super) async fn raw_permissions(&self) -> Result<Vec<RawPermission>, StoreError> {
         self.state.store().raw_permissions().await
+    }
+
+    pub(super) async fn deliveries(
+        &self,
+        bot: &BotId,
+        limit: u32,
+    ) -> Result<Vec<DeliveryLogRow>, StoreError> {
+        self.state.store().recent_deliveries(Some(bot), limit).await
+    }
+
+    pub(super) async fn unmatched(
+        &self,
+        account: &AccountId,
+        limit: u32,
+    ) -> Result<Vec<UnmatchedRow>, StoreError> {
+        self.state.store().unmatched(account, limit).await
+    }
+
+    pub(super) fn queues(&self) -> BTreeMap<BotId, QueueStats> {
+        self.state.dispatcher().stats()
     }
 
     pub(super) async fn account(&self, id: &AccountId) -> Result<Account, AdminError> {

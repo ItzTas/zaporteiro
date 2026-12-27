@@ -303,3 +303,27 @@ main > .hint {
 label.check code {
   font-size: 0.875rem;
 }
+
+.card > h3 {
+  margin-top: 0;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.rows p {
+  margin: 0;
+}
+
+.rows li.failed {
+  padding-left: 0.75rem;
+  border-left: 0.25rem solid var(--danger);
+}

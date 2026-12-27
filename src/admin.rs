@@ -1,4 +1,5 @@
 mod accounts;
+mod activity;
 mod auth;
 mod bots;
 mod chat_choice;
@@ -7,6 +8,7 @@ mod gate;
 mod grant_list;
 mod grants;
 mod input;
+mod moment;
 mod people;
 mod picker;
 mod raw_permissions;
@@ -180,6 +182,10 @@ pub fn routes() -> Vec<AdminRoute> {
         action("/accounts/{id}", accounts::update),
         action("/accounts/{id}/delete", accounts::delete),
         page("/accounts/{id}/status", accounts::status),
+        page("/accounts/{id}/unmatched", activity::unmatched),
+        page("/activity", activity::overview),
+        page("/activity/{bot}", activity::deliveries),
+        page("/activity/{bot}/list", activity::delivery_list),
         action("/logout", auth::log_out),
     ]
 }

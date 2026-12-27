@@ -1,0 +1,18 @@
+{% import "names.html" as names %}
+{% import "moment.html" as moments %}
+<section class="card" id="unmatched-{{ section.account }}" aria-labelledby="unmatched-{{ section.account }}_title">
+  <h3 id="unmatched-{{ section.account }}_title">{{ section.account }}{% if !section.enabled %} (disabled){% endif %}</h3>
+  {{ names::lines(section.loading, section.failed, "/accounts/" ~ section.account ~ "/unmatched", "#unmatched-" ~ section.account, false, false) }}
+  {% if section.chats.is_empty() %}
+  <p>No unmatched chats.</p>
+  {% else %}
+  <ul class="rows">
+    {% for unmatched in section.chats %}
+    <li>
+      <p>{{ unmatched.chat.title }} <code>{{ unmatched.chat.id }}</code></p>
+      <p>{{ unmatched.count }} {% if unmatched.count == 1 %}event{% else %}events{% endif %}, last {{ moments::time(unmatched.last) }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
