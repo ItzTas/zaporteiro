@@ -1,0 +1,1102 @@
+#[path = "support/db.rs"]
+mod db;
+#[path = "support/fake_wuzapi_server.rs"]
+mod fake_wuzapi_server;
+
+use std::cell::RefCell;
+use std::future::{Ready, ready};
+use std::io::{self, Write};
+use std::sync::{Arc, Once};
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::http::{Method, StatusCode};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use reqwest::Url;
+use serde_json::{Value, json};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::time::timeout;
+use tower::ServiceExt;
+use zaporteiro::app::{AppState, router};
+use zaporteiro::crypto::hash_token;
+use zaporteiro::delivery::Deliveries;
+use zaporteiro::delivery::http::HttpDelivery;
+use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
+use zaporteiro::identity::LidPhone;
+use zaporteiro::model::{Account, AccountId, Bot, BotId, ChatId, Format, ProviderKind};
+use zaporteiro::provider::Providers;
+use zaporteiro::rules::{ChatMatcher, SendGrant};
+use zaporteiro::secret::Secret;
+use zaporteiro::store::Store;
+use zaporteiro::timestamp::system_clock;
+
+use db::TestDb;
+use fake_wuzapi_server::FakeWuzApiServer;
+
+const BOUND: Duration = Duration::from_secs(10);
+const GROUP: &str = "120363000000000000@g.us";
+const OTHER_GROUP: &str = "120363000000000001@g.us";
+const PHONE: &str = "5500000000000@s.whatsapp.net";
+const OTHER_PHONE: &str = "5500000000001@s.whatsapp.net";
+const LID: &str = "100000000000000@lid";
+const TOKEN: &str = "alpha-token";
+
+type Answer = fn(&str) -> (StatusCode, String);
+
+fn success(data: Value) -> (StatusCode, String) {
+    let body = json!({"code": 200, "success": true, "data": data});
+    (StatusCode::OK, body.to_string())
+}
+
+fn group(id: &str) -> Value {
+    json!({
+        "JID": id,
+        "Name": "Team",
+        "Topic": "Plans",
+        "Participants": [
+            {
+                "JID": "100000000000000@lid",
+                "PhoneNumber": "5500000000000@s.whatsapp.net",
+                "LID": "100000000000000@lid",
+                "IsAdmin": true,
+                "IsSuperAdmin": false
+            },
+            {
+                "JID": "100000000000001:4@lid",
+                "PhoneNumber": "",
+                "LID": "100000000000001@lid",
+                "IsAdmin": false,
+                "IsSuperAdmin": false
+            },
+            {
+                "JID": "5500000000001@s.whatsapp.net",
+                "PhoneNumber": "5500000000001@s.whatsapp.net",
+                "LID": "",
+                "IsAdmin": false,
+                "IsSuperAdmin": true
+            }
+        ]
+    })
+}
+
+fn group_result(id: &str) -> Value {
+    json!({
+        "chat": {"id": id, "kind": "CHAT_KIND_GROUP"},
+        "subject": "Team",
+        "description": "Plans",
+        "participants": [
+            {"id": PHONE},
+            {"id": "100000000000001@lid"},
+            {"id": OTHER_PHONE}
+        ],
+        "adminIds": [PHONE, OTHER_PHONE]
+    })
+}
+
+fn wuzapi(path: &str) -> (StatusCode, String) {
+    match path {
+        "/api/group/info" => success(group(GROUP)),
+        "/api/group/list" => success(json!({"Groups": [group(GROUP), group(OTHER_GROUP)]})),
+        "/api/user/info" => success(json!({"Users": {PHONE: {"Status": "Busy"}}})),
+        "/api/user/avatar" => success(json!({"url": "https://pps.invalid/a.jpg", "id": "1"})),
+        path if path.starts_with("/api/chat/download") => success(json!({
+            "Mimetype": "image/png",
+            "Data": "data:image/png;base64,aGVsbG8="
+        })),
+        path if path.starts_with("/api/chat/send") || path == "/api/chat/react" => {
+            success(json!({"Details": "Sent", "Timestamp": 1700000000, "Id": "3EB0SENT"}))
+        }
+        _ => success(json!({"Details": "Done"})),
+    }
+}
+
+fn account(id: &str, base_url: Url) -> Account {
+    Account {
+        id: AccountId(id.to_owned()),
+        provider: ProviderKind::WuzApi,
+        base_url,
+        token: Secret::new("provider-token".to_owned()),
+        webhook_secret: Secret::new("fixture-secret".to_owned()),
+        enabled: true,
+    }
+}
+
+fn bot(id: &str, enabled: bool) -> Bot {
+    Bot {
+        id: BotId(id.to_owned()),
+        name: format!("{id} bot"),
+        delivery: None,
+        format: Format::Canonical,
+        token_hash: hash_token(&format!("{id}-token")),
+        signing_secret: Secret::new(format!("{id}-signing")),
+        enabled,
+    }
+}
+
+struct Harness {
+    _db: TestDb,
+    store: Arc<Store>,
+    state: AppState,
+    app: Router,
+    base_url: Url,
+    requests: UnboundedReceiver<Request<String>>,
+}
+
+impl Harness {
+    async fn start() -> Option<Self> {
+        Self::answering(wuzapi).await
+    }
+
+    async fn answering(answer: Answer) -> Option<Self> {
+        let db = TestDb::create().await?;
+        let store = Arc::new(db.store().await);
+        let respond = move |path: &str| -> Ready<(StatusCode, String)> { ready(answer(path)) };
+        let (base_url, requests) = FakeWuzApiServer::start(respond).await;
+        store
+            .upsert_account(&account("main", base_url.clone()))
+            .await
+            .unwrap();
+        store.upsert_bot(&bot("alpha", true)).await.unwrap();
+        let clock = system_clock();
+        let dispatcher = Dispatcher::new(
+            store.clone(),
+            Deliveries::new(HttpDelivery::new(reqwest::Client::new(), BOUND)),
+            clock.clone(),
+            QueueSettings::default(),
+        );
+        let state = AppState::new(
+            store.clone(),
+            dispatcher,
+            Providers::new(reqwest::Client::new()),
+            clock,
+        );
+        let app = router(state.clone());
+        Some(Self {
+            _db: db,
+            store,
+            state,
+            app,
+            base_url,
+            requests,
+        })
+    }
+
+    async fn granted() -> Option<Self> {
+        let h = Self::start().await?;
+        for chat in [GROUP, PHONE] {
+            h.grant(chat).await;
+        }
+        h.reload().await;
+        Some(h)
+    }
+
+    async fn grant(&self, chat: &str) {
+        self.grant_matching(ChatMatcher::Chat(ChatId(chat.to_owned())))
+            .await;
+    }
+
+    async fn grant_matching(&self, matcher: ChatMatcher) {
+        self.store
+            .insert_grant(&SendGrant {
+                bot: BotId("alpha".to_owned()),
+                account: AccountId("main".to_owned()),
+                matcher,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn reload(&self) {
+        timeout(BOUND, self.state.reload())
+            .await
+            .expect("timed out: the reload")
+            .unwrap();
+    }
+
+    async fn call(
+        &self,
+        account: &str,
+        authorization: Option<&str>,
+        body: String,
+    ) -> (StatusCode, String) {
+        let mut request = Request::post(format!("/v1/accounts/{account}/commands"));
+        if let Some(authorization) = authorization {
+            request = request.header("authorization", authorization);
+        }
+        let request = request.body(Body::from(body)).unwrap();
+        let response = timeout(BOUND, self.app.clone().oneshot(request))
+            .await
+            .expect("timed out: the command answer")
+            .unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    async fn send(&self, account: &str, command: Value) -> (StatusCode, Value) {
+        let authorization = format!("Bearer {TOKEN}");
+        let (status, body) = self
+            .call(account, Some(&authorization), command.to_string())
+            .await;
+        (status, serde_json::from_str(&body).unwrap())
+    }
+
+    async fn succeeds(&self, command: Value) -> Value {
+        let (status, body) = self.send("main", command).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    async fn refused(&mut self, command: Value, status: StatusCode, code: &str) {
+        let (actual, body) = self.send("main", command.clone()).await;
+        assert_eq!(actual, status, "{command}: {body}");
+        assert_eq!(body["code"], code, "{command}");
+        self.saw_nothing();
+    }
+
+    async fn invalid(&mut self, command: Value) {
+        self.refused(
+            command,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "COMMAND_ERROR_CODE_INVALID",
+        )
+        .await;
+    }
+
+    async fn not_granted(&mut self, command: Value) {
+        self.refused(
+            command,
+            StatusCode::FORBIDDEN,
+            "COMMAND_ERROR_CODE_NOT_GRANTED",
+        )
+        .await;
+    }
+
+    fn saw_nothing(&mut self) {
+        assert!(
+            self.requests.try_recv().is_err(),
+            "WuzAPI received an unexpected request"
+        );
+    }
+
+    fn received(&mut self, method: Method, path: &str) -> Request<String> {
+        let request = self.requests.try_recv().expect("WuzAPI received a request");
+        assert_eq!(request.method(), method);
+        assert_eq!(request.uri().path(), format!("/api{path}"));
+        assert_eq!(request.headers()["token"], "provider-token");
+        self.saw_nothing();
+        request
+    }
+
+    fn posted(&mut self, path: &str) -> Value {
+        let request = self.received(Method::POST, path);
+        assert_eq!(request.headers()["content-type"], "application/json");
+        serde_json::from_str(request.body()).unwrap()
+    }
+}
+
+thread_local! {
+    static LOGGED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+struct ThreadLog;
+
+impl Write for ThreadLog {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        LOGGED.with_borrow_mut(|logged| logged.extend_from_slice(bytes));
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn capture_logs() {
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .without_time()
+            .with_writer(|| ThreadLog)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).expect("install the log capture");
+    });
+}
+
+fn logged() -> String {
+    LOGGED.with_borrow(|logged| String::from_utf8(logged.clone()).unwrap())
+}
+
+fn chat(id: &str) -> Value {
+    json!({"id": id})
+}
+
+fn send_text(to: &str) -> Value {
+    json!({"sendText": {"chat": chat(to), "text": "hello there"}})
+}
+
+fn media_ref(kind: &str) -> String {
+    let reference = json!({
+        "kind": kind,
+        "body": {
+            "Url": "https://mmg.invalid/m",
+            "DirectPath": "/v/t62/m",
+            "MediaKey": "a2V5",
+            "Mimetype": "image/png",
+            "FileEncSHA256": "ZW5j",
+            "FileSHA256": "c2hh",
+            "FileLength": 5
+        }
+    });
+    URL_SAFE_NO_PAD.encode(reference.to_string())
+}
+
+fn any_grant_commands() -> [Value; 4] {
+    [
+        json!({"listGroups": {}}),
+        json!({"getUserInfo": {"chat": chat(OTHER_PHONE)}}),
+        json!({"getAvatar": {"chat": chat(OTHER_GROUP)}}),
+        json!({"downloadMedia": {"mediaRef": media_ref("image")}}),
+    ]
+}
+
+#[tokio::test]
+async fn missing_or_unknown_token_is_401() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let command = send_text(GROUP).to_string();
+    let cases = [
+        ("main", None, command.clone()),
+        ("main", Some("Bearer unknown-token"), command.clone()),
+        ("main", Some("Bearer "), command.clone()),
+        ("main", Some("alpha-token"), command.clone()),
+        ("main", Some("Basic alpha-token"), command.clone()),
+        ("nowhere", None, command),
+        ("main", None, "not json".to_owned()),
+    ];
+    let mut answers = Vec::new();
+
+    for (account, authorization, body) in cases {
+        answers.push(h.call(account, authorization, body).await);
+    }
+
+    for (status, body) in &answers {
+        assert_eq!(*status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body, &answers[0].1);
+    }
+    let error: Value = serde_json::from_str(&answers[0].1).unwrap();
+    assert_eq!(error["code"], "COMMAND_ERROR_CODE_UNAUTHENTICATED");
+    h.saw_nothing();
+}
+
+#[tokio::test]
+async fn disabled_bot_is_401() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    h.store.upsert_bot(&bot("alpha", false)).await.unwrap();
+    h.reload().await;
+
+    h.refused(
+        send_text(GROUP),
+        StatusCode::UNAUTHORIZED,
+        "COMMAND_ERROR_CODE_UNAUTHENTICATED",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn unknown_or_disabled_account_is_404() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let off = Account {
+        enabled: false,
+        ..account("off", h.base_url.clone())
+    };
+    h.store.upsert_account(&off).await.unwrap();
+    h.reload().await;
+
+    for id in ["off", "nowhere"] {
+        let (status, body) = h.send(id, send_text(GROUP)).await;
+
+        assert_eq!(status, StatusCode::NOT_FOUND, "{id}");
+        assert_eq!(body["code"], "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT");
+    }
+    h.saw_nothing();
+}
+
+#[tokio::test]
+async fn body_over_the_limit_is_413_for_a_bot_and_401_without_a_token() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let body = "x".repeat(64 * 1024 * 1024 + 1);
+
+    let (without_token, _) = h.call("main", None, body.clone()).await;
+    let (with_token, answer) = h.call("main", Some("Bearer alpha-token"), body).await;
+
+    assert_eq!(without_token, StatusCode::UNAUTHORIZED);
+    assert_eq!(with_token, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(answer.len() < 200);
+    h.saw_nothing();
+}
+
+#[tokio::test]
+async fn media_of_several_megabytes_is_accepted() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let data = "AAAA".repeat(1024 * 1024);
+
+    h.succeeds(json!({"sendMedia": {
+        "chat": chat(GROUP),
+        "kind": "MEDIA_KIND_IMAGE",
+        "mimeType": "image/png",
+        "data": data
+    }}))
+    .await;
+
+    let sent = h.posted("/chat/send/image");
+    assert_eq!(sent["Image"], format!("data:image/png;base64,{data}"));
+}
+
+#[tokio::test]
+async fn send_text_to_granted_group_reaches_wuzapi() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    let answer = h.succeeds(send_text(GROUP)).await;
+
+    assert_eq!(
+        answer,
+        json!({"sendText": {"messageId": "3EB0SENT", "timestamp": "2023-11-14T22:13:20+00:00"}})
+    );
+    assert_eq!(
+        h.posted("/chat/send/text"),
+        json!({"Phone": GROUP, "Body": "hello there"})
+    );
+}
+
+#[tokio::test]
+async fn send_text_carries_the_quote_and_the_mentions() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    h.succeeds(json!({"sendText": {
+        "chat": chat(GROUP),
+        "text": "hello",
+        "quotedMessageId": "3EB0QUOTED",
+        "quotedSenderId": LID,
+        "mentions": [PHONE, LID]
+    }}))
+    .await;
+
+    assert_eq!(
+        h.posted("/chat/send/text"),
+        json!({
+            "Phone": GROUP,
+            "Body": "hello",
+            "ContextInfo": {
+                "StanzaID": "3EB0QUOTED",
+                "Participant": LID,
+                "MentionedJID": [PHONE, LID]
+            }
+        })
+    );
+}
+
+#[tokio::test]
+async fn send_text_to_ungranted_chat_is_not_granted() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    for to in [OTHER_GROUP, OTHER_PHONE, "900000000000000000@newsletter"] {
+        h.not_granted(send_text(to)).await;
+    }
+}
+
+#[tokio::test]
+async fn every_command_on_a_chat_needs_a_grant_for_it() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let commands = [
+        json!({"sendMedia": {
+            "chat": chat(OTHER_GROUP),
+            "kind": "MEDIA_KIND_IMAGE",
+            "mimeType": "image/png",
+            "data": "aGVsbG8="
+        }}),
+        json!({"sendReaction": {
+            "chat": chat(OTHER_GROUP),
+            "targetMessageId": "3EB0",
+            "targetFromMe": true,
+            "emoji": "+1"
+        }}),
+        json!({"setPresence": {"chat": chat(OTHER_GROUP), "state": "PRESENCE_STATE_COMPOSING"}}),
+        json!({"getGroupInfo": {"chat": chat(OTHER_GROUP)}}),
+        json!({"updateParticipants": {
+            "chat": chat(OTHER_GROUP),
+            "action": "PARTICIPANT_ACTION_ADD",
+            "participantIds": [PHONE]
+        }}),
+    ];
+
+    for command in commands {
+        h.not_granted(command).await;
+    }
+}
+
+#[tokio::test]
+async fn account_wide_commands_need_a_grant_on_the_account() {
+    let Some(mut h) = Harness::start().await else {
+        return;
+    };
+    h.reload().await;
+
+    for command in any_grant_commands() {
+        h.not_granted(command).await;
+    }
+}
+
+#[tokio::test]
+async fn grant_by_phone_covers_the_lid_and_back() {
+    let Some(mut h) = Harness::start().await else {
+        return;
+    };
+    let account = AccountId("main".to_owned());
+    let other_lid = "100000000000001@lid";
+    for (lid, phone) in [(LID, PHONE), (other_lid, OTHER_PHONE)] {
+        let pair = LidPhone::new(lid, phone).unwrap();
+        h.store.save_lid_phone(&account, &pair).await.unwrap();
+    }
+    h.grant(PHONE).await;
+    h.grant(other_lid).await;
+    h.reload().await;
+
+    for to in [LID, OTHER_PHONE] {
+        h.succeeds(send_text(to)).await;
+        assert_eq!(h.posted("/chat/send/text")["Phone"], to);
+    }
+}
+
+#[tokio::test]
+async fn chat_id_that_wuzapi_would_rewrite_is_invalid() {
+    let Some(mut h) = Harness::start().await else {
+        return;
+    };
+    for matcher in [ChatMatcher::AllGroups, ChatMatcher::AllDirect] {
+        h.grant_matching(matcher).await;
+    }
+    h.reload().await;
+    for id in [
+        "+5500000000000@s.whatsapp.net",
+        "5500000000000",
+        "",
+        "5500000000000:3@s.whatsapp.net",
+        "5500000000000 @s.whatsapp.net",
+        "5500000000000@c.us",
+        "status@broadcast",
+    ] {
+        h.invalid(send_text(id)).await;
+    }
+    for id in ["5500000000000", GROUP, "900000000000000000@newsletter"] {
+        for command in [
+            json!({"sendText": {"chat": chat(GROUP), "text": "a", "mentions": [id]}}),
+            json!({"sendText": {
+                "chat": chat(GROUP),
+                "text": "a",
+                "quotedMessageId": "3EB0",
+                "quotedSenderId": id
+            }}),
+            json!({"sendReaction": {
+                "chat": chat(GROUP),
+                "targetMessageId": "3EB0",
+                "targetSenderId": id,
+                "emoji": "+1"
+            }}),
+            json!({"updateParticipants": {
+                "chat": chat(GROUP),
+                "action": "PARTICIPANT_ACTION_ADD",
+                "participantIds": [PHONE, id]
+            }}),
+            json!({"getUserInfo": {"chat": chat(id)}}),
+        ] {
+            h.invalid(command).await;
+        }
+    }
+    h.invalid(json!({"getAvatar": {"chat": chat("5500000000000")}}))
+        .await;
+    h.invalid(json!({"downloadMedia": {"chat": chat("1"), "mediaRef": media_ref("image")}}))
+        .await;
+}
+
+#[tokio::test]
+async fn incomplete_commands_are_invalid() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let media = |kind: &str, mime_type: &str, data: &str, file_name: &str| {
+        json!({"sendMedia": {
+            "chat": chat(GROUP),
+            "kind": kind,
+            "mimeType": mime_type,
+            "data": data,
+            "fileName": file_name
+        }})
+    };
+    let commands = [
+        json!({}),
+        json!({"sendText": {"text": "a"}}),
+        json!({"sendText": {"chat": chat(GROUP), "text": ""}}),
+        json!({"sendText": {"chat": chat(GROUP), "text": "a", "quotedMessageId": "3EB0"}}),
+        json!({"sendText": {"chat": chat(GROUP), "text": "a", "quotedSenderId": PHONE}}),
+        media("MEDIA_KIND_UNSPECIFIED", "image/png", "aGk=", ""),
+        media("MEDIA_KIND_IMAGE", "image/png", "", ""),
+        media("MEDIA_KIND_IMAGE", "", "aGk=", ""),
+        media("MEDIA_KIND_IMAGE", "image", "aGk=", ""),
+        media("MEDIA_KIND_IMAGE", "image/png,x", "aGk=", ""),
+        media("MEDIA_KIND_IMAGE", "video/mp4", "aGk=", ""),
+        media("MEDIA_KIND_VIDEO", "image/png", "aGk=", ""),
+        media("MEDIA_KIND_AUDIO", "video/mp4", "aGk=", ""),
+        media("MEDIA_KIND_VOICE_NOTE", "text/plain", "aGk=", ""),
+        media("MEDIA_KIND_STICKER", "application/pdf", "aGk=", ""),
+        media("MEDIA_KIND_DOCUMENT", "application/pdf", "aGk=", ""),
+        json!({"sendReaction": {"chat": chat(PHONE), "emoji": "+1"}}),
+        json!({"sendReaction": {"chat": chat(GROUP), "targetMessageId": "3EB0", "emoji": "+1"}}),
+        json!({"setPresence": {"chat": chat(GROUP)}}),
+        json!({"setPresence": {"chat": chat(GROUP), "state": "PRESENCE_STATE_AVAILABLE"}}),
+        json!({"setPresence": {"chat": chat(GROUP), "state": "PRESENCE_STATE_UNAVAILABLE"}}),
+        json!({"setPresence": {"chat": chat(GROUP), "state": 99}}),
+        json!({"getGroupInfo": {"chat": chat(PHONE)}}),
+        json!({"updateParticipants": {"chat": chat(GROUP), "participantIds": [PHONE]}}),
+        json!({"updateParticipants": {
+            "chat": chat(GROUP),
+            "action": "PARTICIPANT_ACTION_ADD"
+        }}),
+        json!({"downloadMedia": {}}),
+        json!({"downloadMedia": {"mediaRef": "not base64"}}),
+        json!({"downloadMedia": {"mediaRef": URL_SAFE_NO_PAD.encode("{}")}}),
+        json!({"sendText": {"chat": chat(GROUP), "text": "a"}, "unknownField": true}),
+    ];
+
+    for command in commands {
+        h.invalid(command).await;
+    }
+}
+
+#[tokio::test]
+async fn account_id_in_the_body_must_match_the_path() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let named = |account: &str| {
+        let mut command = send_text(GROUP);
+        command["accountId"] = account.into();
+        command
+    };
+
+    h.invalid(named("other")).await;
+    h.succeeds(named("main")).await;
+
+    h.posted("/chat/send/text");
+}
+
+#[tokio::test]
+async fn send_media_maps_each_kind() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let cases = [
+        (
+            "MEDIA_KIND_IMAGE",
+            "image/png",
+            "/chat/send/image",
+            json!({
+                "Phone": GROUP,
+                "Image": "data:image/png;base64,aGVsbG8=",
+                "MimeType": "image/png",
+                "Caption": "look"
+            }),
+        ),
+        (
+            "MEDIA_KIND_VIDEO",
+            "video/mp4",
+            "/chat/send/video",
+            json!({
+                "Phone": GROUP,
+                "Video": "data:video/mp4;base64,aGVsbG8=",
+                "MimeType": "video/mp4",
+                "Caption": "look"
+            }),
+        ),
+        (
+            "MEDIA_KIND_AUDIO",
+            "audio/mpeg",
+            "/chat/send/audio",
+            json!({
+                "Phone": GROUP,
+                "Audio": "data:audio/mpeg;base64,aGVsbG8=",
+                "MimeType": "audio/mpeg",
+                "PTT": false
+            }),
+        ),
+        (
+            "MEDIA_KIND_VOICE_NOTE",
+            "audio/ogg; codecs=opus",
+            "/chat/send/audio",
+            json!({
+                "Phone": GROUP,
+                "Audio": "data:audio/ogg;base64,aGVsbG8=",
+                "MimeType": "audio/ogg; codecs=opus",
+                "PTT": true
+            }),
+        ),
+        (
+            "MEDIA_KIND_DOCUMENT",
+            "application/pdf",
+            "/chat/send/document",
+            json!({
+                "Phone": GROUP,
+                "Document": "data:application/octet-stream;base64,aGVsbG8=",
+                "MimeType": "application/pdf",
+                "FileName": "report.pdf",
+                "Caption": "look"
+            }),
+        ),
+        (
+            "MEDIA_KIND_STICKER",
+            "image/webp",
+            "/chat/send/sticker",
+            json!({
+                "Phone": GROUP,
+                "Sticker": "data:image/webp;base64,aGVsbG8=",
+                "MimeType": "image/webp"
+            }),
+        ),
+    ];
+
+    for (kind, mime_type, path, expected) in cases {
+        let answer = h
+            .succeeds(json!({"sendMedia": {
+                "chat": chat(GROUP),
+                "kind": kind,
+                "mimeType": mime_type,
+                "caption": "look",
+                "fileName": "report.pdf",
+                "data": "aGVsbG8="
+            }}))
+            .await;
+
+        assert_eq!(answer["sendMedia"]["messageId"], "3EB0SENT", "{kind}");
+        assert_eq!(h.posted(path), expected, "{kind}");
+    }
+}
+
+#[tokio::test]
+async fn send_media_carries_the_quote() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    h.succeeds(json!({"sendMedia": {
+        "chat": chat(PHONE),
+        "kind": "MEDIA_KIND_IMAGE",
+        "mimeType": "image/png",
+        "data": "aGVsbG8=",
+        "quotedMessageId": "3EB0QUOTED",
+        "quotedSenderId": PHONE
+    }}))
+    .await;
+
+    assert_eq!(
+        h.posted("/chat/send/image")["ContextInfo"],
+        json!({"StanzaID": "3EB0QUOTED", "Participant": PHONE})
+    );
+}
+
+#[tokio::test]
+async fn send_reaction_names_the_author_of_the_target() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let cases = [
+        (
+            json!({
+                "chat": chat(GROUP),
+                "targetMessageId": "3EB0",
+                "targetSenderId": LID,
+                "emoji": "+1"
+            }),
+            json!({"Phone": GROUP, "Id": "3EB0", "Participant": LID, "Body": "+1"}),
+        ),
+        (
+            json!({
+                "chat": chat(GROUP),
+                "targetMessageId": "3EB0",
+                "targetSenderId": LID,
+                "targetFromMe": true,
+                "emoji": "+1"
+            }),
+            json!({"Phone": GROUP, "Id": "me:3EB0", "Body": "+1"}),
+        ),
+        (
+            json!({"chat": chat(PHONE), "targetMessageId": "3EB0"}),
+            json!({"Phone": PHONE, "Id": "3EB0", "Body": "remove"}),
+        ),
+    ];
+
+    for (reaction, expected) in cases {
+        let answer = h.succeeds(json!({"sendReaction": reaction})).await;
+
+        assert_eq!(answer, json!({"sendReaction": {"messageId": "3EB0SENT"}}));
+        assert_eq!(h.posted("/chat/react"), expected);
+    }
+}
+
+#[tokio::test]
+async fn set_presence_maps_each_chat_state() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let cases = [
+        ("PRESENCE_STATE_COMPOSING", "composing", ""),
+        ("PRESENCE_STATE_RECORDING", "composing", "audio"),
+        ("PRESENCE_STATE_PAUSED", "paused", ""),
+    ];
+
+    for (state, sent, media) in cases {
+        let answer = h
+            .succeeds(json!({"setPresence": {"chat": chat(GROUP), "state": state}}))
+            .await;
+
+        assert_eq!(answer, json!({"setPresence": {}}));
+        assert_eq!(
+            h.posted("/chat/presence"),
+            json!({"Phone": GROUP, "State": sent, "Media": media}),
+            "{state}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn get_group_info_reads_the_group() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    let answer = h
+        .succeeds(json!({"getGroupInfo": {"chat": chat(GROUP)}}))
+        .await;
+
+    assert_eq!(answer, json!({"getGroupInfo": group_result(GROUP)}));
+    let request = h.received(Method::GET, "/group/info");
+    assert_eq!(
+        request.uri().query(),
+        Some("groupJID=120363000000000000%40g.us")
+    );
+}
+
+#[tokio::test]
+async fn list_groups_is_filtered_to_granted_chats() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    let answer = h.succeeds(json!({"listGroups": {}})).await;
+
+    assert_eq!(
+        answer,
+        json!({"listGroups": {"groups": [group_result(GROUP)]}})
+    );
+    h.received(Method::GET, "/group/list");
+}
+
+#[tokio::test]
+async fn list_groups_of_an_account_in_no_group_is_empty() {
+    let Some(mut h) = Harness::answering(|_| success(json!({"Groups": null}))).await else {
+        return;
+    };
+    h.grant(GROUP).await;
+    h.reload().await;
+
+    let answer = h.succeeds(json!({"listGroups": {}})).await;
+
+    assert_eq!(answer, json!({"listGroups": {}}));
+    h.received(Method::GET, "/group/list");
+}
+
+#[tokio::test]
+async fn update_participants_maps_each_action() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let cases = [
+        ("PARTICIPANT_ACTION_ADD", "add"),
+        ("PARTICIPANT_ACTION_REMOVE", "remove"),
+        ("PARTICIPANT_ACTION_PROMOTE", "promote"),
+        ("PARTICIPANT_ACTION_DEMOTE", "demote"),
+    ];
+
+    for (action, sent) in cases {
+        let answer = h
+            .succeeds(json!({"updateParticipants": {
+                "chat": chat(GROUP),
+                "action": action,
+                "participantIds": [PHONE, LID]
+            }}))
+            .await;
+
+        assert_eq!(answer, json!({"updateParticipants": {}}));
+        assert_eq!(
+            h.posted("/group/updateparticipants"),
+            json!({"GroupJID": GROUP, "Phone": [PHONE, LID], "Action": sent})
+        );
+    }
+}
+
+#[tokio::test]
+async fn get_user_info_reads_the_status() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    let answer = h
+        .succeeds(json!({"getUserInfo": {"chat": chat(PHONE)}}))
+        .await;
+
+    assert_eq!(
+        answer,
+        json!({"getUserInfo": {"sender": {"id": PHONE}, "status": "Busy"}})
+    );
+    assert_eq!(h.posted("/user/info"), json!({"Phone": [PHONE]}));
+}
+
+#[tokio::test]
+async fn get_avatar_returns_the_picture_url() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    let answer = h
+        .succeeds(json!({"getAvatar": {"chat": chat(PHONE)}}))
+        .await;
+
+    assert_eq!(
+        answer,
+        json!({"getAvatar": {"url": "https://pps.invalid/a.jpg"}})
+    );
+    assert_eq!(
+        h.posted("/user/avatar"),
+        json!({"Phone": PHONE, "Preview": false})
+    );
+}
+
+#[tokio::test]
+async fn download_media_sends_the_reference_to_the_route_of_its_kind() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    for kind in ["image", "video", "audio", "document", "sticker"] {
+        let answer = h
+            .succeeds(json!({"downloadMedia": {
+                "chat": chat(GROUP),
+                "messageId": "3EB0",
+                "mediaRef": media_ref(kind)
+            }}))
+            .await;
+
+        assert_eq!(
+            answer,
+            json!({"downloadMedia": {"mimeType": "image/png", "data": "aGVsbG8="}})
+        );
+        assert_eq!(
+            h.posted(&format!("/chat/download{kind}")),
+            json!({
+                "Url": "https://mmg.invalid/m",
+                "DirectPath": "/v/t62/m",
+                "MediaKey": "a2V5",
+                "Mimetype": "image/png",
+                "FileEncSHA256": "ZW5j",
+                "FileSHA256": "c2hh",
+                "FileLength": 5
+            })
+        );
+    }
+}
+
+fn failing(_path: &str) -> (StatusCode, String) {
+    let error = "leaked provider-token 5500000000000 hello there";
+    let body = json!({"code": 500, "success": false, "error": error});
+    (StatusCode::INTERNAL_SERVER_ERROR, body.to_string())
+}
+
+fn refusing(path: &str) -> (StatusCode, String) {
+    (StatusCode::BAD_REQUEST, failing(path).1)
+}
+
+fn unreadable(path: &str) -> (StatusCode, String) {
+    (StatusCode::OK, failing(path).1)
+}
+
+#[tokio::test]
+async fn provider_error_is_502_without_token_in_body() {
+    capture_logs();
+    let cases: [(Answer, &str); 3] = [
+        (failing, "status 500"),
+        (refusing, "status 400"),
+        (unreadable, "invalid response"),
+    ];
+
+    for (answer, class) in cases {
+        let Some(mut h) = Harness::answering(answer).await else {
+            return;
+        };
+        h.grant(PHONE).await;
+        h.reload().await;
+
+        let (status, body) = h.send("main", send_text(PHONE)).await;
+
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert_eq!(
+            body,
+            json!({
+                "code": "COMMAND_ERROR_CODE_PROVIDER_ERROR",
+                "message": format!("the provider call failed: {class}")
+            })
+        );
+        h.posted("/chat/send/text");
+    }
+    let logs = logged();
+    let lines: Vec<&str> = logs
+        .lines()
+        .filter(|line| line.contains("command"))
+        .collect();
+    assert_eq!(lines.len(), 3, "{logs}");
+    for line in lines {
+        assert!(line.contains("WARN"), "{line}");
+        for field in ["bot=alpha", "account=main", "command=\"send_text\""] {
+            assert!(line.contains(field), "{line}");
+        }
+    }
+    for secret in [
+        "leaked",
+        "provider-token",
+        "alpha-token",
+        "550000000000",
+        "hello there",
+        "127.0.0.1",
+    ] {
+        assert!(!logs.contains(secret), "{secret}: {logs}");
+    }
+}

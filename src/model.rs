@@ -67,6 +67,10 @@ impl ChatId {
     }
 }
 
+pub(crate) fn mime_essence(mime_type: &str) -> &str {
+    mime_type.split(';').next().unwrap_or_default().trim()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProviderKind {
     WuzApi,

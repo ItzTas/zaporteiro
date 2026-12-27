@@ -20,6 +20,7 @@ use crate::delivery::queue::{Dispatcher, QueueSettings};
 use crate::identity::{Directory, LidPhone, look_up_lids};
 use crate::inbound::{self, ConflictLimiter};
 use crate::model::{Account, AccountId, Bot, BotId};
+use crate::outbound;
 use crate::provider::Providers;
 use crate::rules::RuleSet;
 use crate::store::{Routing, Store, StoreError};
@@ -29,6 +30,7 @@ const LOG_TRIM_INTERVAL: Duration = Duration::from_secs(3600);
 const DELIVERY_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
 const WEBHOOK_BODY_LIMIT: usize = 32 * 1024 * 1024;
+const API_BODY_LIMIT: usize = 64 * 1024 * 1024;
 
 pub(crate) struct Snapshot {
     accounts: HashMap<AccountId, Account>,
@@ -55,6 +57,10 @@ impl Snapshot {
 
     pub(crate) fn bot(&self, id: &BotId) -> Option<&Bot> {
         self.bots.get(id)
+    }
+
+    pub(crate) fn bots(&self) -> impl Iterator<Item = &Bot> {
+        self.bots.values()
     }
 
     pub(crate) fn rules(&self) -> &RuleSet {
@@ -189,9 +195,13 @@ pub fn router(state: AppState) -> Router {
     let webhooks = Router::new()
         .route("/webhooks/{account}", post(inbound::webhook))
         .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT));
+    let api = Router::new()
+        .route("/v1/accounts/{account}/commands", post(outbound::command))
+        .layer(DefaultBodyLimit::max(API_BODY_LIMIT));
     Router::new()
         .route("/healthz", get(healthz))
         .merge(webhooks)
+        .merge(api)
         .with_state(state)
 }
 

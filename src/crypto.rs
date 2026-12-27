@@ -61,6 +61,10 @@ pub fn hash_token(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
+pub(crate) fn same_hash(one: &[u8; 32], other: &[u8; 32]) -> bool {
+    one.ct_eq(other).into()
+}
+
 pub fn new_token() -> Secret {
     let mut bytes = [0u8; TOKEN_LEN];
     rand::fill(&mut bytes);

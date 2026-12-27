@@ -7,6 +7,7 @@ pub mod envelope;
 pub mod identity;
 mod inbound;
 pub mod model;
+mod outbound;
 pub mod provider;
 pub mod rules;
 pub mod secret;

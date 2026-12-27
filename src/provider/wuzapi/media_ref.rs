@@ -1,8 +1,8 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum MediaType {
     Image,
@@ -12,13 +12,13 @@ pub(super) enum MediaType {
     Sticker,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub(super) struct MediaRef {
     pub(super) kind: MediaType,
     pub(super) body: DownloadBody,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub(super) struct DownloadBody {
     pub(super) url: String,
@@ -32,7 +32,24 @@ pub(super) struct DownloadBody {
     pub(super) file_length: u64,
 }
 
+impl MediaType {
+    pub(super) fn download_route(self) -> &'static str {
+        match self {
+            MediaType::Image => "downloadimage",
+            MediaType::Video => "downloadvideo",
+            MediaType::Audio => "downloadaudio",
+            MediaType::Document => "downloaddocument",
+            MediaType::Sticker => "downloadsticker",
+        }
+    }
+}
+
 impl MediaRef {
+    pub(super) fn decode(encoded: &str) -> Option<Self> {
+        let decoded = URL_SAFE_NO_PAD.decode(encoded).ok()?;
+        serde_json::from_slice(&decoded).ok()
+    }
+
     pub(super) fn encode(&self) -> String {
         let encoded =
             serde_json::to_vec(self).expect("serializing strings and numbers cannot fail");

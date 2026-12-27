@@ -1,3 +1,4 @@
+mod commands;
 mod media_ref;
 mod parse;
 
@@ -8,11 +9,13 @@ use reqwest::{Client, RequestBuilder, StatusCode, Url};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::contract::v1::command::Kind;
+use crate::contract::v1::command_result::Outcome;
 use crate::crypto;
 use crate::envelope::Envelope;
 use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
-use crate::provider::{Capabilities, Provider, ProviderError, WebhookError};
+use crate::provider::{Capabilities, ExecuteError, Provider, ProviderError, WebhookError};
 
 const SIGNATURE_HEADER: &str = "x-hmac-signature";
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -129,5 +132,9 @@ impl Provider for WuzApi {
         LidPhone::new(&data.lid, &phone.0)
             .map(Some)
             .ok_or(ProviderError::InvalidResponse)
+    }
+
+    async fn execute(&self, account: &Account, command: &Kind) -> Result<Outcome, ExecuteError> {
+        self.run(account, command).await
     }
 }

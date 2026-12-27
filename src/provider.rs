@@ -1,8 +1,13 @@
 pub mod wuzapi;
 
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use axum::http::HeaderMap;
 use reqwest::Client;
 
+use crate::contract::v1::command::Kind;
+use crate::contract::v1::command_result::Outcome;
 use crate::envelope::Envelope;
 use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
@@ -31,6 +36,14 @@ pub enum ProviderError {
     InvalidResponse,
     #[error("invalid base URL")]
     InvalidBaseUrl,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ExecuteError {
+    #[error("{0}")]
+    Invalid(&'static str),
+    #[error(transparent)]
+    Call(#[from] ProviderError),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -65,17 +78,31 @@ pub trait Provider {
         account: &Account,
         phone: &ChatId,
     ) -> impl Future<Output = Result<Option<LidPhone>, ProviderError>> + Send;
+
+    fn execute(
+        &self,
+        account: &Account,
+        command: &Kind,
+    ) -> impl Future<Output = Result<Outcome, ExecuteError>> + Send;
 }
 
 #[cfg(test)]
 pub struct TestProvider {
     capabilities: Capabilities,
+    calls: AtomicUsize,
 }
 
 #[cfg(test)]
 impl TestProvider {
     pub fn new(capabilities: Capabilities) -> Self {
-        Self { capabilities }
+        Self {
+            capabilities,
+            calls: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
     }
 }
 
@@ -105,6 +132,11 @@ impl Provider for TestProvider {
         _phone: &ChatId,
     ) -> Result<Option<LidPhone>, ProviderError> {
         Ok(None)
+    }
+
+    async fn execute(&self, _account: &Account, _command: &Kind) -> Result<Outcome, ExecuteError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(Outcome::SetPresence(Default::default()))
     }
 }
 
@@ -162,6 +194,14 @@ impl Provider for AnyProvider {
             AnyProvider::WuzApi(provider) => provider.lookup_lid(account, phone).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.lookup_lid(account, phone).await,
+        }
+    }
+
+    async fn execute(&self, account: &Account, command: &Kind) -> Result<Outcome, ExecuteError> {
+        match self {
+            AnyProvider::WuzApi(provider) => provider.execute(account, command).await,
+            #[cfg(test)]
+            AnyProvider::Test(provider) => provider.execute(account, command).await,
         }
     }
 }
