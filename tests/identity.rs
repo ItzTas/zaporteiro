@@ -341,6 +341,7 @@ async fn recycled_phone_stays_with_its_new_lid_across_a_restart() {
         &direct_message(FIRST_LID, Some(PHONE), "old owner"),
     )
     .await;
+    assert_eq!(h.delivered_text().await, "old owner");
     post(
         &app,
         "main",
@@ -348,7 +349,6 @@ async fn recycled_phone_stays_with_its_new_lid_across_a_restart() {
     )
     .await;
     h.saved(&[pair(SECOND_LID)]).await;
-    assert_eq!(h.delivered_text().await, "old owner");
     assert_eq!(h.delivered_text().await, "new owner");
     h.state = app_state(&h.store);
     let app = h.serve().await;

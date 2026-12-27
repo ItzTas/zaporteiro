@@ -10,6 +10,8 @@ mod fake_bot;
 mod fake_wuzapi;
 #[path = "support/fake_wuzapi_server.rs"]
 mod fake_wuzapi_server;
+#[path = "support/held_bot.rs"]
+mod held_bot;
 #[path = "support/log_capture.rs"]
 mod log_capture;
 #[path = "support/unescape.rs"]
@@ -38,6 +40,7 @@ use db::TestDb;
 use fake_bot::FakeBot;
 use fake_wuzapi::{fixture_body, signed_webhook};
 use fake_wuzapi_server::FakeWuzApiServer;
+use held_bot::HeldBot;
 use log_capture::logged;
 use unescape::unescaped;
 
@@ -244,9 +247,9 @@ async fn activity_lists_the_last_deliveries_of_a_bot() {
     assert!(!list.body.contains("<!DOCTYPE html>"));
     assert_says(
         &page.body,
-        "Not listed: events still waiting, being sent or retried now, or dropped, and events \
-         lost when the router stopped or when the bot was disabled, deleted or lost its delivery \
-         URL.",
+        "Not listed: events still waiting, being sent or retried now, or dropped, events removed \
+         from the queue before their first attempt, and events lost when the router stopped or \
+         when the bot was disabled, deleted or lost its delivery URL.",
     );
     assert!(!list.body.contains("hx-get"), "{}", list.body);
 }
@@ -364,6 +367,52 @@ async fn a_bot_that_still_receives_after_a_change_says_so() {
         assert_says(card, "Waiting 0 Delivered 0 Failed 0 Dropped 0");
         assert!(!words(card).contains("receives nothing"), "{card}");
     }
+}
+
+#[tokio::test]
+async fn activity_counts_removed_events_apart() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let now = Timestamp::now();
+    let queue = QueueSettings {
+        backoff: vec![Duration::ZERO],
+        ..QueueSettings::default()
+    };
+    let h = Harness::seeded(db, Arc::new(move || now), queue).await;
+    let session = h.log_in().await;
+    let mut held = HeldBot::start(|_| StatusCode::SERVICE_UNAVAILABLE).await;
+    h.add_bot("alpha", Some(held.url.as_str()), true).await;
+    h.add_route(ChatMatcher::AllGroups, &[EventKind::Message])
+        .await;
+    h.receive("message-conversation-group-from-other").await;
+    timeout(BOUND, held.received.recv())
+        .await
+        .expect("timed out: the first attempt");
+    h.receive("message-conversation-group-from-other").await;
+
+    let route = h.store.routes().await.unwrap().remove(0);
+    h.store.delete_route(route.id).await.unwrap();
+    h.reload().await;
+    held.release();
+
+    let page = timeout(BOUND, async {
+        loop {
+            let page = h.shown(&session, "/activity").await;
+            if words(queue_of(&page, "alpha")).contains("Removed 2") {
+                return page;
+            }
+        }
+    })
+    .await
+    .expect("timed out: two removed events");
+    let card = queue_of(&page, "alpha");
+    assert_says(card, "Waiting 0 Delivered 0 Failed 0 Dropped 0 Removed 2");
+    assert_says(
+        card,
+        "Removed events were waiting when a change to a route, an account or this bot stopped \
+         them from going to it.",
+    );
 }
 
 #[tokio::test]

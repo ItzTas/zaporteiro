@@ -20,9 +20,14 @@
     <dd>{{ stats.failed }}</dd>
     <dt>Dropped</dt>
     <dd>{{ stats.dropped }}</dd>
+    <dt>Removed</dt>
+    <dd>{{ stats.removed }}</dd>
   </dl>
   {% if stats.dropped > 0 %}
   <p class="warning">Events were dropped: the bot was too slow and its queue was full, so the oldest ones went.</p>
+  {% endif %}
+  {% if stats.removed > 0 %}
+  <p class="hint">Removed events were waiting when a change to a route, an account or this bot stopped them from going to it.</p>
   {% endif %}
   {% if queue.stale %}
   <p class="warning">This bot still receives events, because its last change was not applied. Check the server log.</p>

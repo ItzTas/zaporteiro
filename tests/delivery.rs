@@ -17,7 +17,7 @@ use serde_json::value::RawValue;
 use zaporteiro::crypto::{hash_token, verify};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
-use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
+use zaporteiro::delivery::queue::{Audience, Dispatcher, QueueSettings};
 use zaporteiro::envelope::{Envelope, EventKind};
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
@@ -50,6 +50,10 @@ async fn refused_url() -> Url {
 
 fn bot_id(id: &str) -> BotId {
     BotId(id.to_owned())
+}
+
+fn everyone() -> Audience {
+    Arc::new(|_, _| true)
 }
 
 fn now() -> Timestamp {
@@ -185,7 +189,8 @@ async fn delivers_signed_body_in_bot_format() {
     let (url, mut received) = FakeBot::start(ok).await;
     let bot = bot("alpha", Some(url), Format::Raw(ProviderKind::WuzApi));
     h.store.upsert_bot(&bot).await.unwrap();
-    h.dispatcher.sync_bots(std::slice::from_ref(&bot));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&bot), everyone());
 
     h.dispatcher.enqueue(&bot, envelope("hello"));
 
@@ -230,7 +235,8 @@ async fn canonical_and_both_formats_carry_the_event() {
     for bot in [&canonical, &both] {
         h.store.upsert_bot(bot).await.unwrap();
     }
-    h.dispatcher.sync_bots(&[canonical.clone(), both.clone()]);
+    h.dispatcher
+        .sync_bots(&[canonical.clone(), both.clone()], everyone());
 
     h.dispatcher.enqueue(&canonical, envelope("hi"));
     h.dispatcher.enqueue(&both, envelope("hi"));
@@ -255,7 +261,8 @@ async fn retries_5xx_then_succeeds() {
     .await;
     let bot = bot("alpha", Some(url), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
-    h.dispatcher.sync_bots(std::slice::from_ref(&bot));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&bot), everyone());
 
     h.dispatcher.enqueue(&bot, envelope("hi"));
 
@@ -277,7 +284,8 @@ async fn does_not_retry_4xx() {
     let (url, mut received) = FakeBot::start(|_| Some(StatusCode::NOT_FOUND)).await;
     let bot = bot("alpha", Some(url), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
-    h.dispatcher.sync_bots(std::slice::from_ref(&bot));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&bot), everyone());
 
     h.dispatcher.enqueue(&bot, envelope("hi"));
 
@@ -296,7 +304,8 @@ async fn gives_up_after_max_attempts_and_logs_failure() {
     let (url, mut received) = FakeBot::start(|_| Some(StatusCode::SERVICE_UNAVAILABLE)).await;
     let bot = bot("alpha", Some(url), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
-    h.dispatcher.sync_bots(std::slice::from_ref(&bot));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&bot), everyone());
 
     h.dispatcher.enqueue(&bot, envelope("secret text"));
 
@@ -316,7 +325,8 @@ async fn unreachable_bot_fails_with_a_connect_class() {
     let Some(h) = harness(256).await else { return };
     let bot = bot("alpha", Some(refused_url().await), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
-    h.dispatcher.sync_bots(std::slice::from_ref(&bot));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&bot), everyone());
 
     h.dispatcher.enqueue(&bot, envelope("hi"));
 
@@ -336,7 +346,8 @@ async fn dead_bot_does_not_delay_healthy_bot() {
     for bot in [&dead, &healthy] {
         h.store.upsert_bot(bot).await.unwrap();
     }
-    h.dispatcher.sync_bots(&[dead.clone(), healthy.clone()]);
+    h.dispatcher
+        .sync_bots(&[dead.clone(), healthy.clone()], everyone());
 
     h.dispatcher.enqueue(&dead, envelope("one"));
     h.dispatcher.enqueue(&healthy, envelope("two"));
@@ -360,7 +371,8 @@ async fn full_queue_drops_oldest_for_that_bot_only() {
     for bot in [&slow, &fine] {
         h.store.upsert_bot(bot).await.unwrap();
     }
-    h.dispatcher.sync_bots(&[slow.clone(), fine.clone()]);
+    h.dispatcher
+        .sync_bots(&[slow.clone(), fine.clone()], everyone());
 
     h.dispatcher.enqueue(&slow, envelope("one"));
     h.dispatcher.enqueue(&slow, envelope("two"));
@@ -404,7 +416,8 @@ async fn queue_over_its_byte_limit_drops_the_oldest_for_each_bot() {
     let (url_b, mut received_b) = FakeBot::start(hang).await;
     let alpha = hanging_bot("alpha", url_a);
     let beta = hanging_bot("beta", url_b);
-    h.dispatcher.sync_bots(&[alpha.clone(), beta.clone()]);
+    h.dispatcher
+        .sync_bots(&[alpha.clone(), beta.clone()], everyone());
 
     for text in ["one", "two", "six"] {
         let shared = envelope(text);
@@ -428,7 +441,8 @@ async fn event_over_the_byte_limit_waits_alone_and_is_delivered() {
     };
     let (url, mut received) = FakeBot::start(hang).await;
     let alpha = hanging_bot("alpha", url);
-    h.dispatcher.sync_bots(std::slice::from_ref(&alpha));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&alpha), everyone());
     let large = "x".repeat(3 * raw_bytes("one"));
     for text in ["one", "two", "six"] {
         h.dispatcher.enqueue(&alpha, envelope(text));
@@ -449,7 +463,8 @@ async fn bytes_are_given_back_when_the_worker_takes_an_event() {
     };
     let (url, mut received) = FakeBot::start(hang).await;
     let alpha = hanging_bot("alpha", url);
-    h.dispatcher.sync_bots(std::slice::from_ref(&alpha));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&alpha), everyone());
     h.dispatcher.enqueue(&alpha, envelope("one"));
     assert_eq!(delivered_text(&mut received).await, "one");
 
@@ -462,17 +477,18 @@ async fn bytes_are_given_back_when_the_worker_takes_an_event() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn only_the_body_of_an_event_is_kept_while_it_is_sent() {
+async fn an_event_is_not_kept_once_it_is_finished() {
     let Some(h) = harness(256).await else { return };
-    let (url, mut received) = FakeBot::start(hang).await;
+    let (url, _received) = FakeBot::start(ok).await;
     let alpha = hanging_bot("alpha", url);
-    h.dispatcher.sync_bots(std::slice::from_ref(&alpha));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&alpha), everyone());
     let event = envelope("one");
     let kept = Arc::downgrade(&event);
 
     h.dispatcher.enqueue(&alpha, event);
 
-    assert_eq!(delivered_text(&mut received).await, "one");
+    row_for(&h.store, "alpha").await;
     assert!(kept.upgrade().is_none());
 }
 
@@ -483,13 +499,15 @@ async fn sync_bots_updates_a_kept_bot_in_place() {
     let (new_url, mut new_received) = FakeBot::start(ok).await;
     let original = bot("alpha", Some(old_url), Format::Canonical);
     h.store.upsert_bot(&original).await.unwrap();
-    h.dispatcher.sync_bots(std::slice::from_ref(&original));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&original), everyone());
     h.dispatcher.enqueue(&original, envelope("before"));
     rows_for(&h.store, "alpha", 1).await;
     let mut rotated = bot("alpha", Some(new_url), Format::Raw(ProviderKind::WuzApi));
     rotated.signing_secret = Secret::new("rotated-secret".to_owned());
 
-    h.dispatcher.sync_bots(std::slice::from_ref(&rotated));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&rotated), everyone());
     h.dispatcher.enqueue(&rotated, envelope("after"));
 
     rows_for(&h.store, "alpha", 2).await;
@@ -510,7 +528,8 @@ async fn bot_without_delivery_is_never_enqueued() {
     let Some(h) = harness(256).await else { return };
     let commands_only = bot("commands", None, Format::Canonical);
     h.store.upsert_bot(&commands_only).await.unwrap();
-    h.dispatcher.sync_bots(std::slice::from_ref(&commands_only));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&commands_only), everyone());
 
     h.dispatcher.enqueue(&commands_only, envelope("hi"));
 
@@ -527,11 +546,11 @@ async fn sync_bots_stops_workers_of_disabled_and_removed_bots() {
     let mut disabled = bot("disabled", Some(url_b), Format::Canonical);
     let removed = bot("removed", Some(url_c), Format::Canonical);
     h.dispatcher
-        .sync_bots(&[keep.clone(), disabled.clone(), removed]);
+        .sync_bots(&[keep.clone(), disabled.clone(), removed], everyone());
     assert_eq!(h.dispatcher.stats().len(), 3);
 
     disabled.enabled = false;
-    h.dispatcher.sync_bots(&[keep, disabled]);
+    h.dispatcher.sync_bots(&[keep, disabled], everyone());
 
     let stats = h.dispatcher.stats();
     assert_eq!(
@@ -546,7 +565,8 @@ async fn event_that_cannot_be_serialized_fails_without_a_request() {
     let (url, mut received) = FakeBot::start(ok).await;
     let bot = bot("alpha", Some(url), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
-    h.dispatcher.sync_bots(std::slice::from_ref(&bot));
+    h.dispatcher
+        .sync_bots(std::slice::from_ref(&bot), everyone());
     let mut broken = (*envelope("hi")).clone();
     broken.event.chat = Some(zaporteiro::contract::v1::Chat {
         id: GROUP.to_owned(),

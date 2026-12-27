@@ -11,8 +11,8 @@ use tokio::time::Instant;
 use crate::contract::v1;
 use crate::contract::{SCHEMA_VERSION, delivery_json};
 use crate::delivery::{Deliveries, Delivery, DeliveryError};
-use crate::envelope::{Envelope, EventKind};
-use crate::model::{AccountId, Bot, BotId, ChatId, DeliveryTarget, Format};
+use crate::envelope::Envelope;
+use crate::model::{Bot, BotId, DeliveryTarget, Format};
 use crate::secret::Secret;
 use crate::store::{DeliveryLogRow, DeliveryStatus, Store};
 use crate::timestamp::{Clock, to_proto};
@@ -39,12 +39,15 @@ impl Default for QueueSettings {
     }
 }
 
+pub type Audience = Arc<dyn Fn(&Envelope, &BotId) -> bool + Send + Sync>;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct QueueStats {
     pub queued: usize,
     pub dropped: u64,
     pub delivered: u64,
     pub failed: u64,
+    pub removed: u64,
 }
 
 #[derive(Clone)]
@@ -104,13 +107,38 @@ impl Waiting {
     }
 }
 
+struct Current {
+    route: Route,
+    audience: Audience,
+}
+
+enum Check {
+    Send(Route),
+    Removed,
+    Gone,
+}
+
 struct Shared {
     queue: Mutex<Waiting>,
     wake: Notify,
-    route: Mutex<Route>,
+    current: Mutex<Option<Current>>,
     dropped: AtomicU64,
     delivered: AtomicU64,
     failed: AtomicU64,
+    removed: AtomicU64,
+}
+
+impl Shared {
+    fn check(&self, bot: &BotId, envelope: &Envelope) -> Check {
+        let current = locked(&self.current);
+        let Some(current) = current.as_ref() else {
+            return Check::Gone;
+        };
+        match (current.audience)(envelope, bot) {
+            true => Check::Send(current.route.clone()),
+            false => Check::Removed,
+        }
+    }
 }
 
 struct Worker {
@@ -171,20 +199,30 @@ impl Dispatcher {
         worker.shared.wake.notify_one();
     }
 
-    pub fn sync_bots(&self, bots: &[Bot]) {
+    pub fn sync_bots(&self, bots: &[Bot], audience: Audience) {
         let wanted: BTreeMap<&BotId, Route> = bots
             .iter()
             .filter(|bot| bot.enabled)
             .filter_map(|bot| Some((&bot.id, Route::of(bot)?)))
             .collect();
         let mut workers = locked(&self.workers);
-        workers.retain(|id, _| wanted.contains_key(id));
+        workers.retain(|id, worker| {
+            let kept = wanted.contains_key(id);
+            if !kept {
+                *locked(&worker.shared.current) = None;
+            }
+            kept
+        });
         for (id, route) in wanted {
+            let current = Current {
+                route,
+                audience: audience.clone(),
+            };
             if let Some(worker) = workers.get(id) {
-                *locked(&worker.shared.route) = route;
+                *locked(&worker.shared.current) = Some(current);
                 continue;
             }
-            workers.insert(id.clone(), self.spawn_worker(id.clone(), route));
+            workers.insert(id.clone(), self.spawn_worker(id.clone(), current));
         }
     }
 
@@ -195,14 +233,15 @@ impl Dispatcher {
             .collect()
     }
 
-    fn spawn_worker(&self, bot: BotId, route: Route) -> Worker {
+    fn spawn_worker(&self, bot: BotId, current: Current) -> Worker {
         let shared = Arc::new(Shared {
             queue: Mutex::new(Waiting::default()),
             wake: Notify::new(),
-            route: Mutex::new(route),
+            current: Mutex::new(Some(current)),
             dropped: AtomicU64::new(0),
             delivered: AtomicU64::new(0),
             failed: AtomicU64::new(0),
+            removed: AtomicU64::new(0),
         });
         let task = tokio::spawn(run(self.core.clone(), bot, shared.clone()));
         Worker { shared, task }
@@ -216,34 +255,20 @@ impl Worker {
             dropped: self.shared.dropped.load(Ordering::Relaxed),
             delivered: self.shared.delivered.load(Ordering::Relaxed),
             failed: self.shared.failed.load(Ordering::Relaxed),
+            removed: self.shared.removed.load(Ordering::Relaxed),
         }
     }
 }
 
-struct Prepared {
-    delivery_id: String,
-    account: AccountId,
-    chat: Option<ChatId>,
-    kind: EventKind,
-    body: Result<Bytes, serde_json::Error>,
-}
-
-impl Prepared {
-    fn of(job: Job, format: Format) -> Self {
-        let body = build_body(&job, format).map(Bytes::from);
-        Self {
-            account: job.envelope.account.clone(),
-            chat: job.envelope.chat.clone(),
-            kind: job.envelope.kind,
-            delivery_id: job.delivery_id,
-            body,
-        }
-    }
+enum End {
+    Delivered,
+    Failed(String),
+    Removed,
 }
 
 struct Outcome {
     attempts: u32,
-    result: Result<(), DeliveryError>,
+    end: End,
 }
 
 async fn run(core: Arc<Core>, bot: BotId, shared: Arc<Shared>) {
@@ -258,32 +283,31 @@ async fn run(core: Arc<Core>, bot: BotId, shared: Arc<Shared>) {
 }
 
 async fn process(core: &Core, bot: &BotId, shared: &Shared, job: Job) {
-    let route = locked(&shared.route).clone();
     let started = Instant::now();
-    let prepared = Prepared::of(job, route.format);
-    let outcome = match prepared.body {
-        Ok(body) => attempt(core, &route, &prepared.delivery_id, body).await,
-        Err(_) => Outcome {
-            attempts: 0,
-            result: Err(DeliveryError::Permanent("body".to_owned())),
-        },
+    let Some(outcome) = attempt(core, bot, shared, &job).await else {
+        return;
     };
     let latency = started.elapsed();
-    let (status, counter, error_class) = match &outcome.result {
-        Ok(()) => (DeliveryStatus::Delivered, &shared.delivered, None),
-        Err(error) => (
+    let never_sent = outcome.attempts == 0 && matches!(outcome.end, End::Removed);
+    let (status, counter, error_class) = match outcome.end {
+        End::Delivered => (DeliveryStatus::Delivered, &shared.delivered, None),
+        End::Failed(class) => (DeliveryStatus::Failed, &shared.failed, Some(class)),
+        End::Removed => (
             DeliveryStatus::Failed,
-            &shared.failed,
-            Some(error.class().to_owned()),
+            &shared.removed,
+            Some("removed".to_owned()),
         ),
     };
     counter.fetch_add(1, Ordering::Relaxed);
+    if never_sent {
+        return;
+    }
     let row = DeliveryLogRow {
         bot: bot.clone(),
-        delivery_id: prepared.delivery_id,
-        account: prepared.account,
-        chat: prepared.chat,
-        kind: prepared.kind,
+        delivery_id: job.delivery_id,
+        account: job.envelope.account.clone(),
+        chat: job.envelope.chat.clone(),
+        kind: job.envelope.kind,
         status,
         attempts: outcome.attempts,
         latency,
@@ -300,18 +324,40 @@ async fn process(core: &Core, bot: &BotId, shared: &Shared, job: Job) {
     }
 }
 
-async fn attempt(core: &Core, route: &Route, delivery_id: &str, body: Bytes) -> Outcome {
+async fn attempt(core: &Core, bot: &BotId, shared: &Shared, job: &Job) -> Option<Outcome> {
     let settings = &core.settings;
     let mut attempts = 0;
     loop {
+        let route = match shared.check(bot, &job.envelope) {
+            Check::Send(route) => route,
+            Check::Removed => {
+                let end = End::Removed;
+                return Some(Outcome { attempts, end });
+            }
+            Check::Gone => return None,
+        };
+        let Ok(body) = build_body(job, route.format) else {
+            let end = End::Failed("body".to_owned());
+            return Some(Outcome { attempts, end });
+        };
         attempts += 1;
         let result = core
             .deliveries
-            .deliver(&route.target, &route.signing, delivery_id, body.clone())
+            .deliver(
+                &route.target,
+                &route.signing,
+                &job.delivery_id,
+                Bytes::from(body),
+            )
             .await;
-        let retry = matches!(result, Err(DeliveryError::Retryable(_)));
+        let Err(error) = result else {
+            let end = End::Delivered;
+            return Some(Outcome { attempts, end });
+        };
+        let retry = matches!(error, DeliveryError::Retryable(_));
         if !retry || attempts >= settings.max_attempts {
-            return Outcome { attempts, result };
+            let end = End::Failed(error.class().to_owned());
+            return Some(Outcome { attempts, end });
         }
         let index = (attempts - 1) as usize;
         let wait = settings

@@ -403,6 +403,18 @@ Each bot with a delivery URL has its own queue and receives one delivery at a ti
 router got them. A slow bot delays only itself. Its queue holds 256 events or 32 MiB of raw bodies,
 whichever comes first; past that the oldest events are dropped.
 
+Changes in the admin page also reach the events that are waiting. Before each attempt, the router
+checks the event against the accounts and routes as they are then, and reads the bot's URL, signing
+secret and format. A retry after you rotate the signing secret is signed with the new one and keeps
+its delivery id.
+
+An event that no longer goes to the bot is removed and not delivered. That happens when its route is
+deleted, disabled or changed so that it no longer matches, when its account is disabled or deleted,
+and when the bot's new format does not accept the provider. **Activity** counts these as removed. One
+that had already been tried is also listed there as failed, with the error `removed`. An attempt in
+progress is not interrupted. The router checks an event only when its turn comes, so if you restore
+the route before then, the event is delivered.
+
 Events are lost, without a later redelivery, when the router stops, and when a bot is disabled,
 deleted or left without a delivery URL.
 

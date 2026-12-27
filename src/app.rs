@@ -17,7 +17,7 @@ use crate::config::Config;
 use crate::crypto::SecretBox;
 use crate::delivery::Deliveries;
 use crate::delivery::http::HttpDelivery;
-use crate::delivery::queue::{Dispatcher, QueueSettings};
+use crate::delivery::queue::{Audience, Dispatcher, QueueSettings};
 use crate::identity::{Directory, LidPhone, look_up_lids};
 use crate::inbound::{self, ConflictLimiter};
 use crate::model::{Account, AccountId, Bot, BotId};
@@ -80,13 +80,22 @@ impl Snapshot {
     }
 }
 
+fn audience(snapshot: Arc<Snapshot>, identities: Arc<Directory>) -> Audience {
+    Arc::new(move |envelope, bot| {
+        snapshot.enabled_account(&envelope.account).is_some()
+            && identities.view(&envelope.account, |lids| {
+                snapshot.rules().targets(envelope, lids).bots.contains(bot)
+            })
+    })
+}
+
 struct Inner {
     store: Arc<Store>,
     dispatcher: Dispatcher,
     providers: Providers,
     clock: Clock,
     snapshot: RwLock<Arc<Snapshot>>,
-    identities: Directory,
+    identities: Arc<Directory>,
     reloaded: Notify,
     reloading: tokio::sync::Mutex<()>,
     conflicts: ConflictLimiter,
@@ -110,7 +119,7 @@ impl AppState {
             providers,
             clock,
             snapshot: RwLock::new(Arc::new(Snapshot::empty())),
-            identities: Directory::default(),
+            identities: Arc::default(),
             reloaded: Notify::new(),
             reloading: tokio::sync::Mutex::new(()),
             conflicts: ConflictLimiter::default(),
@@ -128,24 +137,28 @@ impl AppState {
             rules,
             pairs,
         } = store.load_routing().await?;
-        self.0.dispatcher.sync_bots(&bots);
         let accounts: HashMap<AccountId, Account> = accounts
             .into_iter()
             .map(|account| (account.id.clone(), account))
             .collect();
+        let snapshot = Arc::new(Snapshot {
+            accounts,
+            bots: bots
+                .iter()
+                .map(|bot| (bot.id.clone(), bot.clone()))
+                .collect(),
+            rules,
+        });
+        let audience = audience(snapshot.clone(), self.0.identities.clone());
+        self.0.dispatcher.sync_bots(&bots, audience);
         self.0
             .identities
-            .sync(pairs, |account| accounts.contains_key(account));
-        let snapshot = Snapshot {
-            accounts,
-            bots: bots.into_iter().map(|bot| (bot.id.clone(), bot)).collect(),
-            rules,
-        };
+            .sync(pairs, |account| snapshot.accounts.contains_key(account));
         *self
             .0
             .snapshot
             .write()
-            .unwrap_or_else(PoisonError::into_inner) = Arc::new(snapshot);
+            .unwrap_or_else(PoisonError::into_inner) = snapshot;
         self.0.reloaded.notify_one();
         self.save_pairs_in_background();
         Ok(())
