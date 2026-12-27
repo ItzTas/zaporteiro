@@ -799,7 +799,7 @@ async fn a_change_that_commits_after_the_router_gave_up_is_applied_once_it_is_co
         .await
         .batch_execute(
             "CREATE FUNCTION slow_commit() RETURNS trigger LANGUAGE plpgsql
-                 AS $$ BEGIN PERFORM pg_sleep(8); RETURN NULL; END $$;
+                 AS $$ BEGIN PERFORM pg_sleep(12); RETURN NULL; END $$;
              CREATE CONSTRAINT TRIGGER slow_commit AFTER UPDATE ON bots
                  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION slow_commit()",
         )
