@@ -699,13 +699,11 @@ fn warnings(route: &Route, account: &Account, bots: &[Bot]) -> Vec<String> {
     let mut warnings = Vec::new();
     match route.matcher {
         ChatMatcher::AllGroups => warnings.push(
-            "This route sends every group of this account to its bots, including groups it joins \
-             later."
+            "This route covers every group of this account, including groups it joins later."
                 .to_owned(),
         ),
         ChatMatcher::AllDirect => warnings.push(
-            "This route sends every direct chat of this account to its bots, including ones that \
-             start later."
+            "This route covers every direct chat of this account, including chats that start later."
                 .to_owned(),
         ),
         ChatMatcher::Chat(_) | ChatMatcher::Account => {}

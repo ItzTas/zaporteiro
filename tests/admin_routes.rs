@@ -1257,8 +1257,14 @@ async fn all_groups_matcher_shows_warning() {
     let session = h.log_in().await;
 
     for (matcher, warning) in [
-        ("all_groups", "including groups it joins later"),
-        ("all_direct", "including ones that start later"),
+        (
+            "all_groups",
+            "This route covers every group of this account, including groups it joins later.",
+        ),
+        (
+            "all_direct",
+            "This route covers every direct chat of this account, including chats that start later.",
+        ),
     ] {
         let path = h
             .create(&session, &route_of(matcher, &[("kind", "message")]))
