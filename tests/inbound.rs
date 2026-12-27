@@ -536,3 +536,24 @@ async fn webhook_passes_while_the_api_budget_is_full() {
     accepted(&mut webhook).await;
     assert_eq!(start.elapsed(), Duration::ZERO);
 }
+
+#[tokio::test]
+async fn stalled_webhook_is_408_and_the_next_one_gets_its_own_time_to_be_read() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let server = paused_server(&h).await;
+    let start = tokio::time::Instant::now();
+    let mut stalled = declaring(server, Some(WEBHOOK_LIMIT)).await;
+    stalled.admitted().await;
+    let mut second = sending_event(server, Some(EVENT.len())).await;
+    second.waiting().await;
+
+    let status = stalled.answer().await.0;
+
+    assert_eq!(status, 408);
+    assert_eq!(start.elapsed().as_secs(), 30);
+    second.admitted().await;
+    second.waiting().await;
+    accepted(&mut second).await;
+}

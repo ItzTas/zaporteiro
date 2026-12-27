@@ -1207,3 +1207,27 @@ async fn command_refusals_do_not_wait_for_the_budget() {
         assert_eq!(error["code"], format!("COMMAND_ERROR_CODE_{code}"));
     }
 }
+
+#[tokio::test]
+async fn stalled_command_body_is_408_with_the_error_and_frees_the_budget() {
+    let Some(h) = Harness::granted().await else {
+        return;
+    };
+    let server = Server::start(h.app.clone()).await;
+    tokio::time::pause();
+    let start = Instant::now();
+    let mut stalled = command_client(server, Some(API_LIMIT)).await;
+    stalled.admitted().await;
+    stalled.finish("{").await;
+    let mut second = command_client(server, Some(1)).await;
+    second.waiting().await;
+
+    let (status, body) = stalled.answer().await;
+
+    assert_eq!(status, 408, "{body}");
+    assert_eq!(start.elapsed().as_secs(), 30);
+    let error: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(error["code"], "COMMAND_ERROR_CODE_INVALID");
+    assert_eq!(error["message"], "the request body could not be read");
+    second.admitted().await;
+}

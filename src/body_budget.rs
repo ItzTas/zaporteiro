@@ -1,11 +1,15 @@
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::time::timeout;
+
+const READ_LIMIT: Duration = Duration::from_secs(30);
 
 pub(crate) struct BodyBudget {
     free: Arc<Semaphore>,
@@ -29,7 +33,9 @@ impl BodyBudget {
             .acquire_many_owned(bytes)
             .await
             .expect("the budget is never closed");
-        let body = buffer(request.into_body(), bytes as usize).await?;
+        let body = timeout(READ_LIMIT, buffer(request.into_body(), bytes as usize))
+            .await
+            .map_err(|_| StatusCode::REQUEST_TIMEOUT)??;
         Ok((body, reservation))
     }
 
