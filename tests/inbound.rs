@@ -452,10 +452,12 @@ async fn webhook_waits_while_the_budget_is_held_and_goes_on_when_the_client_leav
     holder.admitted().await;
     let mut second = sending_event(server, Some(EVENT.len())).await;
     second.waiting().await;
+    let start = tokio::time::Instant::now();
 
     drop(holder);
 
     second.admitted().await;
+    assert_eq!(start.elapsed(), Duration::ZERO);
     accepted(&mut second).await;
 }
 
