@@ -251,7 +251,9 @@ rotated on the bot's page.
 On **Routes**, under the account, **Add a route**:
 
 - **Which chats**: `One chat`, `All groups`, `All direct chats` or `Account events`.
-- **Events** to deliver. Only messages are checked at first.
+- **Events** to deliver, for chats. Only messages are checked at first.
+- **Which account events**, for `Account events`. Connected, disconnected and logged out are checked
+  at first; pairing required and history sync are not (see [Formats](#formats)).
 - **Allowed senders** and **Blocked senders**, and a condition on the **Text**, if you want them.
 - **Include messages this account sends**, off at first.
 - **Send to these bots**.
@@ -320,8 +322,11 @@ somebody else has no `fromMe`.
 `raw` is the whole body of WuzAPI's webhook, byte for byte: `{"type": "Message", "event": {...},
 ...}`.
 
-In a raw format, the delivery of a pairing event carries the QR code that links a device to the
-account. Send account events only to bots you trust with the account.
+In a raw format, two account events carry much more than their kind. Pairing required carries the
+QR code that links a device to the account. History sync carries past messages from every chat of
+the account, with the names and ids of its contacts, whatever the routes say. Send these two in a
+raw format only to bots you trust with the whole account. The canonical format carries only the
+kind.
 
 ### Checking the signature
 

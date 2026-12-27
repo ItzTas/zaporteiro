@@ -55,6 +55,7 @@
     </fieldset>
     <fieldset id="route-account_kinds" class="account-part"{{ field::invalid("route", "account_kinds", form.errors.account_kinds) }}>
       <legend>Which account events (only for Account events)</legend>
+      <p class="hint">In a raw format, Pairing required carries the QR code that links a device to the account, and History sync carries past messages from every chat.</p>
       {{ field::choices("account_kind", "checkbox", form.account_events()) }}
       {{ field::problem("route", "account_kinds", form.errors.account_kinds) }}
     </fieldset>

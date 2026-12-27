@@ -231,12 +231,22 @@ async fn editing_a_route_without_changes_keeps_it() {
         ("text_value", r"^!(ping|pong)\b"),
     ]);
     let account = route_of("account", &[("account_kind", "logged_out")]);
+    let every_account_kind = route_of(
+        "account",
+        &[
+            ("account_kind", "connected"),
+            ("account_kind", "disconnected"),
+            ("account_kind", "logged_out"),
+            ("account_kind", "pairing_required"),
+            ("account_kind", "history_sync"),
+        ],
+    );
     let every = vec![
         ("matcher", "all_direct"),
         ("kind", "message"),
         ("bot", "alpha"),
     ];
-    for fields in [&group, &account, &every] {
+    for fields in [&group, &account, &every_account_kind, &every] {
         h.create(&session, fields).await;
     }
     let before = h.stored_with_routes().await;
@@ -268,13 +278,7 @@ async fn route_form_offers_account_kinds() {
     let fields = submitted(&page.body);
     assert_eq!(
         values(&fields, "account_kind"),
-        [
-            "connected",
-            "disconnected",
-            "logged_out",
-            "pairing_required",
-            "history_sync"
-        ]
+        ["connected", "disconnected", "logged_out"]
     );
     assert_eq!(values(&fields, "kind"), ["message"]);
     assert_eq!(values(&fields, "matcher"), ["chat"]);
@@ -289,6 +293,9 @@ async fn route_form_offers_account_kinds() {
     let hint =
         "Only messages and edited messages with text or a caption can match a text condition.";
     assert!(page.body.contains(hint), "{}", page.body);
+    let private = "In a raw format, Pairing required carries the QR code that links a device to the account, \
+                   and History sync carries past messages from every chat.";
+    assert!(page.body.contains(private), "{}", page.body);
     assert_writers_disable_themselves(&page, NEW);
 }
 

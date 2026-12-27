@@ -112,7 +112,7 @@ impl Default for RouteForm {
             prefix: "route",
             which: ChatChoice::one_chat(),
             kinds: ["message".to_owned()].into(),
-            account_kinds: every_account_kind(),
+            account_kinds: account_kinds_checked_at_first(),
             sender_allow: String::new(),
             sender_block: String::new(),
             text_op: String::new(),
@@ -181,12 +181,10 @@ impl RouteForm {
         }
         form.which = ChatChoice::of(&route.matcher);
         if route.matcher == ChatMatcher::Account {
-            if let Some(account_kinds) = &source.account_kinds {
-                form.account_kinds = account_kinds
-                    .iter()
-                    .map(|kind| name_of(&ACCOUNT_KINDS, *kind).0.to_owned())
-                    .collect();
-            }
+            form.account_kinds = source
+                .account_kinds
+                .as_ref()
+                .map_or_else(every_account_kind, account_kind_names);
             return form;
         }
         if let Some(kinds) = &source.kinds {
@@ -436,9 +434,29 @@ fn lines<'a>(ids: impl Iterator<Item = &'a ChatId>) -> String {
     ids.map(|id| id.0.as_str()).collect::<Vec<_>>().join("\n")
 }
 
+fn account_kind_names(kinds: &BTreeSet<AccountEventKind>) -> BTreeSet<String> {
+    kinds
+        .iter()
+        .map(|kind| name_of(&ACCOUNT_KINDS, *kind).0.to_owned())
+        .collect()
+}
+
 fn every_account_kind() -> BTreeSet<String> {
     ACCOUNT_KINDS
         .iter()
+        .map(|(_, value, _)| (*value).to_owned())
+        .collect()
+}
+
+fn account_kinds_checked_at_first() -> BTreeSet<String> {
+    ACCOUNT_KINDS
+        .iter()
+        .filter(|(kind, ..)| {
+            !matches!(
+                kind,
+                AccountEventKind::PairingRequired | AccountEventKind::HistorySync
+            )
+        })
         .map(|(_, value, _)| (*value).to_owned())
         .collect()
 }
