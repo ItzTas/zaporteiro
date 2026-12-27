@@ -317,12 +317,19 @@ fn send_text(to: &str) -> Value {
     json!({"sendText": {"chat": chat(to), "text": "hello there"}})
 }
 
+const MEDIA_URL: &str = "https://mmg.whatsapp.net/v/t62/m?ccb=11-4&mms3=true";
+const DIRECT_PATH: &str = "/v/t62/m?ccb=11-4";
+
 fn media_ref(kind: &str) -> String {
+    reference(kind, MEDIA_URL, DIRECT_PATH)
+}
+
+fn reference(kind: &str, url: &str, direct_path: &str) -> String {
     let reference = json!({
         "kind": kind,
         "body": {
-            "Url": "https://mmg.invalid/m",
-            "DirectPath": "/v/t62/m",
+            "Url": url,
+            "DirectPath": direct_path,
             "MediaKey": "a2V5",
             "Mimetype": "image/png",
             "FileEncSHA256": "ZW5j",
@@ -1001,8 +1008,8 @@ async fn download_media_sends_the_reference_to_the_route_of_its_kind() {
         assert_eq!(
             h.posted(&format!("/chat/download{kind}")),
             json!({
-                "Url": "https://mmg.invalid/m",
-                "DirectPath": "/v/t62/m",
+                "Url": MEDIA_URL,
+                "DirectPath": DIRECT_PATH,
                 "MediaKey": "a2V5",
                 "Mimetype": "image/png",
                 "FileEncSHA256": "ZW5j",
@@ -1010,6 +1017,58 @@ async fn download_media_sends_the_reference_to_the_route_of_its_kind() {
                 "FileLength": 5
             })
         );
+    }
+}
+
+#[tokio::test]
+async fn download_media_accepts_a_reference_without_a_url_or_from_a_whatsapp_host() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    for url in [
+        "",
+        "https://whatsapp.net/m",
+        "https://media.cdn.whatsapp.net/m",
+    ] {
+        let media_ref = reference("image", url, DIRECT_PATH);
+
+        h.succeeds(json!({"downloadMedia": {"mediaRef": media_ref}}))
+            .await;
+
+        assert_eq!(h.posted("/chat/downloadimage")["Url"], url);
+    }
+}
+
+#[tokio::test]
+async fn forged_media_reference_is_invalid() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let urls = [
+        "https://whatsapp.net.example.com/x",
+        "https://evilwhatsapp.net/x",
+        "https://user@internal/x",
+        "https://user@mmg.whatsapp.net/x",
+        "https://:secret@mmg.whatsapp.net/x",
+        "https://mmg.whatsapp.net:8443/x",
+        "https://mmg.whatsapp.net:443/x",
+        "https://internal\\@mmg.whatsapp.net/x",
+        "http://mmg.whatsapp.net/x",
+        "http://127.0.0.1/x",
+        "//mmg.whatsapp.net/x",
+        "file:///etc/hostname",
+        "/x",
+    ];
+    let direct_paths = ["", "//host/x", "host/x", "@host/x", "https://host/x"];
+    let forged = urls
+        .map(|url| reference("image", url, DIRECT_PATH))
+        .into_iter()
+        .chain(direct_paths.map(|path| reference("image", MEDIA_URL, path)));
+
+    for media_ref in forged {
+        h.invalid(json!({"downloadMedia": {"mediaRef": media_ref}}))
+            .await;
     }
 }
 

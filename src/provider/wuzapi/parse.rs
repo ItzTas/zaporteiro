@@ -1010,6 +1010,7 @@ mod tests {
             let media = media_of(&envelope);
             assert_eq!(media.kind, kind as i32, "{name}");
             assert_eq!(decoded_ref(media)["kind"], download, "{name}");
+            assert!(MediaRef::decode(&media.media_ref).is_some(), "{name}");
         }
     }
 
