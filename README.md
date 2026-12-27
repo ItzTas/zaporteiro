@@ -232,11 +232,14 @@ declares a small size for a large file gets past it: WuzAPI takes the whole file
 the router then refuses an answer over 65 MiB with 502.
 
 A bot has to keep reading its download answer. After 30 s in which it takes none of it, the router
-frees the answer's memory and its turn. A bot that reads 50 KiB a second or more keeps the answer.
+frees the answer's memory and its turn. A bot that reads 100 KiB a second or more keeps the answer.
 One that reads much more slowly can count as not reading, because the router sees progress only when
 the system's send buffer has drained far enough. A bot that reads again later gets fewer bytes than
 `content-length` says, and then the connection closes. A bot that takes nothing for 60 s finds the
 connection closed already, as with any other answer.
+
+A bot that reads slowly but steadily keeps its turn for as long as it reads, so two such bots hold up
+every other bot's downloads.
 
 ### When Postgres stops answering
 
