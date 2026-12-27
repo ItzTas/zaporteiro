@@ -265,3 +265,25 @@ async fn an_operation_the_provider_no_longer_has_is_dropped() {
 
     assert_eq!(h.permitted().await, [format!("alpha main {GROUP_LIST}")]);
 }
+
+#[tokio::test]
+async fn a_rejected_save_warns_of_what_is_stored() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let typed = operations(&[CONTACTS, "POST /admin/users"]);
+
+    let nothing_stored = h.post(&session, RAW, &typed).await;
+    h.permit("alpha", "main", &[CONTACTS]).await;
+    let unchecked = h
+        .post(&session, RAW, &operations(&["POST /admin/users"]))
+        .await;
+
+    assert!(checkbox(&nothing_stored, CONTACTS).contains("checked"));
+    let body = unescaped(&nothing_stored.body);
+    assert!(!body.contains(WARNING), "{body}");
+    assert!(!checkbox(&unchecked, CONTACTS).contains("checked"));
+    let body = unescaped(&unchecked.body);
+    assert!(body.contains(WARNING), "{body}");
+}
