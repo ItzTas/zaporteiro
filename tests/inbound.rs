@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::http::StatusCode;
-use jiff::Timestamp;
 use reqwest::Url;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
@@ -28,6 +27,7 @@ use zaporteiro::provider::Providers;
 use zaporteiro::rules::{ChatMatcher, Conditions};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::{NewRoute, Store};
+use zaporteiro::timestamp::system_clock;
 
 use db::TestDb;
 use fake_bot::{FakeBot, ReceivedDelivery};
@@ -86,7 +86,7 @@ impl Harness {
             })
             .await
             .unwrap();
-        let clock: zaporteiro::timestamp::Clock = Arc::new(Timestamp::now);
+        let clock = system_clock();
         let dispatcher = Dispatcher::new(
             store.clone(),
             Deliveries::new(HttpDelivery::new(reqwest::Client::new(), ATTEMPT_TIMEOUT)),
