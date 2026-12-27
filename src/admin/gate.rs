@@ -91,18 +91,18 @@ impl Gate {
         self.state.identities().view(account, read)
     }
 
-    pub(super) async fn exclusively<W>(
-        &self,
-        work: impl FnOnce(Writer) -> W,
-    ) -> Result<Response, AdminError>
+    pub(super) async fn exclusively<F, W>(&self, work: F) -> Result<Response, AdminError>
     where
+        F: FnOnce(Writer) -> W + Send + 'static,
         W: Future<Output = Result<Response, AdminError>> + Send + 'static,
     {
-        let writer = Writer {
-            state: self.state.clone(),
-            _turn: self.writing.clone().lock_owned().await,
-        };
-        spawn(work(writer)).await?
+        let state = self.state.clone();
+        let writing = self.writing.clone();
+        spawn(async move {
+            let _turn = writing.lock_owned().await;
+            work(Writer { state, _turn }).await
+        })
+        .await?
     }
 }
 

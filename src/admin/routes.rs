@@ -257,7 +257,7 @@ pub(super) async fn enable(
     admin
         .clone()
         .gate()
-        .exclusively(|writer| set_enabled(admin, writer, id, enabled))
+        .exclusively(move |writer| set_enabled(admin, writer, id, enabled))
         .await
 }
 

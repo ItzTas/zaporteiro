@@ -21,9 +21,12 @@ mod route_harness;
 #[path = "support/unescape.rs"]
 mod unescape;
 
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::header::AUTHORIZATION;
+use axum::http::{Request, StatusCode};
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::task::yield_now;
 use tokio::time::timeout;
 use zaporteiro::crypto::verify;
 use zaporteiro::model::DeliveryTarget;
@@ -34,7 +37,7 @@ use admin_disabling::assert_writers_disable_themselves;
 use admin_harness::{BOUND, Harness, bot};
 use admin_writes::{
     assert_no_secret, assert_scrolls_errors_to_the_top, assert_scrolls_to_the_flash, break_routing,
-    post_while_the_table_vanishes, start_with_database,
+    connect, lock_waited_for, post_while_the_table_vanishes, start_with_database,
 };
 use fake_bot::{FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook};
@@ -476,4 +479,49 @@ async fn a_route_write_that_cannot_be_applied_says_it_was_saved() {
 
     assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(answer.body.contains("saved, but it is not applied yet"));
+}
+
+#[tokio::test]
+async fn a_save_still_runs_when_its_request_is_dropped_while_it_waits() {
+    let Some((h, database)) = start_with_database().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let toggle = format!("{}/enabled", h.create(&session, &group_route(&[])).await);
+    let holder = connect(&database).await;
+    let watcher = connect(&database).await;
+    holder
+        .batch_execute("BEGIN; LOCK TABLE routes IN SHARE MODE")
+        .await
+        .unwrap();
+    let contacts = || async {
+        let request = Request::get("/v1/accounts/main/raw/user/contacts")
+            .header(AUTHORIZATION, "Bearer alpha-token")
+            .body(Body::empty())
+            .unwrap();
+        h.send(request).await.status
+    };
+    assert_eq!(contacts().await, StatusCode::FORBIDDEN);
+
+    let (first, ()) = tokio::join!(h.post(&session, &toggle, &[]), async {
+        lock_waited_for(&watcher, "routes").await;
+        let fields = [("operation", "GET /user/contacts")];
+        let mut waiting = Box::pin(h.post(&session, "/accounts/main/grants/alpha/raw", &fields));
+        tokio::select! {
+            biased;
+            _ = &mut waiting => panic!("the second save waits for the first one"),
+            () = std::future::ready(()) => {}
+        }
+        drop(waiting);
+        holder.batch_execute("COMMIT").await.unwrap();
+    });
+
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+    timeout(BOUND, async {
+        while contacts().await == StatusCode::FORBIDDEN {
+            yield_now().await;
+        }
+    })
+    .await
+    .expect("timed out: the dropped save is written and applied");
 }
