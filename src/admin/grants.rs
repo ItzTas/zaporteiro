@@ -213,20 +213,20 @@ async fn insert(
     let place = place(&admin, &key).await?;
     let mut grants = admin.gate().grants().await?;
     let exists = grants.iter().any(|grant| is(grant, &key, &matcher));
+    if !exists {
+        let grant = SendGrant {
+            bot: key.bot,
+            account: key.account,
+            matcher,
+        };
+        writer.insert_grant(&grant).await?;
+        log_write("send grant added", &grant);
+        grants.push(grant);
+    }
+    writer.apply().await?;
     let flash = match exists {
         true => "That grant already exists. Nothing changed.",
-        false => {
-            let grant = SendGrant {
-                bot: key.bot,
-                account: key.account,
-                matcher,
-            };
-            writer.insert_grant(&grant).await?;
-            log_write("send grant added", &grant);
-            writer.apply().await?;
-            grants.push(grant);
-            "Grant added."
-        }
+        false => "Grant added.",
     };
     let names = cached_names(&admin, &place.account.id);
     let mut page = grant_page(&admin, &place, &grants, names, GrantForm::new());

@@ -23,7 +23,7 @@ use axum::http::{Request, StatusCode};
 use serde_json::json;
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{AccountId, ChatId};
-use zaporteiro::rules::ChatMatcher;
+use zaporteiro::rules::{ChatMatcher, SendGrant};
 
 use admin_disabling::assert_writers_disable_themselves;
 use admin_harness::{Answer, Harness, Session, account, bot};
@@ -278,6 +278,28 @@ async fn granting_twice_changes_nothing() {
     assert!(!again.body.contains("Grant added."), "{}", again.body);
     assert_eq!(h.granted().await, [chat(GROUP)]);
     assert_eq!(logged().matches("send grant added").count(), 1);
+}
+
+#[tokio::test]
+async fn adding_a_stored_grant_again_puts_it_in_force() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    h.store
+        .insert_grant(&SendGrant {
+            bot: bot().id,
+            account: AccountId("main".to_owned()),
+            matcher: chat(GROUP),
+        })
+        .await
+        .unwrap();
+    assert_eq!(h.sends_to(GROUP).await, StatusCode::FORBIDDEN);
+
+    let again = h.grant(&session, &group(GROUP)).await;
+
+    assert_says(&again, "That grant already exists. Nothing changed.");
+    assert_eq!(h.sends_to(GROUP).await, StatusCode::OK);
 }
 
 #[tokio::test]
