@@ -1,0 +1,827 @@
+# zaporteiro
+
+zaporteiro is a router between [WuzAPI](https://github.com/asternic/wuzapi) and WhatsApp bots. It
+receives each account's events on a webhook, queues them for the bots that your routes name,
+forwards the bots' commands to WuzAPI within the limits you grant, and has an admin page protected
+by a password. It is one binary with one Postgres 18 database.
+
+What it does not do:
+
+- It denies by default. An event reaches a bot only when an enabled route matches it, and a bot
+  sends only where a grant allows it. There is no fallback bot.
+- It runs as one instance. Queues, admin sessions and the loaded routes live in the process, so a
+  second instance on the same database would not see changes made in the first.
+- It does not store events waiting for delivery. They are in memory, and a restart loses them.
+
+It has not yet run against a live WuzAPI, and the arm64 image has not yet run on a Raspberry Pi.
+
+Contents:
+
+- [Running it](#running-it)
+- [First steps in the admin page](#first-steps-in-the-admin-page)
+- [Receiving deliveries](#receiving-deliveries)
+- [Sending commands](#sending-commands)
+- [Go bots](#go-bots)
+- [Development](#development)
+
+## Running it
+
+You need Docker, Postgres 18 and a WuzAPI. The shell commands below are for bash or zsh.
+
+### The image
+
+Publishing the image is off until the repository variable `PUBLISH_IMAGE` is `true`. Until then,
+build it from a checkout:
+
+```sh
+docker build -t zaporteiro .
+```
+
+The published path, which [`deploy/compose.pi.yaml`](deploy/compose.pi.yaml) uses, is
+`ghcr.io/itztas/zaporteiro`.
+
+### The two secrets
+
+`SECRETS_KEY` is 32 random bytes in base64. It encrypts the WuzAPI tokens, webhook secrets and
+signing secrets in the database. Keep a copy: with another key the router cannot read them and does
+not start.
+
+```sh
+SECRETS_KEY=$(openssl rand -base64 32)
+```
+
+`ADMIN_PASSWORD_HASH` is an argon2 hash of the password of the admin page. The next command needs
+the `argon2` program. It reads the password without showing it and passes it on standard input, so
+the password does not enter the shell history or the process list:
+
+```sh
+printf 'Admin password: '; stty -echo; IFS= read -r password; stty echo; echo; \
+  ADMIN_PASSWORD_HASH=$(printf '%s' "$password" |
+    argon2 "$(openssl rand -hex 16)" -id -k 19456 -t 2 -p 1 -e); \
+  unset password
+```
+
+The hash contains `$`. In a `.env` file that Compose reads, put it in single quotes, or Compose
+takes parts of it for variables. This prints the two lines ready to paste:
+
+```sh
+printf "ADMIN_PASSWORD_HASH='%s'\nSECRETS_KEY=%s\n" "$ADMIN_PASSWORD_HASH" "$SECRETS_KEY"
+```
+
+`docker run --env-file` is different: it keeps quotes as part of the value.
+
+### Trying it from the image
+
+This starts a Postgres and the router on their own network, with the two secrets from the shell
+above. `change-me` is a password for a trial only.
+
+```sh
+docker network create zaporteiro-try
+docker run -d --name zaporteiro-try-db --network zaporteiro-try \
+  -e POSTGRES_USER=zaporteiro -e POSTGRES_PASSWORD=change-me -e POSTGRES_DB=zaporteiro \
+  postgres:18-alpine
+docker exec zaporteiro-try-db sh -c \
+  'until pg_isready -q -h 127.0.0.1 -U zaporteiro -d zaporteiro; do sleep 1; done'
+
+export ADMIN_PASSWORD_HASH SECRETS_KEY
+export DATABASE_URL='postgres://zaporteiro:change-me@zaporteiro-try-db:5432/zaporteiro'
+docker run -d --name zaporteiro-try --network zaporteiro-try -p 127.0.0.1:8080:8080 \
+  -e DATABASE_URL -e ADMIN_PASSWORD_HASH -e SECRETS_KEY zaporteiro
+```
+
+`curl http://localhost:8080/healthz` answers `ok`, and the admin page is at
+`http://localhost:8080`. If the router does not start, `docker logs zaporteiro-try` has the reason.
+
+To remove the trial, database included:
+
+```sh
+docker rm -f -v zaporteiro-try zaporteiro-try-db
+docker network rm zaporteiro-try
+```
+
+### Starting it from a checkout
+
+With Rust and the development database (see [Development](#development)):
+
+```sh
+cp .env.example .env
+```
+
+In `.env`, set `SECRETS_KEY` and `ADMIN_PASSWORD_HASH` (in single quotes), and set the database
+password in the three places where `change-me` stands. The placeholder hash of `.env.example` is
+refused at startup on purpose. Then:
+
+```sh
+docker compose up -d --wait
+set -a; . ./.env; set +a
+cargo run --release
+```
+
+### Configuration
+
+The router reads environment variables only. An empty value counts as unset.
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `DATABASE_URL` | yes | | A Postgres URL. The connection is not encrypted: `sslmode=require` fails. |
+| `ADMIN_PASSWORD_HASH` | yes | | The argon2 hash of the admin password. |
+| `SECRETS_KEY` | yes | | 32 bytes in standard base64. |
+| `LISTEN_ADDR` | no | `0.0.0.0:8080` | IP address and port to listen on. |
+| `PUBLIC_BASE_URL` | no | | Checked to be an absolute URL. Nothing uses it yet. |
+| `DELIVERY_LOG_RETENTION_DAYS` | no | `7` | Days to keep the delivery log, at least 1. |
+| `RUST_LOG` | no | `info` | Log filter. Logs are JSON lines on standard output. |
+
+The router creates its tables at startup, so the database user needs the right to create them. It
+does not wait for Postgres: if the database is not reachable, it exits.
+
+### The stack file for a Raspberry Pi
+
+[`deploy/compose.pi.yaml`](deploy/compose.pi.yaml) expects:
+
+- A `.env` file beside it (`deploy/.env`) with `DATABASE_URL`, `ADMIN_PASSWORD_HASH` in single
+  quotes and `SECRETS_KEY`. It sets `LISTEN_ADDR` itself.
+- An existing Docker network named `postgres`, on which the database of `DATABASE_URL` answers.
+- WuzAPI and the bots on the network `zaporteiro`, which the file creates. They reach the router at
+  `http://zaporteiro:8080`.
+- [caddy-docker-proxy](https://github.com/lucaslorentz/caddy-docker-proxy) on the host network, to
+  serve the admin page at `http://zaporteiro.lan`. The router's port is also published on
+  `127.0.0.1:8099`.
+
+The proxy answers 404 for `/webhooks/*` and `/v1/*`. A bot outside the Docker network needs that
+rule changed.
+
+```sh
+docker compose -f deploy/compose.pi.yaml up -d
+```
+
+While publishing is off, build the image on the Pi under the name the file expects:
+
+```sh
+docker build -t ghcr.io/itztas/zaporteiro:latest .
+```
+
+`ZAPORTEIRO_TAG` in `deploy/.env` picks another tag than `latest`.
+
+Give the admin page a host name of its own. Browsers send a cookie to every port of the same host,
+so another service on that host name would receive the session cookie. The stack file serves the
+page over plain HTTP, so the password crosses the LAN unencrypted.
+
+On `docker stop`, the router finishes the requests in flight; the stack file gives it 70 s. Events
+still queued for delivery are lost.
+
+### Size and memory
+
+- Image: 22.4 MB on amd64, 20.7 MB on arm64.
+- Memory, measured on amd64: about 2 MiB idle, about 20 MiB during a login, and 495 to 512 MiB at
+  the peak of a test with large bodies, full queues and dead bots. The stack file sets
+  `mem_limit: 640m`.
+
+### Size limits
+
+| What | Limit | When it is passed |
+|---|---|---|
+| Webhook bodies held at once | 32 MiB | Other webhooks wait for their turn. |
+| Command and raw request bodies held at once | 64 MiB | Other requests wait for their turn. |
+| One body larger than its limit above | | 413 |
+| A body still arriving after 30 s | | 408 |
+| One answer from WuzAPI | 64 MiB | 502 `COMMAND_ERROR_CODE_PROVIDER_ERROR` |
+| Events waiting for one bot | 256 events or 32 MiB of raw bodies | The oldest are dropped. |
+
+WuzAPI carries media as base64 inside JSON, so media above about 48 MiB can be neither sent nor
+downloaded.
+
+## First steps in the admin page
+
+Log in with the admin password. A session lasts 12 hours, and a restart of the router ends all of
+them.
+
+### 1. The account
+
+On **Accounts**, under **New account**, fill in:
+
+- **Id**, for example `personal`: lowercase letters, digits and hyphens.
+- **WuzAPI base URL**, as the router reaches it, for example `http://wuzapi:8080`.
+- **WuzAPI token**, the token of the WuzAPI user.
+- **Webhook secret**, the key WuzAPI signs webhooks with. It needs at least 32 characters for
+  WuzAPI to accept it; `openssl rand -hex 32` makes one.
+
+Then **Create account**. The account's **Status** line says whether the router reaches WuzAPI.
+
+### 2. The webhook in WuzAPI
+
+Run WuzAPI with `WEBHOOK_FORMAT=json`, because the router does not read the default form format.
+Run it with `-skipmedia` too: bots download media through the router, and media attached to
+webhooks only makes them larger.
+
+Give WuzAPI the same secret and the address of the account's webhook. Set `WUZAPI_URL` to where
+your shell reaches WuzAPI, and `WEBHOOK_URL` to where WuzAPI reaches the router
+(`http://zaporteiro:8080/webhooks/personal` with the stack file,
+`http://zaporteiro-try:8080/webhooks/personal` in the trial above, if WuzAPI is on that network).
+
+```sh
+WUZAPI_URL=http://localhost:8081
+WEBHOOK_URL=http://zaporteiro:8080/webhooks/personal
+printf 'WuzAPI user token: '; stty -echo; IFS= read -r WUZAPI_TOKEN; stty echo; echo; \
+  printf 'Webhook secret: '; stty -echo; IFS= read -r WEBHOOK_SECRET; stty echo; echo
+```
+
+```sh
+curl -sS "$WUZAPI_URL/session/hmac/config" -H "token: $WUZAPI_TOKEN" \
+  -H 'Content-Type: application/json' -d "{\"hmac_key\":\"$WEBHOOK_SECRET\"}"
+curl -sS "$WUZAPI_URL/webhook" -H "token: $WUZAPI_TOKEN" \
+  -H 'Content-Type: application/json' -d "{\"webhookurl\":\"$WEBHOOK_URL\",\"events\":[\"All\"]}"
+```
+
+### 3. A bot
+
+On **Bots**, under **New bot**:
+
+- **Id**, for example `echo-bot`, and a **Name**.
+- **Delivery URL**, where the router posts events, for example `http://echo-bot:9000/events`. Leave
+  it empty if the bot only sends.
+- **Format**: `Canonical events`, `Raw WuzAPI events` or `Canonical and raw WuzAPI events`.
+
+**Create bot** shows the **Token** and the **Signing secret** once. Copy both now. The token is what
+the bot sends commands with, and the signing secret is what it checks deliveries with. Both can be
+rotated on the bot's page.
+
+### 4. A route
+
+On **Routes**, under the account, **Add a route**:
+
+- **Which chats**: `One chat`, `All groups`, `All direct chats` or `Account events`.
+- **Events** to deliver. Only messages are checked at first.
+- **Allowed senders** and **Blocked senders**, and a condition on the **Text**, if you want them.
+- **Include messages this account sends**, off at first.
+- **Send to these bots**.
+
+Then **Create route**. Of the events without a chat, only account events can be routed, with
+`Account events`: connected, disconnected, logged out, pairing required and history sync.
+
+### 5. A grant
+
+On **Grants**, under the account, press **Edit** on the bot. Under **Add a grant**, choose the chats
+and press **Add grant**. What a grant opens:
+
+- The bot can send only to the granted chats.
+- In a granted group, it can also read the group's details and add, remove, promote or demote
+  members.
+- With at least one grant on an account, the standard commands also let it look up any person, get
+  the picture of any person or group and download media there, even outside the granted chats.
+- It calls only the raw operations checked for it under **Raw operations**, saved with **Save raw
+  operations**.
+
+**Activity** shows each bot's queue, the last deliveries and the chats whose events no bot received.
+
+## Receiving deliveries
+
+The router sends each event to the bot's delivery URL as a `POST` with a JSON body and these
+headers:
+
+| Header | Value |
+|---|---|
+| `content-type` | `application/json` |
+| `x-delivery-id` | 32 hex characters, the same in every retry of a delivery |
+| `x-signature-sha256` | HMAC-SHA256 of the body, in hex, keyed with the signing secret |
+
+### Formats
+
+The bot's format decides what the body holds:
+
+| Format | `event` (the router's own fields) | `raw` (what WuzAPI sent) |
+|---|---|---|
+| Canonical events | yes | no |
+| Raw WuzAPI events | no | yes |
+| Canonical and raw WuzAPI events | yes | yes |
+
+A canonical delivery looks like this:
+
+```json
+{
+  "deliveryId": "3f1c9a0d5b7e4c2a8d6f0b1e2c3a4d5f",
+  "schemaVersion": 1,
+  "accountId": "personal",
+  "provider": "wuzapi",
+  "receivedAt": "2026-01-15T12:00:01.250+00:00",
+  "event": {
+    "chat": {"id": "120363000000000000@g.us", "kind": "CHAT_KIND_GROUP"},
+    "sender": {"id": "5500000000000@s.whatsapp.net", "pushName": "Example"},
+    "messageId": "3EB0000000000000000000",
+    "timestamp": "2026-01-15T12:00:00+00:00",
+    "message": {"text": "ping"}
+  }
+}
+```
+
+Fields with their default value (`false`, `""`, an empty list) are left out, so a message from
+somebody else has no `fromMe`.
+
+`raw` is the whole body of WuzAPI's webhook, byte for byte: `{"type": "Message", "event": {...},
+...}`.
+
+### Checking the signature
+
+The key is the signing secret as the admin page shows it, used as text: do not decode it. Compute
+the signature over the body bytes as received, before parsing them. In Go, as `signature.go`:
+
+```go
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+)
+
+// signed reports whether signature, the value of x-signature-sha256, matches body.
+func signed(secret string, body []byte, signature string) bool {
+	received, err := hex.DecodeString(signature)
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	return hmac.Equal(received, mac.Sum(nil))
+}
+```
+
+### Retries
+
+A bot has 5 s to answer each attempt.
+
+| Answer | What the router does |
+|---|---|
+| 2xx | The delivery is done. |
+| 5xx, no answer in 5 s, or a connection or network error | Tries again after 1 s, 5 s and 20 s: four attempts in all. |
+| Anything else, redirects and 429 included | Gives up at once. |
+
+So answer first and do the slow work afterwards.
+
+A delivery that **Activity** marks as failed may still have arrived, up to four times. A bot must
+ignore an `x-delivery-id` it has already handled. The id belongs to one delivery to one bot: it is
+not the WhatsApp message id, and it says nothing about the same webhook arriving twice from WuzAPI.
+
+### Order and queues
+
+Each bot with a delivery URL has its own queue and receives one delivery at a time, in the order the
+router got them. A slow bot delays only itself. Its queue holds 256 events or 32 MiB of raw bodies,
+whichever comes first; past that the oldest events are dropped. One event larger than 32 MiB still
+waits, alone.
+
+Events are lost, without a later redelivery, when the router stops, and when a bot is disabled,
+deleted or left without a delivery URL.
+
+### Event fields
+
+`event` has these common fields:
+
+| Field | Content |
+|---|---|
+| `chat` | `id` and `kind` (`CHAT_KIND_GROUP`, `CHAT_KIND_DIRECT`, `CHAT_KIND_OTHER`). Absent in events without a chat. |
+| `sender` | `id` and `pushName`. Absent when WuzAPI names nobody. |
+| `messageId` | WhatsApp's message id. |
+| `timestamp` | The time of the event, or the time the router received it if the event has none. |
+| `fromMe` | `true` for what the account itself sent. |
+
+and one of these:
+
+| Field | Content |
+|---|---|
+| `message` | `text` (or the media caption), `quotedMessageId`, `mentions`, `media` |
+| `messageEdit` | `targetMessageId`, `text` |
+| `messageDelete` | `targetMessageId` |
+| `reaction` | `targetMessageId`, `emoji` (absent when the reaction was removed) |
+| `groupChange` | `subject`, `description`, `added`, `removed`, `promoted`, `demoted` |
+| `receipt` | `kind` (`RECEIPT_KIND_DELIVERED`, `RECEIPT_KIND_READ`, `RECEIPT_KIND_PLAYED`), `messageIds` |
+| `accountEvent` | `kind`: `ACCOUNT_EVENT_KIND_CONNECTED`, `..._DISCONNECTED`, `..._LOGGED_OUT`, `..._PAIRING_REQUIRED`, `..._HISTORY_SYNC` |
+| `other` | `type`, the type of the WuzAPI event |
+
+`media` has `kind` (`MEDIA_KIND_IMAGE`, `_VIDEO`, `_AUDIO`, `_VOICE_NOTE`, `_DOCUMENT`,
+`_STICKER`), `mimeType`, `caption`, `fileName`, `size` (a string, as protobuf writes 64-bit numbers)
+and `mediaRef`, which `downloadMedia` takes.
+
+The contract also defines `presence`, but the router does not produce it: WuzAPI's typing notices
+arrive as `other` with type `ChatPresence`, and a route gets them with **Other events**.
+
+### Chat and sender ids
+
+A person has two ids in WhatsApp: a phone number (`5500000000000@s.whatsapp.net`) and a LID
+(`100000000000000@lid`). `chat.id` and `sender.id` can be either. `sender.id` is the second address
+WuzAPI gives when there is one, and the first otherwise, so do not assume it is a phone number.
+Routes and grants treat both ids as the same person once the router has learned the pair, from an
+event or by asking WuzAPI.
+
+## Sending commands
+
+A bot sends a command as JSON to `POST /v1/accounts/{account}/commands`, with its token as
+`Authorization: Bearer`. The body holds one command, named by its key:
+
+```sh
+printf 'Bot token: '; stty -echo; IFS= read -r BOT_TOKEN; stty echo; echo
+```
+
+```sh
+curl -sS http://localhost:8080/v1/accounts/personal/commands \
+  -H "Authorization: Bearer $BOT_TOKEN" \
+  -d '{"sendText": {"chat": {"id": "120363000000000000@g.us"}, "text": "hello"}}'
+```
+
+The answer has the same key, with WuzAPI's message id and time:
+
+```json
+{"sendText":{"messageId":"3EB0000000000000000000","timestamp":"2026-01-15T12:00:00+00:00"}}
+```
+
+A body may also have `accountId`, which must then match the path. An unknown field is refused.
+
+### Commands
+
+Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare phone numbers.
+
+| Command | Fields | Answer | Grant needed |
+|---|---|---|---|
+| `sendText` | `chat`, `text`, `quotedMessageId`, `quotedSenderId`, `mentions` | `messageId`, `timestamp` | on the chat |
+| `sendMedia` | `chat`, `kind`, `mimeType`, `data` (base64), `caption`, `fileName`, `quotedMessageId`, `quotedSenderId` | `messageId`, `timestamp` | on the chat |
+| `sendReaction` | `chat`, `targetMessageId`, `targetSenderId`, `targetFromMe`, `emoji` (empty removes) | nothing | on the chat |
+| `setPresence` | `chat`, `state` | nothing | on the chat |
+| `getGroupInfo` | `chat` | `chat`, `subject`, `description`, `participants`, `adminIds` | on the group |
+| `updateParticipants` | `chat`, `action`, `participantIds` | nothing | on the group |
+| `listGroups` | none | `groups`, the granted ones only | any on the account |
+| `getUserInfo` | `chat` (a person) | `sender`, `status` | any on the account |
+| `getAvatar` | `chat` | `url` | any on the account |
+| `downloadMedia` | `mediaRef` from an event | `mimeType`, `data` | any on the account |
+
+- `kind` is one of the `MEDIA_KIND_` values above. The MIME type must fit it. A document needs
+  `fileName` and only a document has one. Only images, videos and documents have a `caption`.
+- A quote needs both `quotedMessageId` and `quotedSenderId`.
+- A reaction in a group needs `targetSenderId`, unless `targetFromMe` is `true`.
+- `state` is `PRESENCE_STATE_COMPOSING`, `PRESENCE_STATE_RECORDING` or `PRESENCE_STATE_PAUSED`.
+- `action` is `PARTICIPANT_ACTION_ADD`, `_REMOVE`, `_PROMOTE` or `_DEMOTE`.
+
+### Errors
+
+A refused command or raw call answers with a status and `{"code": "...", "message": "..."}`:
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 401 | `COMMAND_ERROR_CODE_UNAUTHENTICATED` | No token, an unknown token, or a disabled bot. |
+| 403 | `COMMAND_ERROR_CODE_NOT_GRANTED` | No grant for this, or a raw operation that is not checked. |
+| 404 | `COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT` | No such account, or it is disabled. |
+| 400 | `COMMAND_ERROR_CODE_INVALID` | The body could not be read. |
+| 408 | `COMMAND_ERROR_CODE_INVALID` | The body was still arriving after 30 s. |
+| 413 | `COMMAND_ERROR_CODE_INVALID` | The body is over 64 MiB. |
+| 422 | `COMMAND_ERROR_CODE_INVALID` | The command is not valid. `message` says why. |
+| 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI lacks none of them. |
+| 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 64 MiB. |
+
+The router waits 10 s for WuzAPI, or 30 s for `sendMedia` and `downloadMedia`. After a 502 the
+message may have been sent all the same, so do not resend blindly.
+
+### Raw operations
+
+For what the commands do not cover, `/v1/accounts/{account}/raw/{path}` passes a call to WuzAPI's
+own API, with the same bot token. The bot needs the operation checked under **Raw operations**. The
+query string and body go to WuzAPI, and its status and body come back, errors included. The router
+adds the account's WuzAPI token.
+
+```sh
+curl -sS http://localhost:8080/v1/accounts/personal/raw/group/list \
+  -H "Authorization: Bearer $BOT_TOKEN"
+```
+
+Where the table names a field, the router reads the chat from it and requires a grant on that chat.
+The field must appear exactly once, spelled as here, with a complete id.
+
+| Operation | Chat named in | Also needs |
+|---|---|---|
+| `POST /chat/send/raw` | body `Phone` | grant on the chat |
+| `POST /chat/send/text` | body `Phone` | grant on the chat |
+| `POST /chat/send/image` | body `Phone` | grant on the chat |
+| `POST /chat/send/audio` | body `Phone` | grant on the chat |
+| `POST /chat/send/video` | body `Phone` | grant on the chat |
+| `POST /chat/send/document` | body `Phone` | grant on the chat |
+| `POST /chat/send/sticker` | body `Phone` | grant on the chat |
+| `POST /chat/send/contact` | body `Phone` | grant on the chat |
+| `POST /chat/send/edit` | body `Phone` | grant on the chat |
+| `POST /chat/react` | body `Phone` | grant on the chat |
+| `POST /chat/presence` | body `Phone` | grant on the chat |
+| `POST /chat/delete` | body `Phone` | grant on the chat |
+| `POST /chat/send/poll` | body `group` | grant on the chat |
+| `POST /chat/pin` | body `Chat` | grant on the chat |
+| `POST /group/updateparticipants` | body `GroupJID` | grant on the group |
+| `GET /group/info` | query `groupJID` | grant on the group |
+| `GET /group/list` | | nothing; the answer holds granted groups only |
+| `POST /user/info` | | nothing |
+| `POST /user/avatar` | | nothing |
+| `POST /chat/downloadimage` | | nothing |
+| `POST /chat/downloadvideo` | | nothing |
+| `POST /chat/downloadaudio` | | nothing |
+| `POST /chat/downloaddocument` | | nothing |
+| `POST /chat/downloadsticker` | | nothing |
+| `GET /session/status` | | nothing; the answer holds `connected`, `loggedIn`, `jid` and `name` only |
+| `GET /user/lid/{jid}` | | nothing; `{jid}` must be a complete id |
+| `GET /user/contacts` | | nothing; it returns the account's whole address book |
+
+The router accepts `GET`, `POST`, `PUT` and `DELETE` on this path. No operation in the table uses
+`PUT` or `DELETE`, so those answer 403.
+
+## Go bots
+
+The module [`sdk-go`](sdk-go) has the message types of the contract, generated from
+[`proto/zaporteiro/v1`](proto/zaporteiro/v1):
+
+```sh
+go get github.com/ItzTas/zaporteiro/sdk-go/routerpb
+```
+
+Decode with `protojson` and `DiscardUnknown: true`. It keeps a bot working when the router adds a
+field, and it is required for deliveries with `raw`, which is not part of the protobuf message. Read
+`raw` with `encoding/json`. Timestamps end in `+00:00`, which `protojson` accepts.
+
+This `main.go`, with [`signature.go`](#checking-the-signature) beside it, is a bot that answers
+`ping` with `pong`. It needs `SIGNING_SECRET`, `BOT_TOKEN` and `ROUTER_URL` (for example
+`http://zaporteiro:8080`), listens on port 9000, and takes deliveries on `/events` in a format with
+`event`.
+
+```go
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/ItzTas/zaporteiro/sdk-go/routerpb"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+var (
+	decode = protojson.UnmarshalOptions{DiscardUnknown: true}
+	client = &http.Client{Timeout: time.Minute}
+	// A real bot also forgets old ids.
+	handled sync.Map
+)
+
+func main() {
+	http.HandleFunc("POST /events", receive)
+	log.Fatal(http.ListenAndServe(":9000", nil))
+}
+
+func receive(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	if !signed(os.Getenv("SIGNING_SECRET"), body, r.Header.Get("x-signature-sha256")) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	delivery := &routerpb.Delivery{}
+	if err := decode.Unmarshal(body, delivery); err != nil {
+		log.Print(err)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if _, repeated := handled.LoadOrStore(r.Header.Get("x-delivery-id"), true); repeated {
+		return
+	}
+	// The router waits 5 s, so the work goes on after the answer.
+	go handle(delivery)
+}
+
+func handle(delivery *routerpb.Delivery) {
+	event := delivery.GetEvent()
+	text := event.GetMessage().GetText()
+	log.Printf("%s from %s: %q", delivery.GetDeliveryId(), event.GetSender().GetId(), text)
+	if event.GetFromMe() || text != "ping" {
+		return
+	}
+	pong := &routerpb.Command{Kind: &routerpb.Command_SendText{
+		SendText: &routerpb.SendText{Chat: event.GetChat(), Text: "pong"},
+	}}
+	result, err := send(delivery.GetAccountId(), pong)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+	log.Printf("sent %s", result.GetSendText().GetMessageId())
+}
+
+func send(account string, command *routerpb.Command) (*routerpb.CommandResult, error) {
+	body, err := protojson.Marshal(command)
+	if err != nil {
+		return nil, err
+	}
+	url := os.Getenv("ROUTER_URL") + "/v1/accounts/" + account + "/commands"
+	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Authorization", "Bearer "+os.Getenv("BOT_TOKEN"))
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode != http.StatusOK {
+		refusal := &routerpb.CommandError{}
+		if err := decode.Unmarshal(answer, refusal); err != nil {
+			return nil, fmt.Errorf("status %d: %w", response.StatusCode, err)
+		}
+		return nil, fmt.Errorf("%s: %s", refusal.GetCode(), refusal.GetMessage())
+	}
+	result := &routerpb.CommandResult{}
+	return result, decode.Unmarshal(answer, result)
+}
+```
+
+### whatsmeow bots and the raw format
+
+WuzAPI writes its events with Go's `encoding/json`, so a
+[whatsmeow](https://github.com/tulir/whatsmeow) bot cannot hand the whole `event` to either decoder:
+
+1. Decode `event` with `encoding/json`, into `Info` (`types.MessageInfo`) and `Message`, left
+   undecoded.
+2. In `Message`, rename what `encoding/json` wrote for protobuf oneofs. An audio sticker has
+   `"Audio": {"AudioMessage": ...}`, which `protojson` reads only as `"audioMessage": ...`.
+3. Decode `Message` with `protojson` and `DiscardUnknown: true`.
+
+Without step 2, the audio of an audio sticker is dropped. `encoding/json` alone fails on that
+message, and strict `protojson` fails on stickers. This file does the three steps:
+
+```go
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+// decodeWuzapiMessage reads the raw field of a delivery, when its type is "Message".
+func decodeWuzapiMessage(raw []byte) (types.MessageInfo, *waE2E.Message, error) {
+	var webhook struct {
+		Event struct {
+			Info    types.MessageInfo
+			Message any
+		} `json:"event"`
+	}
+	message := &waE2E.Message{}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&webhook); err != nil {
+		return types.MessageInfo{}, nil, err
+	}
+	info := webhook.Event.Info
+	if webhook.Event.Message == nil {
+		return info, message, nil
+	}
+	tree := renameOneofs(webhook.Event.Message, message.ProtoReflect().Descriptor())
+	renamed, err := json.Marshal(tree)
+	if err != nil {
+		return info, nil, err
+	}
+	err = protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(renamed, message)
+	return info, message, err
+}
+
+// renameOneofs walks the JSON of a protobuf message and puts the member of each
+// oneof under the name protojson reads.
+func renameOneofs(node any, message protoreflect.MessageDescriptor) any {
+	object, ok := node.(map[string]any)
+	if !ok {
+		return node
+	}
+	renamed := make(map[string]any, len(object))
+	for key, value := range object {
+		field := message.Fields().ByName(protoreflect.Name(key))
+		if field == nil {
+			field = message.Fields().ByJSONName(key)
+		}
+		if field != nil {
+			renamed[key] = renameIn(value, field)
+			continue
+		}
+		oneof := oneofNamed(message, key)
+		if oneof == nil {
+			renamed[key] = value
+			continue
+		}
+		// An empty oneof is null and leaves nothing behind.
+		members, _ := value.(map[string]any)
+		for name, member := range members {
+			for i := range oneof.Fields().Len() {
+				field := oneof.Fields().Get(i)
+				if sameName(name, field.Name()) {
+					renamed[field.JSONName()] = renameIn(member, field)
+				}
+			}
+		}
+	}
+	return renamed
+}
+
+func renameIn(value any, field protoreflect.FieldDescriptor) any {
+	if field.Message() == nil || field.IsMap() {
+		return value
+	}
+	list, ok := value.([]any)
+	if !ok {
+		return renameOneofs(value, field.Message())
+	}
+	for i, item := range list {
+		list[i] = renameOneofs(item, field.Message())
+	}
+	return list
+}
+
+func oneofNamed(message protoreflect.MessageDescriptor, key string) protoreflect.OneofDescriptor {
+	for i := range message.Oneofs().Len() {
+		if oneof := message.Oneofs().Get(i); sameName(key, oneof.Name()) {
+			return oneof
+		}
+	}
+	return nil
+}
+
+// sameName compares a Go field name with a protobuf name.
+func sameName(goName string, name protoreflect.Name) bool {
+	return strings.EqualFold(goName, strings.ReplaceAll(string(name), "_", ""))
+}
+```
+
+To get `raw` out of a delivery:
+
+```go
+var delivery struct {
+	Raw json.RawMessage `json:"raw"`
+}
+```
+
+## Development
+
+Prerequisites:
+
+- Rust 1.99.1, which `rustup` installs from [`rust-toolchain.toml`](rust-toolchain.toml).
+- Go 1.27.2, pinned in [`.prototools`](.prototools).
+- `protoc` with its well-known types (`google/protobuf/*.proto`), for `make generate`. Nothing pins
+  its version.
+- Docker with Compose.
+
+`make up` starts the development Postgres on `127.0.0.1:5432`, with the password in `.env`. It
+returns before Postgres answers, and the router exits when it cannot reach the database, so the
+commands here use `docker compose up -d --wait`, which returns once the database is healthy. The
+tests that need a database use `TEST_DATABASE_URL` and are skipped without it:
+
+```sh
+cp -n .env.example .env
+docker compose up -d --wait
+export TEST_DATABASE_URL=postgres://zaporteiro:change-me@127.0.0.1:5432/zaporteiro?sslmode=disable
+make check
+```
+
+`cp -n` keeps an existing `.env`. Use your own password in the URL if you changed it.
+
+- `make check` runs the format check, Clippy and the tests.
+- `make generate` writes `src/generated/` and `sdk-go/routerpb/` from `proto/`. Commit the result.
+- `git config core.hooksPath .githooks` turns on the hooks: formatting and tests before a commit,
+  and a check of the commit message (Conventional Commits).
+
+After a change to the database schema, rebuild the development database. This deletes its data:
+
+```sh
+docker compose down -v && docker compose up -d --wait
+```
+
+Modules:
+
+| Path | What is there |
+|---|---|
+| `src/app.rs`, `src/config.rs` | Startup, routes, configuration |
+| `src/inbound.rs` | The webhook |
+| `src/provider/` | What is specific to WuzAPI |
+| `src/rules.rs` | Route and grant matching |
+| `src/identity/` | LID and phone number pairs |
+| `src/delivery/` | Queues, retries, HTTP delivery |
+| `src/outbound/` | Commands and raw operations |
+| `src/admin/`, `templates/`, `static/` | The admin page |
+| `src/store.rs`, `sql/schema/` | Database |
+| `crates/codegen/` | Rust code from `proto/` |
+
+`static/htmx.min.js` is `dist/htmx.min.js` of the npm package `htmx.org` 2.0.11, SHA-256
+`d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717`.
