@@ -672,9 +672,7 @@ func (x *GetAvatar) GetChat() *Chat {
 
 type DownloadMedia struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Chat          *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
-	MessageId     string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	MediaRef      string                 `protobuf:"bytes,3,opt,name=media_ref,json=mediaRef,proto3" json:"media_ref,omitempty"`
+	MediaRef      string                 `protobuf:"bytes,1,opt,name=media_ref,json=mediaRef,proto3" json:"media_ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -707,20 +705,6 @@ func (x *DownloadMedia) ProtoReflect() protoreflect.Message {
 // Deprecated: Use DownloadMedia.ProtoReflect.Descriptor instead.
 func (*DownloadMedia) Descriptor() ([]byte, []int) {
 	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *DownloadMedia) GetChat() *Chat {
-	if x != nil {
-		return x.Chat
-	}
-	return nil
-}
-
-func (x *DownloadMedia) GetMessageId() string {
-	if x != nil {
-		return x.MessageId
-	}
-	return ""
 }
 
 func (x *DownloadMedia) GetMediaRef() string {
@@ -1770,12 +1754,9 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\tGetAvatar\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x1a\x1a\n" +
 	"\x06Result\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"\xaf\x01\n" +
-	"\rDownloadMedia\x12'\n" +
-	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12\x1d\n" +
-	"\n" +
-	"message_id\x18\x02 \x01(\tR\tmessageId\x12\x1b\n" +
-	"\tmedia_ref\x18\x03 \x01(\tR\bmediaRef\x1a9\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"g\n" +
+	"\rDownloadMedia\x12\x1b\n" +
+	"\tmedia_ref\x18\x01 \x01(\tR\bmediaRef\x1a9\n" +
 	"\x06Result\x12\x1b\n" +
 	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\"\xc5\x05\n" +
@@ -1890,40 +1871,39 @@ var file_zaporteiro_v1_command_proto_depIdxs = []int32{
 	1,  // 8: zaporteiro.v1.UpdateParticipants.action:type_name -> zaporteiro.v1.ParticipantAction
 	25, // 9: zaporteiro.v1.GetUserInfo.chat:type_name -> zaporteiro.v1.Chat
 	25, // 10: zaporteiro.v1.GetAvatar.chat:type_name -> zaporteiro.v1.Chat
-	25, // 11: zaporteiro.v1.DownloadMedia.chat:type_name -> zaporteiro.v1.Chat
-	2,  // 12: zaporteiro.v1.Command.send_text:type_name -> zaporteiro.v1.SendText
-	3,  // 13: zaporteiro.v1.Command.send_media:type_name -> zaporteiro.v1.SendMedia
-	4,  // 14: zaporteiro.v1.Command.send_reaction:type_name -> zaporteiro.v1.SendReaction
-	5,  // 15: zaporteiro.v1.Command.set_presence:type_name -> zaporteiro.v1.SetPresence
-	6,  // 16: zaporteiro.v1.Command.get_group_info:type_name -> zaporteiro.v1.GetGroupInfo
-	7,  // 17: zaporteiro.v1.Command.list_groups:type_name -> zaporteiro.v1.ListGroups
-	8,  // 18: zaporteiro.v1.Command.update_participants:type_name -> zaporteiro.v1.UpdateParticipants
-	9,  // 19: zaporteiro.v1.Command.get_user_info:type_name -> zaporteiro.v1.GetUserInfo
-	10, // 20: zaporteiro.v1.Command.get_avatar:type_name -> zaporteiro.v1.GetAvatar
-	11, // 21: zaporteiro.v1.Command.download_media:type_name -> zaporteiro.v1.DownloadMedia
-	0,  // 22: zaporteiro.v1.CommandError.code:type_name -> zaporteiro.v1.CommandErrorCode
-	13, // 23: zaporteiro.v1.CommandResult.error:type_name -> zaporteiro.v1.CommandError
-	15, // 24: zaporteiro.v1.CommandResult.send_text:type_name -> zaporteiro.v1.SendText.Result
-	16, // 25: zaporteiro.v1.CommandResult.send_media:type_name -> zaporteiro.v1.SendMedia.Result
-	17, // 26: zaporteiro.v1.CommandResult.send_reaction:type_name -> zaporteiro.v1.SendReaction.Result
-	18, // 27: zaporteiro.v1.CommandResult.set_presence:type_name -> zaporteiro.v1.SetPresence.Result
-	19, // 28: zaporteiro.v1.CommandResult.get_group_info:type_name -> zaporteiro.v1.GetGroupInfo.Result
-	20, // 29: zaporteiro.v1.CommandResult.list_groups:type_name -> zaporteiro.v1.ListGroups.Result
-	21, // 30: zaporteiro.v1.CommandResult.update_participants:type_name -> zaporteiro.v1.UpdateParticipants.Result
-	22, // 31: zaporteiro.v1.CommandResult.get_user_info:type_name -> zaporteiro.v1.GetUserInfo.Result
-	23, // 32: zaporteiro.v1.CommandResult.get_avatar:type_name -> zaporteiro.v1.GetAvatar.Result
-	24, // 33: zaporteiro.v1.CommandResult.download_media:type_name -> zaporteiro.v1.DownloadMedia.Result
-	28, // 34: zaporteiro.v1.SendText.Result.timestamp:type_name -> google.protobuf.Timestamp
-	28, // 35: zaporteiro.v1.SendMedia.Result.timestamp:type_name -> google.protobuf.Timestamp
-	25, // 36: zaporteiro.v1.GetGroupInfo.Result.chat:type_name -> zaporteiro.v1.Chat
-	29, // 37: zaporteiro.v1.GetGroupInfo.Result.participants:type_name -> zaporteiro.v1.Sender
-	19, // 38: zaporteiro.v1.ListGroups.Result.groups:type_name -> zaporteiro.v1.GetGroupInfo.Result
-	29, // 39: zaporteiro.v1.GetUserInfo.Result.sender:type_name -> zaporteiro.v1.Sender
-	40, // [40:40] is the sub-list for method output_type
-	40, // [40:40] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	2,  // 11: zaporteiro.v1.Command.send_text:type_name -> zaporteiro.v1.SendText
+	3,  // 12: zaporteiro.v1.Command.send_media:type_name -> zaporteiro.v1.SendMedia
+	4,  // 13: zaporteiro.v1.Command.send_reaction:type_name -> zaporteiro.v1.SendReaction
+	5,  // 14: zaporteiro.v1.Command.set_presence:type_name -> zaporteiro.v1.SetPresence
+	6,  // 15: zaporteiro.v1.Command.get_group_info:type_name -> zaporteiro.v1.GetGroupInfo
+	7,  // 16: zaporteiro.v1.Command.list_groups:type_name -> zaporteiro.v1.ListGroups
+	8,  // 17: zaporteiro.v1.Command.update_participants:type_name -> zaporteiro.v1.UpdateParticipants
+	9,  // 18: zaporteiro.v1.Command.get_user_info:type_name -> zaporteiro.v1.GetUserInfo
+	10, // 19: zaporteiro.v1.Command.get_avatar:type_name -> zaporteiro.v1.GetAvatar
+	11, // 20: zaporteiro.v1.Command.download_media:type_name -> zaporteiro.v1.DownloadMedia
+	0,  // 21: zaporteiro.v1.CommandError.code:type_name -> zaporteiro.v1.CommandErrorCode
+	13, // 22: zaporteiro.v1.CommandResult.error:type_name -> zaporteiro.v1.CommandError
+	15, // 23: zaporteiro.v1.CommandResult.send_text:type_name -> zaporteiro.v1.SendText.Result
+	16, // 24: zaporteiro.v1.CommandResult.send_media:type_name -> zaporteiro.v1.SendMedia.Result
+	17, // 25: zaporteiro.v1.CommandResult.send_reaction:type_name -> zaporteiro.v1.SendReaction.Result
+	18, // 26: zaporteiro.v1.CommandResult.set_presence:type_name -> zaporteiro.v1.SetPresence.Result
+	19, // 27: zaporteiro.v1.CommandResult.get_group_info:type_name -> zaporteiro.v1.GetGroupInfo.Result
+	20, // 28: zaporteiro.v1.CommandResult.list_groups:type_name -> zaporteiro.v1.ListGroups.Result
+	21, // 29: zaporteiro.v1.CommandResult.update_participants:type_name -> zaporteiro.v1.UpdateParticipants.Result
+	22, // 30: zaporteiro.v1.CommandResult.get_user_info:type_name -> zaporteiro.v1.GetUserInfo.Result
+	23, // 31: zaporteiro.v1.CommandResult.get_avatar:type_name -> zaporteiro.v1.GetAvatar.Result
+	24, // 32: zaporteiro.v1.CommandResult.download_media:type_name -> zaporteiro.v1.DownloadMedia.Result
+	28, // 33: zaporteiro.v1.SendText.Result.timestamp:type_name -> google.protobuf.Timestamp
+	28, // 34: zaporteiro.v1.SendMedia.Result.timestamp:type_name -> google.protobuf.Timestamp
+	25, // 35: zaporteiro.v1.GetGroupInfo.Result.chat:type_name -> zaporteiro.v1.Chat
+	29, // 36: zaporteiro.v1.GetGroupInfo.Result.participants:type_name -> zaporteiro.v1.Sender
+	19, // 37: zaporteiro.v1.ListGroups.Result.groups:type_name -> zaporteiro.v1.GetGroupInfo.Result
+	29, // 38: zaporteiro.v1.GetUserInfo.Result.sender:type_name -> zaporteiro.v1.Sender
+	39, // [39:39] is the sub-list for method output_type
+	39, // [39:39] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_zaporteiro_v1_command_proto_init() }

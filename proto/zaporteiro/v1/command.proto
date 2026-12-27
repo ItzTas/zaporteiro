@@ -120,9 +120,7 @@ message DownloadMedia {
     bytes data = 2;
   }
 
-  Chat chat = 1;
-  string message_id = 2;
-  string media_ref = 3;
+  string media_ref = 1;
 }
 
 message Command {

@@ -175,9 +175,6 @@ fn update_participants(command: &v1::UpdateParticipants) -> Checked<Access> {
 }
 
 fn download_media(command: &v1::DownloadMedia) -> Checked<Access> {
-    if command.chat.is_some() {
-        chat(&command.chat)?;
-    }
     if command.media_ref.is_empty() {
         return Err("a media reference is required");
     }

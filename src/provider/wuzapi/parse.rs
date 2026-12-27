@@ -367,7 +367,6 @@ impl Parsed {
             account_kind: Some(kind),
             ..Self::new(event::Kind::AccountEvent(v1::AccountEvent {
                 kind: v1::AccountEventKind::from(kind) as i32,
-                detail: String::new(),
             }))
         }
     }
@@ -1481,7 +1480,6 @@ mod tests {
                 panic!("not an account event: {name}");
             };
             assert_eq!(account_event.kind, proto_kind as i32, "{name}");
-            assert_eq!(account_event.detail, "", "{name}");
             assert_eq!(
                 envelope.event.timestamp.as_ref().map(|ts| ts.seconds),
                 Some(received_at().as_second()),

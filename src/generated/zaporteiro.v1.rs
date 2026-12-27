@@ -86,12 +86,10 @@ pub struct Receipt {
     #[prost(string, repeated, tag = "2")]
     pub message_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
-#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AccountEvent {
     #[prost(enumeration = "AccountEventKind", tag = "1")]
     pub kind: i32,
-    #[prost(string, tag = "2")]
-    pub detail: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Other {
@@ -475,11 +473,7 @@ pub mod get_avatar {
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DownloadMedia {
-    #[prost(message, optional, tag = "1")]
-    pub chat: ::core::option::Option<Chat>,
-    #[prost(string, tag = "2")]
-    pub message_id: ::prost::alloc::string::String,
-    #[prost(string, tag = "3")]
+    #[prost(string, tag = "1")]
     pub media_ref: ::prost::alloc::string::String,
 }
 /// Nested message and enum types in `DownloadMedia`.
@@ -672,17 +666,11 @@ impl serde::Serialize for AccountEvent {
         if self.kind != 0 {
             len += 1;
         }
-        if !self.detail.is_empty() {
-            len += 1;
-        }
         let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.AccountEvent", len)?;
         if self.kind != 0 {
             let v = AccountEventKind::try_from(self.kind)
                 .map_err(|_| serde::ser::Error::custom(format!("Invalid variant {}", self.kind)))?;
             struct_ser.serialize_field("kind", &v)?;
-        }
-        if !self.detail.is_empty() {
-            struct_ser.serialize_field("detail", &self.detail)?;
         }
         struct_ser.end()
     }
@@ -695,13 +683,11 @@ impl<'de> serde::Deserialize<'de> for AccountEvent {
     {
         const FIELDS: &[&str] = &[
             "kind",
-            "detail",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Kind,
-            Detail,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -724,7 +710,6 @@ impl<'de> serde::Deserialize<'de> for AccountEvent {
                     {
                         match value {
                             "kind" => Ok(GeneratedField::Kind),
-                            "detail" => Ok(GeneratedField::Detail),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -745,7 +730,6 @@ impl<'de> serde::Deserialize<'de> for AccountEvent {
                     V: serde::de::MapAccess<'de>,
             {
                 let mut kind__ = None;
-                let mut detail__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Kind => {
@@ -754,17 +738,10 @@ impl<'de> serde::Deserialize<'de> for AccountEvent {
                             }
                             kind__ = Some(map_.next_value::<AccountEventKind>()? as i32);
                         }
-                        GeneratedField::Detail => {
-                            if detail__.is_some() {
-                                return Err(serde::de::Error::duplicate_field("detail"));
-                            }
-                            detail__ = Some(map_.next_value()?);
-                        }
                     }
                 }
                 Ok(AccountEvent {
                     kind: kind__.unwrap_or_default(),
-                    detail: detail__.unwrap_or_default(),
                 })
             }
         }
@@ -1904,22 +1881,10 @@ impl serde::Serialize for DownloadMedia {
     {
         use serde::ser::SerializeStruct;
         let mut len = 0;
-        if self.chat.is_some() {
-            len += 1;
-        }
-        if !self.message_id.is_empty() {
-            len += 1;
-        }
         if !self.media_ref.is_empty() {
             len += 1;
         }
         let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.DownloadMedia", len)?;
-        if let Some(v) = self.chat.as_ref() {
-            struct_ser.serialize_field("chat", v)?;
-        }
-        if !self.message_id.is_empty() {
-            struct_ser.serialize_field("messageId", &self.message_id)?;
-        }
         if !self.media_ref.is_empty() {
             struct_ser.serialize_field("mediaRef", &self.media_ref)?;
         }
@@ -1933,17 +1898,12 @@ impl<'de> serde::Deserialize<'de> for DownloadMedia {
         D: serde::Deserializer<'de>,
     {
         const FIELDS: &[&str] = &[
-            "chat",
-            "message_id",
-            "messageId",
             "media_ref",
             "mediaRef",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
-            Chat,
-            MessageId,
             MediaRef,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -1966,8 +1926,6 @@ impl<'de> serde::Deserialize<'de> for DownloadMedia {
                         E: serde::de::Error,
                     {
                         match value {
-                            "chat" => Ok(GeneratedField::Chat),
-                            "messageId" | "message_id" => Ok(GeneratedField::MessageId),
                             "mediaRef" | "media_ref" => Ok(GeneratedField::MediaRef),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
@@ -1988,23 +1946,9 @@ impl<'de> serde::Deserialize<'de> for DownloadMedia {
                 where
                     V: serde::de::MapAccess<'de>,
             {
-                let mut chat__ = None;
-                let mut message_id__ = None;
                 let mut media_ref__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
-                        GeneratedField::Chat => {
-                            if chat__.is_some() {
-                                return Err(serde::de::Error::duplicate_field("chat"));
-                            }
-                            chat__ = map_.next_value()?;
-                        }
-                        GeneratedField::MessageId => {
-                            if message_id__.is_some() {
-                                return Err(serde::de::Error::duplicate_field("messageId"));
-                            }
-                            message_id__ = Some(map_.next_value()?);
-                        }
                         GeneratedField::MediaRef => {
                             if media_ref__.is_some() {
                                 return Err(serde::de::Error::duplicate_field("mediaRef"));
@@ -2014,8 +1958,6 @@ impl<'de> serde::Deserialize<'de> for DownloadMedia {
                     }
                 }
                 Ok(DownloadMedia {
-                    chat: chat__,
-                    message_id: message_id__.unwrap_or_default(),
                     media_ref: media_ref__.unwrap_or_default(),
                 })
             }

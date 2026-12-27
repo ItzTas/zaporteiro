@@ -108,7 +108,6 @@ message Receipt {
 
 message AccountEvent {
   AccountEventKind kind = 1;
-  string detail = 2;
 }
 
 message Other {

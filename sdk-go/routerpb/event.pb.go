@@ -890,7 +890,6 @@ func (x *Receipt) GetMessageIds() []string {
 type AccountEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          AccountEventKind       `protobuf:"varint,1,opt,name=kind,proto3,enum=zaporteiro.v1.AccountEventKind" json:"kind,omitempty"`
-	Detail        string                 `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -930,13 +929,6 @@ func (x *AccountEvent) GetKind() AccountEventKind {
 		return x.Kind
 	}
 	return AccountEventKind_ACCOUNT_EVENT_KIND_UNSPECIFIED
-}
-
-func (x *AccountEvent) GetDetail() string {
-	if x != nil {
-		return x.Detail
-	}
-	return ""
 }
 
 type Other struct {
@@ -1260,10 +1252,9 @@ const file_zaporteiro_v1_event_proto_rawDesc = "" +
 	"\aReceipt\x12.\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.zaporteiro.v1.ReceiptKindR\x04kind\x12\x1f\n" +
 	"\vmessage_ids\x18\x02 \x03(\tR\n" +
-	"messageIds\"[\n" +
+	"messageIds\"C\n" +
 	"\fAccountEvent\x123\n" +
-	"\x04kind\x18\x01 \x01(\x0e2\x1f.zaporteiro.v1.AccountEventKindR\x04kind\x12\x16\n" +
-	"\x06detail\x18\x02 \x01(\tR\x06detail\"\x1b\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1f.zaporteiro.v1.AccountEventKindR\x04kind\"\x1b\n" +
 	"\x05Other\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\"\xea\x05\n" +
 	"\x05Event\x12'\n" +

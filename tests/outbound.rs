@@ -443,8 +443,6 @@ async fn chat_id_that_wuzapi_would_rewrite_is_invalid() {
     }
     h.invalid(json!({"getAvatar": {"chat": chat("5500000000000")}}))
         .await;
-    h.invalid(json!({"downloadMedia": {"chat": chat("1"), "mediaRef": media_ref("image")}}))
-        .await;
 }
 
 #[tokio::test]
@@ -873,11 +871,7 @@ async fn download_media_sends_the_reference_to_the_route_of_its_kind() {
 
     for kind in ["image", "video", "audio", "document", "sticker"] {
         let answer = h
-            .succeeds(json!({"downloadMedia": {
-                "chat": chat(GROUP),
-                "messageId": "3EB0",
-                "mediaRef": media_ref(kind)
-            }}))
+            .succeeds(json!({"downloadMedia": {"mediaRef": media_ref(kind)}}))
             .await;
 
         assert_eq!(
