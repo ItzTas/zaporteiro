@@ -105,7 +105,7 @@ pub(super) async fn log_in(
         let problem = "Wrong password. Try again.";
         return login_form(StatusCode::UNAUTHORIZED, Some(problem));
     }
-    let id = admin.0.sessions.open(admin.0.state.now());
+    let id = admin.0.sessions.open(admin.gate().now());
     let cookie = session_cookie(id.expose(), SESSION_LIFETIME);
     Ok(([(SET_COOKIE, cookie)], Redirect::to("/")).into_response())
 }
@@ -153,7 +153,7 @@ fn session_cookie(id: &str, lifetime: SignedDuration) -> HeaderValue {
 }
 
 fn session_of(admin: &Admin, headers: &HeaderMap) -> Option<Session> {
-    let now = admin.0.state.now();
+    let now = admin.gate().now();
     headers
         .get_all(COOKIE)
         .iter()

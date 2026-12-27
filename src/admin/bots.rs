@@ -10,6 +10,7 @@ use crate::model::{Bot, BotId, DeliveryTarget, Format};
 use crate::secret::Secret;
 
 use super::auth::Session;
+use super::gate::Writer;
 use super::{
     Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, input, rejected_section,
     saved_section,
@@ -150,12 +151,20 @@ pub(super) async fn create(
     State(admin): State<Admin>,
     Form(fields): Form<Fields>,
 ) -> Result<Response, AdminError> {
-    admin.clone().exclusively(create_from(admin, fields)).await
+    admin
+        .clone()
+        .gate()
+        .exclusively(|writer| create_from(admin, writer, fields))
+        .await
 }
 
-async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminError> {
-    let store = admin.0.state.store();
-    let taken = store.bots().await?.iter().any(|bot| bot.id.0 == fields.id);
+async fn create_from(admin: Admin, writer: Writer, fields: Fields) -> Result<Response, AdminError> {
+    let taken = admin
+        .gate()
+        .bots()
+        .await?
+        .iter()
+        .any(|bot| bot.id.0 == fields.id);
     let exists = "A bot with this id already exists. Choose another id.";
     let id_error = input::id_error(&fields.id, taken, exists);
     let settings = match (checked(&fields), id_error) {
@@ -180,9 +189,9 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
         signing_secret: signing_secret.clone(),
         enabled: settings.enabled,
     };
-    store.upsert_bot(&bot).await?;
+    writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot created");
-    let applied = admin.apply_new_secret().await?;
+    let applied = writer.apply_new_secret().await?;
     let mut page = list_of(applied.bots());
     page.secrets = vec![Shown::token(token), Shown::signing_secret(signing_secret)];
     saved_section(page, "Bot created.")
@@ -195,11 +204,17 @@ pub(super) async fn update(
 ) -> Result<Response, AdminError> {
     admin
         .clone()
-        .exclusively(update_from(admin, BotId(id), fields))
+        .gate()
+        .exclusively(|writer| update_from(admin, writer, BotId(id), fields))
         .await
 }
 
-async fn update_from(admin: Admin, id: BotId, fields: Fields) -> Result<Response, AdminError> {
+async fn update_from(
+    admin: Admin,
+    writer: Writer,
+    id: BotId,
+    fields: Fields,
+) -> Result<Response, AdminError> {
     let current = find(&admin, &id).await?;
     let settings = match checked(&fields) {
         Ok(settings) => settings,
@@ -217,9 +232,9 @@ async fn update_from(admin: Admin, id: BotId, fields: Fields) -> Result<Response
         enabled: settings.enabled,
         ..current
     };
-    admin.0.state.store().upsert_bot(&bot).await?;
+    writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot updated");
-    admin.apply().await?;
+    writer.apply().await?;
     saved_section(page_of(bot), "Bot saved.")
 }
 
@@ -227,14 +242,18 @@ pub(super) async fn delete(
     State(admin): State<Admin>,
     Path(id): Path<String>,
 ) -> Result<Response, AdminError> {
-    admin.clone().exclusively(delete_by(admin, BotId(id))).await
+    admin
+        .clone()
+        .gate()
+        .exclusively(|writer| delete_by(admin, writer, BotId(id)))
+        .await
 }
 
-async fn delete_by(admin: Admin, id: BotId) -> Result<Response, AdminError> {
+async fn delete_by(admin: Admin, writer: Writer, id: BotId) -> Result<Response, AdminError> {
     find(&admin, &id).await?;
-    admin.0.state.store().delete_bot(&id).await?;
+    writer.delete_bot(&id).await?;
     tracing::info!(bot = %id.0, "bot deleted");
-    admin.apply().await?;
+    writer.apply().await?;
     Ok((StatusCode::NO_CONTENT, [(HX_REDIRECT, "/bots")]).into_response())
 }
 
@@ -244,17 +263,18 @@ pub(super) async fn rotate_token(
 ) -> Result<Response, AdminError> {
     admin
         .clone()
-        .exclusively(replace_token(admin, BotId(id)))
+        .gate()
+        .exclusively(|writer| replace_token(admin, writer, BotId(id)))
         .await
 }
 
-async fn replace_token(admin: Admin, id: BotId) -> Result<Response, AdminError> {
+async fn replace_token(admin: Admin, writer: Writer, id: BotId) -> Result<Response, AdminError> {
     let mut bot = find(&admin, &id).await?;
     let token = crypto::new_token();
     bot.token_hash = crypto::hash_token(token.expose());
-    admin.0.state.store().upsert_bot(&bot).await?;
+    writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot token rotated");
-    admin.apply_new_secret().await?;
+    writer.apply_new_secret().await?;
     rotated(bot, "Token rotated.", Shown::token(token))
 }
 
@@ -264,17 +284,22 @@ pub(super) async fn rotate_signing_secret(
 ) -> Result<Response, AdminError> {
     admin
         .clone()
-        .exclusively(replace_signing_secret(admin, BotId(id)))
+        .gate()
+        .exclusively(|writer| replace_signing_secret(admin, writer, BotId(id)))
         .await
 }
 
-async fn replace_signing_secret(admin: Admin, id: BotId) -> Result<Response, AdminError> {
+async fn replace_signing_secret(
+    admin: Admin,
+    writer: Writer,
+    id: BotId,
+) -> Result<Response, AdminError> {
     let mut bot = find(&admin, &id).await?;
     let signing_secret = crypto::new_token();
     bot.signing_secret = signing_secret.clone();
-    admin.0.state.store().upsert_bot(&bot).await?;
+    writer.upsert_bot(&bot).await?;
     tracing::info!(bot = %bot.id.0, "bot signing secret rotated");
-    admin.apply_new_secret().await?;
+    writer.apply_new_secret().await?;
     let shown = Shown::signing_secret(signing_secret);
     rotated(bot, "Signing secret rotated.", shown)
 }
@@ -286,14 +311,14 @@ fn rotated(bot: Bot, flash: &'static str, shown: Shown) -> Result<Response, Admi
 }
 
 async fn find(admin: &Admin, id: &BotId) -> Result<Bot, AdminError> {
-    let bots = admin.0.state.store().bots().await?;
+    let bots = admin.gate().bots().await?;
     bots.into_iter()
         .find(|bot| bot.id == *id)
         .ok_or(AdminError::NotFound)
 }
 
 async fn load_list(admin: &Admin) -> Result<BotsPage, AdminError> {
-    let bots = admin.0.state.store().bots().await?;
+    let bots = admin.gate().bots().await?;
     Ok(list_of(bots.iter()))
 }
 

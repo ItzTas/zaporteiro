@@ -11,6 +11,7 @@ use crate::provider::{Capabilities, Connection, Provider};
 use crate::secret::Secret;
 
 use super::auth::Session;
+use super::gate::Writer;
 use super::{
     Admin, AdminError, Frame, SectionPage, full_page, input, rejected_section, render,
     saved_section,
@@ -87,12 +88,16 @@ pub(super) async fn create(
     State(admin): State<Admin>,
     Form(fields): Form<Fields>,
 ) -> Result<Response, AdminError> {
-    admin.clone().exclusively(create_from(admin, fields)).await
+    admin
+        .clone()
+        .gate()
+        .exclusively(|writer| create_from(admin, writer, fields))
+        .await
 }
 
-async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminError> {
-    let store = admin.0.state.store();
-    let taken = store
+async fn create_from(admin: Admin, writer: Writer, fields: Fields) -> Result<Response, AdminError> {
+    let taken = admin
+        .gate()
         .accounts()
         .await?
         .iter()
@@ -106,9 +111,9 @@ async fn create_from(admin: Admin, fields: Fields) -> Result<Response, AdminErro
             return rejected_section(page, "new");
         }
     };
-    store.upsert_account(&account).await?;
+    writer.upsert_account(&account).await?;
     tracing::info!(account = %account.id.0, "account created");
-    let applied = admin.apply().await?;
+    let applied = writer.apply().await?;
     saved(&admin, &applied, "Account created.")
 }
 
@@ -119,11 +124,17 @@ pub(super) async fn update(
 ) -> Result<Response, AdminError> {
     admin
         .clone()
-        .exclusively(update_from(admin, AccountId(id), fields))
+        .gate()
+        .exclusively(|writer| update_from(admin, writer, AccountId(id), fields))
         .await
 }
 
-async fn update_from(admin: Admin, id: AccountId, fields: Fields) -> Result<Response, AdminError> {
+async fn update_from(
+    admin: Admin,
+    writer: Writer,
+    id: AccountId,
+    fields: Fields,
+) -> Result<Response, AdminError> {
     let current = find(&admin, &id).await?;
     let account = match checked(&fields, &current) {
         Ok(account) => account,
@@ -137,9 +148,9 @@ async fn update_from(admin: Admin, id: AccountId, fields: Fields) -> Result<Resp
             return rejected_section(page, &prefix);
         }
     };
-    admin.0.state.store().upsert_account(&account).await?;
+    writer.upsert_account(&account).await?;
     tracing::info!(account = %id.0, "account updated");
-    let applied = admin.apply().await?;
+    let applied = writer.apply().await?;
     saved(&admin, &applied, "Account saved.")
 }
 
@@ -149,15 +160,16 @@ pub(super) async fn delete(
 ) -> Result<Response, AdminError> {
     admin
         .clone()
-        .exclusively(delete_by(admin, AccountId(id)))
+        .gate()
+        .exclusively(|writer| delete_by(admin, writer, AccountId(id)))
         .await
 }
 
-async fn delete_by(admin: Admin, id: AccountId) -> Result<Response, AdminError> {
+async fn delete_by(admin: Admin, writer: Writer, id: AccountId) -> Result<Response, AdminError> {
     find(&admin, &id).await?;
-    admin.0.state.store().delete_account(&id).await?;
+    writer.delete_account(&id).await?;
     tracing::info!(account = %id.0, "account deleted");
-    let applied = admin.apply().await?;
+    let applied = writer.apply().await?;
     saved(&admin, &applied, "Account deleted.")
 }
 
@@ -165,11 +177,11 @@ pub(super) async fn status(
     State(admin): State<Admin>,
     Path(id): Path<String>,
 ) -> Result<Response, AdminError> {
-    let snapshot = admin.0.state.snapshot();
+    let snapshot = admin.gate().snapshot();
     let account = snapshot
         .account(&AccountId(id))
         .ok_or(AdminError::NotFound)?;
-    let provider = admin.0.state.providers().for_kind(account.provider);
+    let provider = admin.gate().provider(account.provider);
     let status = match provider.connection(account).await {
         Ok(connection) => StatusText {
             text: describe(connection).to_owned(),
@@ -192,7 +204,7 @@ fn describe(connection: Connection) -> &'static str {
 }
 
 async fn find(admin: &Admin, id: &AccountId) -> Result<Account, AdminError> {
-    let accounts = admin.0.state.store().accounts().await?;
+    let accounts = admin.gate().accounts().await?;
     accounts
         .into_iter()
         .find(|account| account.id == *id)
@@ -200,7 +212,7 @@ async fn find(admin: &Admin, id: &AccountId) -> Result<Account, AdminError> {
 }
 
 async fn load(admin: &Admin) -> Result<AccountsPage, AdminError> {
-    let accounts = admin.0.state.store().accounts().await?;
+    let accounts = admin.gate().accounts().await?;
     Ok(page_of(admin, accounts.iter()))
 }
 
@@ -223,7 +235,7 @@ fn page_of<'a>(admin: &Admin, accounts: impl Iterator<Item = &'a Account>) -> Ac
 }
 
 fn row(admin: &Admin, account: &Account) -> Row {
-    let provider = admin.0.state.providers().for_kind(account.provider);
+    let provider = admin.gate().provider(account.provider);
     let id = account.id.0.clone();
     Row {
         enabled: account.enabled,

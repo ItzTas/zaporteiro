@@ -1,6 +1,7 @@
 mod accounts;
 mod auth;
 mod bots;
+mod gate;
 mod input;
 
 use std::sync::Arc;
@@ -16,14 +17,15 @@ use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{MethodRouter, get, post};
-use tokio::sync::{Mutex, Semaphore};
-use tokio::task::{JoinError, spawn};
+use tokio::sync::Semaphore;
+use tokio::task::JoinError;
 
-use crate::app::{AppState, Snapshot};
+use crate::app::AppState;
 use crate::secret::Secret;
 use crate::store::StoreError;
 
 use self::auth::{Session, Sessions};
+use self::gate::Gate;
 
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
      img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -38,12 +40,11 @@ const HX_RESWAP: HeaderName = HeaderName::from_static("hx-reswap");
 struct Admin(Arc<Inner>);
 
 struct Inner {
-    state: AppState,
+    gate: Gate,
     password_hash: Secret,
     sessions: Sessions,
     logins: Arc<Semaphore>,
     verifying: Arc<Semaphore>,
-    writing: Arc<Mutex<()>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -129,12 +130,11 @@ pub fn routes() -> Vec<AdminRoute> {
 
 pub(crate) fn router(state: AppState, password_hash: Secret) -> Router {
     let admin = Admin(Arc::new(Inner {
-        state,
+        gate: Gate::new(state),
         password_hash,
         sessions: Sessions::default(),
         logins: Arc::new(Semaphore::new(LOGINS_AT_ONCE)),
         verifying: Arc::new(Semaphore::new(1)),
-        writing: Arc::default(),
     }));
     let guarded = routes()
         .into_iter()
@@ -170,32 +170,8 @@ async fn security_headers(request: Request, next: Next) -> Response {
 }
 
 impl Admin {
-    async fn exclusively(
-        &self,
-        work: impl Future<Output = Result<Response, AdminError>> + Send + 'static,
-    ) -> Result<Response, AdminError> {
-        let turn = self.0.writing.clone().lock_owned().await;
-        let done = spawn(async move {
-            let _turn = turn;
-            work.await
-        });
-        done.await?
-    }
-
-    async fn apply(&self) -> Result<Arc<Snapshot>, AdminError> {
-        self.0
-            .state
-            .reload()
-            .await
-            .map_err(|error| AdminError::NotApplied {
-                error,
-                secret_lost: false,
-            })?;
-        Ok(self.0.state.snapshot())
-    }
-
-    async fn apply_new_secret(&self) -> Result<Arc<Snapshot>, AdminError> {
-        self.apply().await.map_err(AdminError::losing_a_secret)
+    fn gate(&self) -> &Gate {
+        &self.0.gate
     }
 }
 

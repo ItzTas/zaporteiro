@@ -1,0 +1,99 @@
+use std::sync::Arc;
+
+use axum::response::Response;
+use jiff::Timestamp;
+use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::task::spawn;
+
+use crate::app::{AppState, Snapshot};
+use crate::model::{Account, AccountId, Bot, BotId, ProviderKind};
+use crate::provider::AnyProvider;
+use crate::store::StoreError;
+
+use super::AdminError;
+
+pub(super) struct Gate {
+    state: AppState,
+    writing: Arc<Mutex<()>>,
+}
+
+pub(super) struct Writer {
+    state: AppState,
+    _turn: OwnedMutexGuard<()>,
+}
+
+impl Gate {
+    pub(super) fn new(state: AppState) -> Self {
+        Self {
+            state,
+            writing: Arc::default(),
+        }
+    }
+
+    pub(super) fn now(&self) -> Timestamp {
+        self.state.now()
+    }
+
+    pub(super) fn snapshot(&self) -> Arc<Snapshot> {
+        self.state.snapshot()
+    }
+
+    pub(super) fn provider(&self, kind: ProviderKind) -> &AnyProvider {
+        self.state.providers().for_kind(kind)
+    }
+
+    pub(super) async fn accounts(&self) -> Result<Vec<Account>, StoreError> {
+        self.state.store().accounts().await
+    }
+
+    pub(super) async fn bots(&self) -> Result<Vec<Bot>, StoreError> {
+        self.state.store().bots().await
+    }
+
+    pub(super) async fn exclusively<W>(
+        &self,
+        work: impl FnOnce(Writer) -> W,
+    ) -> Result<Response, AdminError>
+    where
+        W: Future<Output = Result<Response, AdminError>> + Send + 'static,
+    {
+        let writer = Writer {
+            state: self.state.clone(),
+            _turn: self.writing.clone().lock_owned().await,
+        };
+        spawn(work(writer)).await?
+    }
+}
+
+impl Writer {
+    pub(super) async fn upsert_account(&self, account: &Account) -> Result<(), StoreError> {
+        self.state.store().upsert_account(account).await
+    }
+
+    pub(super) async fn delete_account(&self, id: &AccountId) -> Result<(), StoreError> {
+        self.state.store().delete_account(id).await
+    }
+
+    pub(super) async fn upsert_bot(&self, bot: &Bot) -> Result<(), StoreError> {
+        self.state.store().upsert_bot(bot).await
+    }
+
+    pub(super) async fn delete_bot(&self, id: &BotId) -> Result<(), StoreError> {
+        self.state.store().delete_bot(id).await
+    }
+
+    pub(super) async fn apply(&self) -> Result<Arc<Snapshot>, AdminError> {
+        self.state
+            .reload()
+            .await
+            .map_err(|error| AdminError::NotApplied {
+                error,
+                secret_lost: false,
+            })?;
+        Ok(self.state.snapshot())
+    }
+
+    pub(super) async fn apply_new_secret(&self) -> Result<Arc<Snapshot>, AdminError> {
+        self.apply().await.map_err(AdminError::losing_a_secret)
+    }
+}
