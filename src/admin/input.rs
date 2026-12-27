@@ -8,6 +8,12 @@ pub(super) fn id_error(id: &str, taken: bool, exists: &'static str) -> Option<&'
     taken.then_some(exists)
 }
 
+pub(super) struct Choice {
+    pub(super) value: &'static str,
+    pub(super) label: &'static str,
+    pub(super) chosen: bool,
+}
+
 pub(super) fn http_url(typed: &str) -> Result<Url, &'static str> {
     let url = Url::parse(typed)
         .ok()

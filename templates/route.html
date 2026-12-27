@@ -26,17 +26,17 @@
   {% endfor %}
   <form id="route-form" class="card" method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#route" hx-swap="outerHTML" hx-disabled-elt="find button">
     {{ field::rejected(form) }}
-    <fieldset id="route-matcher"{{ field::invalid("route", "matcher", form.errors.matcher) }}>
+    <fieldset id="route-matcher"{{ field::invalid("route", "matcher", form.errors.which.matcher) }}>
       <legend>Which chats</legend>
       {{ choices("matcher", "radio", form.matchers()) }}
-      {{ field::problem("route", "matcher", form.errors.matcher) }}
+      {{ field::problem("route", "matcher", form.errors.which.matcher) }}
     </fieldset>
     <fieldset class="chat-part">
       <legend>For chats (not used for Account events)</legend>
       <fieldset>
         <legend>Chat (only for One chat)</legend>
         <label for="route-chat">Group</label>
-        <select id="route-chat" name="chat"{{ field::invalid("route", "chat", form.errors.chat) }}>
+        <select id="route-chat" name="chat"{{ field::invalid("route", "chat", form.errors.which.chat) }}>
           {% include "chat_options.html" %}
         </select>
         {% if picker.loading %}
@@ -44,8 +44,8 @@
         {% else %}
         <p id="route-chat-names" class="hint">{% if picker.failed %}The group names could not be loaded. Type the id below instead.{% endif %}</p>
         {% endif %}
-        {{ field::problem("route", "chat", form.errors.chat) }}
-        {% call field::text_field("route", "chat_typed", "Phone number or id", form.chat_typed, "For a direct chat, or a chat that is not in the list.", form.errors.chat_typed) %}type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
+        {{ field::problem("route", "chat", form.errors.which.chat) }}
+        {% call field::text_field("route", "chat_typed", "Phone number or id", form.which.chat_typed, "For a direct chat, or a chat that is not in the list.", form.errors.which.chat_typed) %}type="text" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
         {% let notes = chat_notes %}
         {% include "people.html" %}
       </fieldset>

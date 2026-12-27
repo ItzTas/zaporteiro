@@ -7,9 +7,9 @@ use axum::response::Response;
 use crate::identity::LidMap;
 use crate::model::{Account, AccountId, ChatId, ChatKind};
 
+use super::chat_choice::ChatChoice;
 use super::chats::{self, Group, Groups, listed};
 use super::people;
-use super::route_form::RouteForm;
 use super::{Admin, AdminError, render};
 
 pub(super) struct Picker {
@@ -31,7 +31,11 @@ pub(super) async fn options(
     Form(pairs): Form<Vec<(String, String)>>,
 ) -> Result<Response, AdminError> {
     let (_, names) = load_names(&admin, &AccountId(id)).await?;
-    let current = RouteForm::from_pairs(pairs).chat;
+    let mut choice = ChatChoice::default();
+    for (name, value) in pairs {
+        choice.take(&name, value);
+    }
+    let current = choice.chat;
     let fragment = ChatsFragment {
         picker: picker(current, Some(names)),
     };

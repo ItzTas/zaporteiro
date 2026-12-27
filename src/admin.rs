@@ -1,6 +1,7 @@
 mod accounts;
 mod auth;
 mod bots;
+mod chat_choice;
 mod chats;
 mod gate;
 mod input;

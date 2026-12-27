@@ -428,7 +428,7 @@ fn route_page(
             warnings(route, account, bots),
         ),
     };
-    let chat_notes = notes(&form.chat_typed, lids, List::Matched);
+    let chat_notes = notes(&form.which.chat_typed, lids, List::Matched);
     let allow_notes = notes(&form.sender_allow, lids, List::Matched);
     let block_notes = notes(&form.sender_block, lids, List::Blocked);
     let mut sorted: Vec<&Bot> = bots.iter().collect();
@@ -447,7 +447,7 @@ fn route_page(
         account: id,
         action,
         delete,
-        picker: picker(form.chat.clone(), names),
+        picker: picker(form.which.chat.clone(), names),
         chat_notes,
         allow_notes,
         block_notes,

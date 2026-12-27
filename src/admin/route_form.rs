@@ -1,22 +1,17 @@
 use std::collections::BTreeSet;
 
 use crate::envelope::{AccountEventKind, EventKind};
-use crate::model::{Bot, BotId, ChatId, ChatKind};
+use crate::model::{Bot, BotId, ChatId};
 use crate::rules::{
     ChatMatcher, CompiledConditions, Conditions, Route, RuleError, TextCondition, TextOp,
 };
 
+use super::chat_choice::{ChatChoice, ChoiceErrors, Chosen};
+use super::input::Choice;
 use super::people::{self, Resolved, Typed};
 
 const PEOPLE_LIMIT: usize = 100;
 const TEXT_LIMIT: usize = 1000;
-
-const MATCHERS: [(&str, &str); 4] = [
-    ("chat", "One chat"),
-    ("all_groups", "All groups"),
-    ("all_direct", "All direct chats"),
-    ("account", "Account events"),
-];
 
 pub(super) const EVENT_KINDS: [(EventKind, &str, &str); 8] = [
     (EventKind::Message, "message", "Messages"),
@@ -62,9 +57,7 @@ const TEXT_OPS: [(TextOp, &str, &str); 4] = [
 
 #[derive(Default, PartialEq)]
 pub(super) struct Errors {
-    pub(super) matcher: Option<String>,
-    pub(super) chat: Option<String>,
-    pub(super) chat_typed: Option<String>,
+    pub(super) which: ChoiceErrors,
     pub(super) kinds: Option<String>,
     pub(super) account_kinds: Option<String>,
     pub(super) sender_allow: Option<String>,
@@ -74,17 +67,9 @@ pub(super) struct Errors {
     pub(super) bots: Option<String>,
 }
 
-pub(super) struct Choice {
-    pub(super) value: &'static str,
-    pub(super) label: &'static str,
-    pub(super) chosen: bool,
-}
-
 pub(super) struct RouteForm {
     pub(super) prefix: &'static str,
-    matcher: String,
-    pub(super) chat: String,
-    pub(super) chat_typed: String,
+    pub(super) which: ChatChoice,
     kinds: BTreeSet<String>,
     account_kinds: BTreeSet<String>,
     pub(super) sender_allow: String,
@@ -98,13 +83,8 @@ pub(super) struct RouteForm {
     pub(super) errors: Errors,
 }
 
-enum DraftMatcher {
-    Chat(Typed),
-    Fixed(ChatMatcher),
-}
-
 pub(super) struct Draft {
-    matcher: DraftMatcher,
+    matcher: Chosen,
     conditions: Conditions,
     allow: BTreeSet<Typed>,
     block: BTreeSet<Typed>,
@@ -123,9 +103,7 @@ impl Default for RouteForm {
     fn default() -> Self {
         Self {
             prefix: "route",
-            matcher: "chat".to_owned(),
-            chat: String::new(),
-            chat_typed: String::new(),
+            which: ChatChoice::one_chat(),
             kinds: ["message".to_owned()].into(),
             account_kinds: every_account_kind(),
             sender_allow: String::new(),
@@ -144,7 +122,7 @@ impl Default for RouteForm {
 impl RouteForm {
     pub(super) fn from_pairs(pairs: Vec<(String, String)>) -> Self {
         let mut form = Self {
-            matcher: String::new(),
+            which: ChatChoice::default(),
             kinds: BTreeSet::new(),
             account_kinds: BTreeSet::new(),
             enabled: false,
@@ -158,9 +136,7 @@ impl RouteForm {
 
     fn take(&mut self, name: &str, value: String) {
         match name {
-            "matcher" => self.matcher = value,
-            "chat" => self.chat = value,
-            "chat_typed" => self.chat_typed = value,
+            "matcher" | "chat" | "chat_typed" => self.which.take(name, value),
             "kind" => {
                 self.kinds.insert(value);
             }
@@ -196,16 +172,7 @@ impl RouteForm {
             form.text_value = text.value.clone();
             form.case_sensitive = text.case_sensitive;
         }
-        let matcher = match &route.matcher {
-            ChatMatcher::Chat(chat) => {
-                form.show_chat(chat);
-                "chat"
-            }
-            ChatMatcher::AllGroups => "all_groups",
-            ChatMatcher::AllDirect => "all_direct",
-            ChatMatcher::Account => "account",
-        };
-        form.matcher = matcher.to_owned();
+        form.which = ChatChoice::of(&route.matcher);
         if route.matcher == ChatMatcher::Account {
             if let Some(account_kinds) = &source.account_kinds {
                 form.account_kinds = account_kinds
@@ -225,22 +192,8 @@ impl RouteForm {
         form
     }
 
-    fn show_chat(&mut self, chat: &ChatId) {
-        match chat.kind() {
-            ChatKind::Group => self.chat = chat.0.clone(),
-            ChatKind::Direct | ChatKind::Other => self.chat_typed = chat.0.clone(),
-        }
-    }
-
     pub(super) fn matchers(&self) -> Vec<Choice> {
-        MATCHERS
-            .into_iter()
-            .map(|(value, label)| Choice {
-                value,
-                label,
-                chosen: self.matcher == value,
-            })
-            .collect()
+        self.which.matchers(true)
     }
 
     pub(super) fn event_kinds(&self) -> Vec<Choice> {
@@ -273,19 +226,21 @@ impl RouteForm {
             errors.text_op = Some("Choose a comparison from the list.".to_owned());
         }
         let mut draft = Draft {
-            matcher: DraftMatcher::Fixed(ChatMatcher::Account),
+            matcher: Chosen::Fixed(ChatMatcher::Account),
             conditions: Conditions::default(),
             allow: BTreeSet::new(),
             block: BTreeSet::new(),
             bots: route_bots,
             enabled: self.enabled,
         };
-        match self.matcher.as_str() {
-            "account" => account_conditions(&mut draft.conditions, account_kinds),
-            "chat" | "all_groups" | "all_direct" => {
-                self.check_chat_fields(&mut draft, kinds, &mut errors)
-            }
-            _ => errors.matcher = Some("Choose which chats from the list.".to_owned()),
+        match self.which.check(true) {
+            Ok(chosen) => draft.matcher = chosen,
+            Err(found) => errors.which = found,
+        }
+        if self.which.is_account() {
+            account_conditions(&mut draft.conditions, account_kinds);
+        } else if self.which.names_chats() {
+            self.check_chat_fields(&mut draft, kinds, &mut errors);
         }
         if let Err(error) = draft.conditions.clone().validate() {
             note_rule_error(&mut errors, error);
@@ -302,11 +257,6 @@ impl RouteForm {
         kinds: BTreeSet<EventKind>,
         errors: &mut Errors,
     ) {
-        draft.matcher = match self.matcher.as_str() {
-            "all_groups" => DraftMatcher::Fixed(ChatMatcher::AllGroups),
-            "all_direct" => DraftMatcher::Fixed(ChatMatcher::AllDirect),
-            _ => self.checked_chat(errors),
-        };
         if kinds.is_empty() && errors.kinds.is_none() {
             errors.kinds = Some("Choose at least one event kind.".to_owned());
         }
@@ -316,38 +266,6 @@ impl RouteForm {
         draft.block = noted(&mut errors.sender_block, people_in(&self.sender_block));
         draft.conditions.include_from_me = self.include_from_me;
         draft.conditions.text = self.checked_text(errors);
-    }
-
-    fn checked_chat(&self, errors: &mut Errors) -> DraftMatcher {
-        let unused = DraftMatcher::Fixed(ChatMatcher::Account);
-        let typed = self.chat_typed.trim();
-        let (field, problem) = match (self.chat.as_str(), typed) {
-            ("", "") => (
-                &mut errors.chat_typed,
-                "Choose a group, or type a phone number or a complete id.",
-            ),
-            ("", text) => match people::typed(text) {
-                Some(typed) => return DraftMatcher::Chat(typed),
-                None => (
-                    &mut errors.chat_typed,
-                    "Type a phone number of 8 to 15 digits, or a complete id such as \
-                     120363000000000000@g.us.",
-                ),
-            },
-            (group, "") => {
-                let id = ChatId(group.to_owned());
-                if id.is_canonical() {
-                    return DraftMatcher::Chat(Typed::Id(id));
-                }
-                (&mut errors.chat, "Choose a group from the list.")
-            }
-            _ => (
-                &mut errors.chat_typed,
-                "Choose a group or type a chat, not both.",
-            ),
-        };
-        *field = Some(problem.to_owned());
-        unused
     }
 
     fn checked_text(&self, errors: &mut Errors) -> Option<TextCondition> {
@@ -395,32 +313,25 @@ pub(super) fn all_exist(chosen: &BTreeSet<BotId>, known: &[Bot]) -> bool {
 
 impl Draft {
     pub(super) fn numbers(&self) -> BTreeSet<String> {
-        let chat = match &self.matcher {
-            DraftMatcher::Chat(typed) => Some(typed),
-            DraftMatcher::Fixed(_) => None,
-        };
-        chat.into_iter()
-            .chain(&self.allow)
-            .chain(&self.block)
-            .filter_map(|typed| match typed {
-                Typed::Number(number) => Some(number.clone()),
-                Typed::Id(_) => None,
-            })
+        let people = self.allow.iter().chain(&self.block);
+        let listed = people.filter_map(|typed| match typed {
+            Typed::Number(number) => Some(number.as_str()),
+            Typed::Id(_) => None,
+        });
+        self.matcher
+            .number()
+            .into_iter()
+            .chain(listed)
+            .map(str::to_owned)
             .collect()
     }
 
     pub(super) fn finish(self, resolved: &Resolved) -> Result<Checked, Box<Errors>> {
         let mut errors = Errors::default();
-        let matcher = match self.matcher {
-            DraftMatcher::Fixed(matcher) => matcher,
-            DraftMatcher::Chat(typed) => match resolved.id(&typed) {
-                Ok(id) => ChatMatcher::Chat(id),
-                Err(number) => {
-                    errors.chat_typed = Some(not_on_whatsapp(&[number]));
-                    ChatMatcher::Account
-                }
-            },
-        };
+        let matcher = self.matcher.matcher(resolved).unwrap_or_else(|number| {
+            errors.which.chat_typed = Some(not_on_whatsapp(&[number]));
+            ChatMatcher::Account
+        });
         let allow = noted(&mut errors.sender_allow, ids_of(&self.allow, resolved));
         let block = noted(&mut errors.sender_block, ids_of(&self.block, resolved));
         let conditions = Conditions {
@@ -473,7 +384,7 @@ fn note_rule_error(errors: &mut Errors, error: RuleError) {
         RuleError::EmptySenderAllow => {
             errors.sender_allow = Some("Name at least one person, or leave it empty.".to_owned());
         }
-        RuleError::UnsupportedVersion(_) => errors.matcher = Some(error.to_string()),
+        RuleError::UnsupportedVersion(_) => errors.which.matcher = Some(error.to_string()),
     }
 }
 
