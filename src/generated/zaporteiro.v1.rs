@@ -326,7 +326,9 @@ pub struct SendText {
     pub text: ::prost::alloc::string::String,
     #[prost(string, tag = "3")]
     pub quoted_message_id: ::prost::alloc::string::String,
-    #[prost(string, repeated, tag = "4")]
+    #[prost(string, tag = "4")]
+    pub quoted_sender_id: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag = "5")]
     pub mentions: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 /// Nested message and enum types in `SendText`.
@@ -355,6 +357,8 @@ pub struct SendMedia {
     pub data: ::prost::alloc::vec::Vec<u8>,
     #[prost(string, tag = "7")]
     pub quoted_message_id: ::prost::alloc::string::String,
+    #[prost(string, tag = "8")]
+    pub quoted_sender_id: ::prost::alloc::string::String,
 }
 /// Nested message and enum types in `SendMedia`.
 pub mod send_media {
@@ -373,6 +377,10 @@ pub struct SendReaction {
     #[prost(string, tag = "2")]
     pub target_message_id: ::prost::alloc::string::String,
     #[prost(string, tag = "3")]
+    pub target_sender_id: ::prost::alloc::string::String,
+    #[prost(bool, tag = "4")]
+    pub target_from_me: bool,
+    #[prost(string, tag = "5")]
     pub emoji: ::prost::alloc::string::String,
 }
 /// Nested message and enum types in `SendReaction`.
@@ -4677,6 +4685,9 @@ impl serde::Serialize for SendMedia {
         if !self.quoted_message_id.is_empty() {
             len += 1;
         }
+        if !self.quoted_sender_id.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.SendMedia", len)?;
         if let Some(v) = self.chat.as_ref() {
             struct_ser.serialize_field("chat", v)?;
@@ -4703,6 +4714,9 @@ impl serde::Serialize for SendMedia {
         if !self.quoted_message_id.is_empty() {
             struct_ser.serialize_field("quotedMessageId", &self.quoted_message_id)?;
         }
+        if !self.quoted_sender_id.is_empty() {
+            struct_ser.serialize_field("quotedSenderId", &self.quoted_sender_id)?;
+        }
         struct_ser.end()
     }
 }
@@ -4723,6 +4737,8 @@ impl<'de> serde::Deserialize<'de> for SendMedia {
             "data",
             "quoted_message_id",
             "quotedMessageId",
+            "quoted_sender_id",
+            "quotedSenderId",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -4734,6 +4750,7 @@ impl<'de> serde::Deserialize<'de> for SendMedia {
             FileName,
             Data,
             QuotedMessageId,
+            QuotedSenderId,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -4762,6 +4779,7 @@ impl<'de> serde::Deserialize<'de> for SendMedia {
                             "fileName" | "file_name" => Ok(GeneratedField::FileName),
                             "data" => Ok(GeneratedField::Data),
                             "quotedMessageId" | "quoted_message_id" => Ok(GeneratedField::QuotedMessageId),
+                            "quotedSenderId" | "quoted_sender_id" => Ok(GeneratedField::QuotedSenderId),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -4788,6 +4806,7 @@ impl<'de> serde::Deserialize<'de> for SendMedia {
                 let mut file_name__ = None;
                 let mut data__ = None;
                 let mut quoted_message_id__ = None;
+                let mut quoted_sender_id__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Chat => {
@@ -4834,6 +4853,12 @@ impl<'de> serde::Deserialize<'de> for SendMedia {
                             }
                             quoted_message_id__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::QuotedSenderId => {
+                            if quoted_sender_id__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("quotedSenderId"));
+                            }
+                            quoted_sender_id__ = Some(map_.next_value()?);
+                        }
                     }
                 }
                 Ok(SendMedia {
@@ -4844,6 +4869,7 @@ impl<'de> serde::Deserialize<'de> for SendMedia {
                     file_name: file_name__.unwrap_or_default(),
                     data: data__.unwrap_or_default(),
                     quoted_message_id: quoted_message_id__.unwrap_or_default(),
+                    quoted_sender_id: quoted_sender_id__.unwrap_or_default(),
                 })
             }
         }
@@ -4973,6 +4999,12 @@ impl serde::Serialize for SendReaction {
         if !self.target_message_id.is_empty() {
             len += 1;
         }
+        if !self.target_sender_id.is_empty() {
+            len += 1;
+        }
+        if self.target_from_me {
+            len += 1;
+        }
         if !self.emoji.is_empty() {
             len += 1;
         }
@@ -4982,6 +5014,12 @@ impl serde::Serialize for SendReaction {
         }
         if !self.target_message_id.is_empty() {
             struct_ser.serialize_field("targetMessageId", &self.target_message_id)?;
+        }
+        if !self.target_sender_id.is_empty() {
+            struct_ser.serialize_field("targetSenderId", &self.target_sender_id)?;
+        }
+        if self.target_from_me {
+            struct_ser.serialize_field("targetFromMe", &self.target_from_me)?;
         }
         if !self.emoji.is_empty() {
             struct_ser.serialize_field("emoji", &self.emoji)?;
@@ -4999,6 +5037,10 @@ impl<'de> serde::Deserialize<'de> for SendReaction {
             "chat",
             "target_message_id",
             "targetMessageId",
+            "target_sender_id",
+            "targetSenderId",
+            "target_from_me",
+            "targetFromMe",
             "emoji",
         ];
 
@@ -5006,6 +5048,8 @@ impl<'de> serde::Deserialize<'de> for SendReaction {
         enum GeneratedField {
             Chat,
             TargetMessageId,
+            TargetSenderId,
+            TargetFromMe,
             Emoji,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -5030,6 +5074,8 @@ impl<'de> serde::Deserialize<'de> for SendReaction {
                         match value {
                             "chat" => Ok(GeneratedField::Chat),
                             "targetMessageId" | "target_message_id" => Ok(GeneratedField::TargetMessageId),
+                            "targetSenderId" | "target_sender_id" => Ok(GeneratedField::TargetSenderId),
+                            "targetFromMe" | "target_from_me" => Ok(GeneratedField::TargetFromMe),
                             "emoji" => Ok(GeneratedField::Emoji),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
@@ -5052,6 +5098,8 @@ impl<'de> serde::Deserialize<'de> for SendReaction {
             {
                 let mut chat__ = None;
                 let mut target_message_id__ = None;
+                let mut target_sender_id__ = None;
+                let mut target_from_me__ = None;
                 let mut emoji__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
@@ -5067,6 +5115,18 @@ impl<'de> serde::Deserialize<'de> for SendReaction {
                             }
                             target_message_id__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::TargetSenderId => {
+                            if target_sender_id__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("targetSenderId"));
+                            }
+                            target_sender_id__ = Some(map_.next_value()?);
+                        }
+                        GeneratedField::TargetFromMe => {
+                            if target_from_me__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("targetFromMe"));
+                            }
+                            target_from_me__ = Some(map_.next_value()?);
+                        }
                         GeneratedField::Emoji => {
                             if emoji__.is_some() {
                                 return Err(serde::de::Error::duplicate_field("emoji"));
@@ -5078,6 +5138,8 @@ impl<'de> serde::Deserialize<'de> for SendReaction {
                 Ok(SendReaction {
                     chat: chat__,
                     target_message_id: target_message_id__.unwrap_or_default(),
+                    target_sender_id: target_sender_id__.unwrap_or_default(),
+                    target_from_me: target_from_me__.unwrap_or_default(),
                     emoji: emoji__.unwrap_or_default(),
                 })
             }
@@ -5194,6 +5256,9 @@ impl serde::Serialize for SendText {
         if !self.quoted_message_id.is_empty() {
             len += 1;
         }
+        if !self.quoted_sender_id.is_empty() {
+            len += 1;
+        }
         if !self.mentions.is_empty() {
             len += 1;
         }
@@ -5206,6 +5271,9 @@ impl serde::Serialize for SendText {
         }
         if !self.quoted_message_id.is_empty() {
             struct_ser.serialize_field("quotedMessageId", &self.quoted_message_id)?;
+        }
+        if !self.quoted_sender_id.is_empty() {
+            struct_ser.serialize_field("quotedSenderId", &self.quoted_sender_id)?;
         }
         if !self.mentions.is_empty() {
             struct_ser.serialize_field("mentions", &self.mentions)?;
@@ -5224,6 +5292,8 @@ impl<'de> serde::Deserialize<'de> for SendText {
             "text",
             "quoted_message_id",
             "quotedMessageId",
+            "quoted_sender_id",
+            "quotedSenderId",
             "mentions",
         ];
 
@@ -5232,6 +5302,7 @@ impl<'de> serde::Deserialize<'de> for SendText {
             Chat,
             Text,
             QuotedMessageId,
+            QuotedSenderId,
             Mentions,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
@@ -5257,6 +5328,7 @@ impl<'de> serde::Deserialize<'de> for SendText {
                             "chat" => Ok(GeneratedField::Chat),
                             "text" => Ok(GeneratedField::Text),
                             "quotedMessageId" | "quoted_message_id" => Ok(GeneratedField::QuotedMessageId),
+                            "quotedSenderId" | "quoted_sender_id" => Ok(GeneratedField::QuotedSenderId),
                             "mentions" => Ok(GeneratedField::Mentions),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
@@ -5280,6 +5352,7 @@ impl<'de> serde::Deserialize<'de> for SendText {
                 let mut chat__ = None;
                 let mut text__ = None;
                 let mut quoted_message_id__ = None;
+                let mut quoted_sender_id__ = None;
                 let mut mentions__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
@@ -5301,6 +5374,12 @@ impl<'de> serde::Deserialize<'de> for SendText {
                             }
                             quoted_message_id__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::QuotedSenderId => {
+                            if quoted_sender_id__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("quotedSenderId"));
+                            }
+                            quoted_sender_id__ = Some(map_.next_value()?);
+                        }
                         GeneratedField::Mentions => {
                             if mentions__.is_some() {
                                 return Err(serde::de::Error::duplicate_field("mentions"));
@@ -5313,6 +5392,7 @@ impl<'de> serde::Deserialize<'de> for SendText {
                     chat: chat__,
                     text: text__.unwrap_or_default(),
                     quoted_message_id: quoted_message_id__.unwrap_or_default(),
+                    quoted_sender_id: quoted_sender_id__.unwrap_or_default(),
                     mentions: mentions__.unwrap_or_default(),
                 })
             }

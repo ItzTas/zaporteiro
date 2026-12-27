@@ -140,7 +140,8 @@ type SendText struct {
 	Chat            *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
 	Text            string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	QuotedMessageId string                 `protobuf:"bytes,3,opt,name=quoted_message_id,json=quotedMessageId,proto3" json:"quoted_message_id,omitempty"`
-	Mentions        []string               `protobuf:"bytes,4,rep,name=mentions,proto3" json:"mentions,omitempty"`
+	QuotedSenderId  string                 `protobuf:"bytes,4,opt,name=quoted_sender_id,json=quotedSenderId,proto3" json:"quoted_sender_id,omitempty"`
+	Mentions        []string               `protobuf:"bytes,5,rep,name=mentions,proto3" json:"mentions,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -196,6 +197,13 @@ func (x *SendText) GetQuotedMessageId() string {
 	return ""
 }
 
+func (x *SendText) GetQuotedSenderId() string {
+	if x != nil {
+		return x.QuotedSenderId
+	}
+	return ""
+}
+
 func (x *SendText) GetMentions() []string {
 	if x != nil {
 		return x.Mentions
@@ -212,6 +220,7 @@ type SendMedia struct {
 	FileName        string                 `protobuf:"bytes,5,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
 	Data            []byte                 `protobuf:"bytes,6,opt,name=data,proto3" json:"data,omitempty"`
 	QuotedMessageId string                 `protobuf:"bytes,7,opt,name=quoted_message_id,json=quotedMessageId,proto3" json:"quoted_message_id,omitempty"`
+	QuotedSenderId  string                 `protobuf:"bytes,8,opt,name=quoted_sender_id,json=quotedSenderId,proto3" json:"quoted_sender_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -295,11 +304,20 @@ func (x *SendMedia) GetQuotedMessageId() string {
 	return ""
 }
 
+func (x *SendMedia) GetQuotedSenderId() string {
+	if x != nil {
+		return x.QuotedSenderId
+	}
+	return ""
+}
+
 type SendReaction struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Chat            *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
 	TargetMessageId string                 `protobuf:"bytes,2,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"`
-	Emoji           string                 `protobuf:"bytes,3,opt,name=emoji,proto3" json:"emoji,omitempty"`
+	TargetSenderId  string                 `protobuf:"bytes,3,opt,name=target_sender_id,json=targetSenderId,proto3" json:"target_sender_id,omitempty"`
+	TargetFromMe    bool                   `protobuf:"varint,4,opt,name=target_from_me,json=targetFromMe,proto3" json:"target_from_me,omitempty"`
+	Emoji           string                 `protobuf:"bytes,5,opt,name=emoji,proto3" json:"emoji,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -346,6 +364,20 @@ func (x *SendReaction) GetTargetMessageId() string {
 		return x.TargetMessageId
 	}
 	return ""
+}
+
+func (x *SendReaction) GetTargetSenderId() string {
+	if x != nil {
+		return x.TargetSenderId
+	}
+	return ""
+}
+
+func (x *SendReaction) GetTargetFromMe() bool {
+	if x != nil {
+		return x.TargetFromMe
+	}
+	return false
 }
 
 func (x *SendReaction) GetEmoji() string {
@@ -1691,16 +1723,17 @@ var File_zaporteiro_v1_command_proto protoreflect.FileDescriptor
 
 const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\n" +
-	"\x1bzaporteiro/v1/command.proto\x12\rzaporteiro.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19zaporteiro/v1/event.proto\"\xf2\x01\n" +
+	"\x1bzaporteiro/v1/command.proto\x12\rzaporteiro.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19zaporteiro/v1/event.proto\"\x9c\x02\n" +
 	"\bSendText\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12*\n" +
-	"\x11quoted_message_id\x18\x03 \x01(\tR\x0fquotedMessageId\x12\x1a\n" +
-	"\bmentions\x18\x04 \x03(\tR\bmentions\x1aa\n" +
+	"\x11quoted_message_id\x18\x03 \x01(\tR\x0fquotedMessageId\x12(\n" +
+	"\x10quoted_sender_id\x18\x04 \x01(\tR\x0equotedSenderId\x12\x1a\n" +
+	"\bmentions\x18\x05 \x03(\tR\bmentions\x1aa\n" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x128\n" +
-	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xd9\x02\n" +
+	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\x83\x03\n" +
 	"\tSendMedia\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12,\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x18.zaporteiro.v1.MediaKindR\x04kind\x12\x1b\n" +
@@ -1708,15 +1741,18 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\acaption\x18\x04 \x01(\tR\acaption\x12\x1b\n" +
 	"\tfile_name\x18\x05 \x01(\tR\bfileName\x12\x12\n" +
 	"\x04data\x18\x06 \x01(\fR\x04data\x12*\n" +
-	"\x11quoted_message_id\x18\a \x01(\tR\x0fquotedMessageId\x1aa\n" +
+	"\x11quoted_message_id\x18\a \x01(\tR\x0fquotedMessageId\x12(\n" +
+	"\x10quoted_sender_id\x18\b \x01(\tR\x0equotedSenderId\x1aa\n" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x128\n" +
-	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xa2\x01\n" +
+	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xf2\x01\n" +
 	"\fSendReaction\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12*\n" +
-	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12\x14\n" +
-	"\x05emoji\x18\x03 \x01(\tR\x05emoji\x1a'\n" +
+	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12(\n" +
+	"\x10target_sender_id\x18\x03 \x01(\tR\x0etargetSenderId\x12$\n" +
+	"\x0etarget_from_me\x18\x04 \x01(\bR\ftargetFromMe\x12\x14\n" +
+	"\x05emoji\x18\x05 \x01(\tR\x05emoji\x1a'\n" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\"t\n" +

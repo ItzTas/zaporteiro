@@ -33,7 +33,8 @@ message SendText {
   Chat chat = 1;
   string text = 2;
   string quoted_message_id = 3;
-  repeated string mentions = 4;
+  string quoted_sender_id = 4;
+  repeated string mentions = 5;
 }
 
 message SendMedia {
@@ -49,6 +50,7 @@ message SendMedia {
   string file_name = 5;
   bytes data = 6;
   string quoted_message_id = 7;
+  string quoted_sender_id = 8;
 }
 
 message SendReaction {
@@ -58,7 +60,9 @@ message SendReaction {
 
   Chat chat = 1;
   string target_message_id = 2;
-  string emoji = 3;
+  string target_sender_id = 3;
+  bool target_from_me = 4;
+  string emoji = 5;
 }
 
 message SetPresence {
