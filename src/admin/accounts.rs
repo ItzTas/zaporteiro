@@ -41,6 +41,7 @@ struct AccountForm {
 
 struct Row {
     id: String,
+    enabled: bool,
     capabilities: String,
     open: bool,
     form: AccountForm,
@@ -211,6 +212,7 @@ fn row(admin: &Admin, account: Account) -> Row {
     let provider = admin.0.state.providers().for_kind(account.provider);
     let id = account.id.0;
     Row {
+        enabled: account.enabled,
         capabilities: capability_names(provider.capabilities()),
         open: false,
         form: AccountForm {

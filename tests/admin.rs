@@ -1349,18 +1349,19 @@ async fn the_account_list_says_which_accounts_are_disabled() {
     let url = h.wuzapi.to_string();
 
     let enabled = h.get(&session, "/accounts").await;
+    let rejected = h
+        .post(&session, "/accounts/main", &[("base_url", "nope")])
+        .await;
     let disabled = h
         .post(&session, "/accounts/main", &[("base_url", &url)])
         .await;
 
-    assert!(
-        enabled
-            .body
-            .contains("<dt>State</dt>\n      <dd>Enabled</dd>")
-    );
-    assert!(
-        disabled
-            .body
-            .contains("<dt>State</dt>\n      <dd>Disabled</dd>")
-    );
+    for (answer, state) in [
+        (enabled, "Enabled"),
+        (rejected, "Enabled"),
+        (disabled, "Disabled"),
+    ] {
+        let row = format!("<dt>State</dt>\n      <dd>{state}</dd>");
+        assert!(answer.body.contains(&row), "{state}: {}", answer.body);
+    }
 }
