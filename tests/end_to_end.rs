@@ -36,6 +36,8 @@ use log_capture::logged;
 const GROUP: &str = "120363000000000006@g.us";
 const PROVIDER_TOKEN: &str = "example-provider-token";
 const WEBHOOK_SECRET: &str = "example-webhook-secret";
+const MESSAGE: &str = "sample text 3917";
+const REPLY: &str = "example reply 8263";
 
 impl Harness {
     async fn submit(
@@ -147,6 +149,7 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
 
     let body = fixture_body("message-conversation-group-from-other");
     let secret = Secret::new(WEBHOOK_SECRET.to_owned());
+    assert!(body.contains(MESSAGE), "{body}");
     let received = h.send(signed_webhook("main", &secret, &body)).await;
     assert_eq!(received.status, StatusCode::OK);
 
@@ -166,7 +169,7 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
     assert!(delivered.get("event").is_none(), "{}", delivery.body);
 
     while provider_calls.try_recv().is_ok() {}
-    let command = json!({"sendText": {"chat": {"id": GROUP}, "text": "pong"}});
+    let command = json!({"sendText": {"chat": {"id": GROUP}, "text": REPLY}});
     let request = Request::post("/v1/accounts/main/commands")
         .header(AUTHORIZATION, format!("Bearer {token}"))
         .header(CONTENT_TYPE, "application/json")
@@ -183,7 +186,7 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
     assert_eq!(sent.headers()["token"], PROVIDER_TOKEN);
     let sent: Value = serde_json::from_str(sent.body()).unwrap();
     assert_eq!(sent["Phone"], GROUP);
-    assert_eq!(sent["Body"], "pong");
+    assert_eq!(sent["Body"], REPLY);
 
     let activity = timeout(BOUND, async {
         loop {
@@ -204,7 +207,15 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
         assert!(activity.body.contains(part), "{part}: {}", activity.body);
     }
     let logs = logged();
-    for private in [GROUP, token, signing_secret.expose(), PROVIDER_TOKEN] {
+    for private in [
+        GROUP,
+        token,
+        signing_secret.expose(),
+        PROVIDER_TOKEN,
+        WEBHOOK_SECRET,
+        MESSAGE,
+        REPLY,
+    ] {
         assert!(!logs.contains(private), "{logs}");
     }
 }
