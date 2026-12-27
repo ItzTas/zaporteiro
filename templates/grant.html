@@ -15,11 +15,13 @@
 {% block section %}
 <section class="card" id="send-grants" aria-labelledby="send-grants-title">
   <h2 id="send-grants-title">Send grants</h2>
-  {% include "frame.html" %}
-  {% include "unchecked.html" %}
   <p class="hint">The bot can send only to the chats listed here.</p>
   <p class="hint">In a granted group, the bot can also read the group's details and add, remove, promote or demote members.</p>
   <p class="hint">With at least one grant on this account, the standard commands also let the bot look up any person, get the picture of any person or group and download media, even outside the chats listed here.</p>
+  {% block shown %}
+  <div id="grant-shown">
+  {% include "frame.html" %}
+  {% include "unchecked.html" %}
   {% block list %}
   <div id="grant-list">
   {% if loading %}
@@ -34,7 +36,7 @@
     {% if let Some(chat) = grant.chat %}
     <p><code id="grant-{{ loop.index }}-id">{{ chat }}</code></p>
     {% endif %}
-    <form class="actions" method="post" action="/accounts/{{ account }}/grants/{{ bot }}/remove" hx-post="/accounts/{{ account }}/grants/{{ bot }}/remove" hx-target="#send-grants" hx-swap="outerHTML" hx-sync="closest section:drop" hx-disabled-elt="#send-grants button">
+    <form class="actions" method="post" action="/accounts/{{ account }}/grants/{{ bot }}/remove" hx-post="/accounts/{{ account }}/grants/{{ bot }}/remove" hx-target="#grant-shown" hx-swap="outerHTML" hx-sync="closest section:drop" hx-disabled-elt="#send-grants button">
       <input type="hidden" name="matcher" value="{{ grant.matcher }}">
       <input type="hidden" name="chat_id" value="{% if let Some(chat) = grant.chat %}{{ chat }}{% endif %}">
       <button type="submit" class="quiet" aria-describedby="grant-{{ loop.index }}-title{% if grant.chat.is_some() %} grant-{{ loop.index }}-id{% endif %}">Remove</button>
@@ -49,6 +51,8 @@
   {% for notice in granted.notices %}
   <p class="warning">{{ notice }}</p>
   {% endfor %}
+  </div>
+  {% endblock %}
   </div>
   {% endblock %}
   <h3>Add a grant</h3>

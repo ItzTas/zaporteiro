@@ -244,7 +244,7 @@ async fn invalid_grant_forms_are_422_and_change_nothing() {
 }
 
 #[tokio::test]
-async fn a_grant_for_account_events_is_422() {
+async fn a_grant_for_account_events_is_refused() {
     let Some(h) = Harness::start().await else {
         return;
     };
@@ -252,15 +252,17 @@ async fn a_grant_for_account_events_is_422() {
     let page = h.get(&session, EDIT).await;
     assert!(!page.body.contains(r#"value="account""#), "{}", page.body);
 
-    for (path, fields) in [
-        (EDIT, [("matcher", "account"), ("chat_id", "")]),
-        (REMOVE, [("matcher", "account"), ("chat_id", "")]),
-    ] {
-        let answer = h.post(&session, path, &fields).await;
+    let fields = [("matcher", "account"), ("chat_id", "")];
 
-        assert_scrolls_to_the_rejection(&answer, path, "grant");
-        assert_error(&answer, "matcher", "Choose which chats from the list.");
-    }
+    let added = h.post(&session, EDIT, &fields).await;
+    let removed = h.post(&session, REMOVE, &fields).await;
+
+    assert_scrolls_to_the_rejection(&added, EDIT, "grant");
+    assert_error(&added, "matcher", "Choose which chats from the list.");
+    assert_eq!(removed.status, StatusCode::BAD_REQUEST, "{}", removed.body);
+    assert_says(&removed, "Unknown grant. Reload the page.");
+    assert_eq!(removed.header("hx-reswap"), "");
+    assert!(!removed.body.contains("<section"), "{}", removed.body);
     assert!(h.granted().await.is_empty());
 }
 
@@ -767,4 +769,31 @@ async fn grants_keep_their_order_when_the_names_load() {
         });
         assert!(found.is_sorted(), "{path}: {found:?}");
     }
+}
+
+#[tokio::test]
+async fn removing_a_grant_leaves_the_add_form_alone() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    h.grant(&session, &group(GROUP)).await;
+    let page = h.get(&session, EDIT).await;
+
+    let fields = [("matcher", "chat"), ("chat_id", GROUP)];
+    let removed = h.post(&session, REMOVE, &fields).await;
+
+    assert!(
+        page.body.contains(r##"hx-target="#grant-shown""##),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains(r#"<div id="grant-shown">"#));
+    assert_eq!(removed.header("hx-reswap"), "outerHTML show:top");
+    let body = removed.body.trim_start();
+    assert!(body.starts_with(r#"<div id="grant-shown">"#), "{body}");
+    assert_says(&removed, "Grant removed.");
+    assert_says(&removed, "No grants, so this bot can send nowhere");
+    assert!(body.contains(&format!(r#"hx-get="{LIST}""#)), "{body}");
+    assert!(!body.contains(r#"id="grant-form""#), "{body}");
 }

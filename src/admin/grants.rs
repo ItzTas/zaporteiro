@@ -20,7 +20,8 @@ use super::picker::{Picker, cached_names, load_names, picker};
 use super::raw_permissions::{self, RawSection};
 use super::route_list::named;
 use super::{
-    Admin, AdminError, Frame, SectionPage, full_page, rejected_section, render, saved_section,
+    Admin, AdminError, Frame, SectionPage, error_page, full_page, rejected_section, render,
+    saved_section,
 };
 
 type Pairs = Form<Vec<(String, String)>>;
@@ -39,7 +40,7 @@ struct GrantForm {
 }
 
 #[derive(Template)]
-#[template(path = "grant.html", blocks = ["section", "list"])]
+#[template(path = "grant.html", blocks = ["section", "shown", "list"])]
 struct GrantPage {
     frame: Frame,
     heading: String,
@@ -55,6 +56,7 @@ struct GrantPage {
     notes: Note,
     unchecked: Option<String>,
     raw: Option<RawSection>,
+    removed: bool,
 }
 
 impl SectionPage for GrantPage {
@@ -63,7 +65,10 @@ impl SectionPage for GrantPage {
     }
 
     fn render_section(&self) -> Result<String, askama::Error> {
-        self.as_section().render()
+        match self.removed {
+            true => self.as_shown().render(),
+            false => self.as_section().render(),
+        }
     }
 }
 
@@ -241,12 +246,10 @@ pub(super) async fn remove(
 ) -> Result<Response, AdminError> {
     let key = Key::of(path);
     let Some(matcher) = removed_matcher(pairs) else {
-        let place = place(&admin, &key).await?;
-        let errors = ChoiceErrors {
-            matcher: Some("Choose which chats from the list.".to_owned()),
-            ..ChoiceErrors::default()
-        };
-        return rejected(&admin, &place, GrantForm::new(), errors).await;
+        return Ok(error_page(
+            StatusCode::BAD_REQUEST,
+            "Unknown grant. Reload the page.",
+        ));
     };
     admin
         .clone()
@@ -273,7 +276,8 @@ async fn delete(
     log_write("send grant removed", &grant);
     writer.apply().await?;
     let names = cached_names(&admin, &place.account.id);
-    let page = grant_page(&admin, &place, &grants, names, GrantForm::new());
+    let mut page = grant_page(&admin, &place, &grants, names, GrantForm::new());
+    page.removed = true;
     saved_section(page, "Grant removed.")
 }
 
@@ -358,6 +362,7 @@ fn grant_page(
         notes: Note::default(),
         unchecked: None,
         raw: None,
+        removed: false,
         form,
     }
 }
