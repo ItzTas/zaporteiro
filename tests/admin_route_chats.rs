@@ -20,6 +20,8 @@ mod log_capture;
 mod movable_clock;
 #[path = "support/route_harness.rs"]
 mod route_harness;
+#[path = "support/route_submission.rs"]
+mod route_submission;
 #[path = "support/unescape.rs"]
 mod unescape;
 
@@ -34,10 +36,10 @@ use admin_harness::Harness;
 use admin_rejections::assert_scrolls_to_the_rejection;
 use admin_seed::bot;
 use fake_provider::Provider;
-use form_reader::{borrowed, submitted, values};
 use log_capture::logged;
 use movable_clock::movable_clock;
 use route_harness::{CREATE, Fields, GROUP, assert_error, chat, group_route, route_of};
+use route_submission::{borrowed, submitted, values};
 use unescape::unescaped;
 
 const OTHER_GROUP: &str = "120363000000000000@g.us";

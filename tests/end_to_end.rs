@@ -8,8 +8,12 @@ mod fake_bot;
 mod fake_wuzapi;
 #[path = "support/fake_wuzapi_server.rs"]
 mod fake_wuzapi_server;
+#[path = "support/form_reader.rs"]
+mod form_reader;
 #[path = "support/log_capture.rs"]
 mod log_capture;
+#[path = "support/unescape.rs"]
+mod unescape;
 
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
@@ -26,6 +30,7 @@ use db::TestDb;
 use fake_bot::FakeBot;
 use fake_wuzapi::{fixture_body, signed_webhook};
 use fake_wuzapi_server::FakeWuzApiServer;
+use form_reader::{attribute, forms};
 use log_capture::logged;
 
 const GROUP: &str = "120363000000000006@g.us";
@@ -33,7 +38,32 @@ const PROVIDER_TOKEN: &str = "example-provider-token";
 const WEBHOOK_SECRET: &str = "example-webhook-secret";
 
 impl Harness {
-    async fn submit(&self, session: &Session, path: &str, fields: &[(&str, &str)]) -> Answer {
+    async fn submit(
+        &self,
+        session: &Session,
+        shown_on: &str,
+        path: &str,
+        fields: &[(&str, &str)],
+    ) -> Answer {
+        let page = self.get(session, shown_on).await;
+        assert_eq!(page.status, StatusCode::OK, "{shown_on}: {}", page.body);
+        let form = forms(&page.body)
+            .into_iter()
+            .find(|form| {
+                let opening = form.split('>').next().unwrap();
+                attribute(opening, "action").as_deref() == Some(path)
+            })
+            .unwrap_or_else(|| panic!("{shown_on} has a form for {path}: {}", page.body));
+        let opening = form.split('>').next().unwrap();
+        assert_eq!(
+            attribute(opening, "hx-post").as_deref(),
+            Some(path),
+            "{opening}"
+        );
+        for (name, _) in fields {
+            let field = format!(r#" name="{name}""#);
+            assert!(form.contains(&field), "{path} has {name}: {form}");
+        }
         let answer = self.post(session, path, fields).await;
         assert_eq!(answer.status, StatusCode::OK, "{path}: {}", answer.body);
         answer
@@ -68,6 +98,7 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
     h.submit(
         &session,
         "/accounts",
+        "/accounts",
         &[
             ("id", "main"),
             ("base_url", provider_url.as_str()),
@@ -80,6 +111,7 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
     let created = h
         .submit(
             &session,
+            "/bots",
             "/bots",
             &[
                 ("id", "echo"),
@@ -94,6 +126,7 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
     let signing_secret = Secret::new(shown_once(&created, "bot-signing-secret").to_owned());
     h.submit(
         &session,
+        "/accounts/main/routes/new",
         "/accounts/main/routes",
         &[
             ("matcher", "chat"),
@@ -106,6 +139,7 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
     .await;
     h.submit(
         &session,
+        "/accounts/main/grants/echo",
         "/accounts/main/grants/echo",
         &[("matcher", "chat"), ("chat_typed", GROUP)],
     )
@@ -126,8 +160,12 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
         delivery.signature,
         sign(&signing_secret, delivery.body.as_bytes())
     );
-    assert!(delivery.body.contains(GROUP), "{}", delivery.body);
+    let delivered: Value = serde_json::from_str(&delivery.body).unwrap();
+    let captured: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(delivered["raw"], captured);
+    assert!(delivered.get("event").is_none(), "{}", delivery.body);
 
+    while provider_calls.try_recv().is_ok() {}
     let command = json!({"sendText": {"chat": {"id": GROUP}, "text": "pong"}});
     let request = Request::post("/v1/accounts/main/commands")
         .header(AUTHORIZATION, format!("Bearer {token}"))

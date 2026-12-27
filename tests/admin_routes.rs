@@ -20,6 +20,8 @@ mod form_reader;
 mod log_capture;
 #[path = "support/route_harness.rs"]
 mod route_harness;
+#[path = "support/route_submission.rs"]
+mod route_submission;
 #[path = "support/unescape.rs"]
 mod unescape;
 
@@ -44,9 +46,9 @@ use admin_writes::{
 };
 use fake_bot::{FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook};
-use form_reader::{borrowed, submitted, values};
 use log_capture::logged;
 use route_harness::{CREATE, GROUP, assert_error, chat, group_route, route_of};
+use route_submission::{borrowed, submitted, values};
 
 const PERSON: &str = "5500000000000@s.whatsapp.net";
 const LID: &str = "100000000000000@lid";
