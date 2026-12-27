@@ -724,3 +724,47 @@ async fn a_load_that_fails_answers_in_its_own_place() {
         assert_eq!(answer.header("hx-retarget"), "");
     }
 }
+
+#[tokio::test]
+async fn grants_keep_their_order_when_the_names_load() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    for fields in [typed(PERSON), typed(LID), group(GROUP), group(OTHER_GROUP)] {
+        h.grant(&session, &fields).await;
+    }
+    h.grant(&session, &[("matcher", "all_direct")]).await;
+    h.grant(&session, &[("matcher", "all_groups")]).await;
+    let _calls = h
+        .provider(Provider::with_groups(&[
+            (GROUP, "Zulu"),
+            (OTHER_GROUP, "Alpha"),
+        ]))
+        .await;
+    let order = [
+        ("all_groups", ""),
+        ("all_direct", ""),
+        ("chat", GROUP),
+        ("chat", OTHER_GROUP),
+        ("chat", LID),
+        ("chat", PERSON),
+    ]
+    .map(|(matcher, chat)| {
+        format!(
+            r#"name="matcher" value="{matcher}">
+      <input type="hidden" name="chat_id" value="{chat}">"#
+        )
+    });
+
+    for path in [EDIT, LIST] {
+        let page = h.get(&session, path).await;
+
+        let found = order.each_ref().map(|item| {
+            page.body
+                .find(item)
+                .unwrap_or_else(|| panic!("{item}: {}", page.body))
+        });
+        assert!(found.is_sorted(), "{path}: {found:?}");
+    }
+}

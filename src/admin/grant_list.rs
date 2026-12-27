@@ -1,7 +1,7 @@
 use askama::Template;
 
 use crate::identity::LidMap;
-use crate::model::{Account, Bot, ChatId};
+use crate::model::{Account, Bot, ChatId, ChatKind};
 use crate::provider::Provider;
 use crate::rules::{ChatMatcher, RawPermission, SendGrant};
 
@@ -103,18 +103,26 @@ pub(super) fn granted(
         .filter(|grant| grant.account == account.id && grant.bot == bot.id)
         .map(|grant| &grant.matcher)
         .collect();
-    let mut items: Vec<Item> = matchers
-        .iter()
+    let mut ordered = matchers.clone();
+    ordered.sort_by_key(|matcher| place_in_the_list(matcher));
+    let items = ordered
+        .into_iter()
         .map(|matcher| item(matcher, groups, lids))
         .collect();
-    items.sort_by_cached_key(|item| {
-        let title = item.title.to_lowercase();
-        (item.chat.is_some(), title, item.chat.clone())
-    });
     Granted {
         items,
         warnings: warnings(&matchers),
         notices: notices(&matchers, lids),
+    }
+}
+
+fn place_in_the_list(matcher: &ChatMatcher) -> (u8, &str) {
+    match matcher {
+        ChatMatcher::AllGroups => (0, ""),
+        ChatMatcher::AllDirect => (1, ""),
+        ChatMatcher::Chat(chat) if chat.kind() == ChatKind::Group => (2, &chat.0),
+        ChatMatcher::Chat(chat) => (3, &chat.0),
+        ChatMatcher::Account => (4, ""),
     }
 }
 
