@@ -191,8 +191,15 @@ async fn routed_group_message_reaches_only_its_bot() {
     )
     .await;
 
+    let again = post(
+        &app,
+        signed_webhook("main", &webhook_secret(), &fixture_body(FIXTURE_A)),
+    )
+    .await;
+
     assert_eq!(status, StatusCode::OK);
     assert_eq!(control, StatusCode::OK);
+    assert_eq!(again, StatusCode::OK);
     let delivered = next(&mut alpha).await;
     assert_eq!(raw_text(&delivered), "sample text 3917");
     assert_eq!(delivered.content_type, "application/json");
@@ -201,6 +208,7 @@ async fn routed_group_message_reaches_only_its_bot() {
         delivered.body.as_bytes(),
         &delivered.signature
     ));
+    assert_eq!(raw_text(&next(&mut alpha).await), "sample text 3917");
     assert_eq!(raw_text(&next(&mut beta).await), "sample text 3967");
 }
 
