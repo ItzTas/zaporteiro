@@ -1073,6 +1073,7 @@ async fn chat_picker_lists_group_names() {
     let picker = "/accounts/main/chats";
     let empty = h.get(&session, NEW).await;
     assert!(empty.body.contains(&format!(r#"hx-get="{picker}""#)));
+    assert!(empty.body.contains(r#"hx-swap="beforeend""#));
     assert!(calls.to("/api/group/list").is_empty());
 
     let (first, second, ()) =
@@ -1087,6 +1088,15 @@ async fn chat_picker_lists_group_names() {
         assert!(first.body.contains(&option), "{}", first.body);
     }
     assert!(calls.to("/api/group/list").is_empty());
+    let chosen = h.get(&session, &format!("{picker}?chat={GROUP}")).await;
+    let renamed = format!(
+        r#"<option id="route-chat-current" value="{GROUP}" hx-swap-oob="innerHTML">Family"#
+    );
+    assert!(chosen.body.contains(&renamed), "{}", chosen.body);
+    let added = format!(r#"<option value="{OTHER_GROUP}">"#);
+    assert!(chosen.body.contains(&added), "{}", chosen.body);
+    assert!(!chosen.body.contains("selected"), "{}", chosen.body);
+    assert!(!chosen.body.contains("No group"), "{}", chosen.body);
     let cached = h.get(&session, NEW).await;
     assert!(cached.body.contains(GROUP), "{}", cached.body);
     assert!(!cached.body.contains(&format!(r#"hx-get="{picker}""#)));
@@ -1122,7 +1132,7 @@ async fn chat_picker_survives_a_provider_failure() {
     let session = h.log_in().await;
     let path = h.create(&session, &group_route(&[])).await;
     let mut calls = h.provider(Provider::down()).await;
-    let selected = format!(r#"<option value="{GROUP}" selected>{GROUP}"#);
+    let selected = format!(r#"value="{GROUP}" selected>{GROUP}"#);
 
     let loading = h.get(&session, &path).await;
     let picker = h
@@ -1131,7 +1141,7 @@ async fn chat_picker_survives_a_provider_failure() {
 
     assert!(loading.body.contains(&selected), "{}", loading.body);
     assert_eq!(picker.status, StatusCode::OK);
-    assert!(picker.body.contains(&selected), "{}", picker.body);
+    assert!(!picker.body.contains("selected"), "{}", picker.body);
     assert!(picker.body.contains("could not be loaded"));
     assert!(!picker.body.contains("hx-get"), "{}", picker.body);
     let failed = h.get(&session, &path).await;

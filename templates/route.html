@@ -40,7 +40,7 @@
           {% include "chat_options.html" %}
         </select>
         {% if picker.loading %}
-        <p id="route-chat-names" class="hint" hx-get="/accounts/{{ account }}/chats" hx-trigger="load" hx-include="#route-chat" hx-target="#route-chat" hx-swap="innerHTML" hx-disabled-elt="this">Loading the group names...</p>
+        <p id="route-chat-names" class="hint" hx-get="/accounts/{{ account }}/chats" hx-trigger="load" hx-include="#route-chat" hx-target="#route-chat" hx-swap="beforeend" hx-disabled-elt="this">Loading the group names...</p>
         {% else %}
         <p id="route-chat-names" class="hint">{% if picker.failed %}The group names could not be loaded. Type the id below instead.{% endif %}</p>
         {% endif %}

@@ -1,2 +1,8 @@
-{% include "chat_options.html" %}
+{% for (value, label) in picker.options %}
+{% if *value == picker.current %}
+<option id="route-chat-current" value="{{ value }}" hx-swap-oob="innerHTML">{{ label }}</option>
+{% else %}
+<option value="{{ value }}">{{ label }}</option>
+{% endif %}
+{% endfor %}
 <p id="route-chat-names" class="hint" hx-swap-oob="true">{% if picker.failed %}The group names could not be loaded. Type the id below instead.{% endif %}</p>
