@@ -242,6 +242,12 @@ async fn activity_lists_the_last_deliveries_of_a_bot() {
     assert!(!cached.body.contains("hx-get"), "{}", cached.body);
     assert!(page.body.contains("<!DOCTYPE html>"));
     assert!(!list.body.contains("<!DOCTYPE html>"));
+    assert_says(
+        &page.body,
+        "Not listed: events still waiting, being sent or retried now, or dropped, and events \
+         lost when the router stopped or when the bot was disabled, deleted or lost its delivery \
+         URL.",
+    );
     assert!(!list.body.contains("hx-get"), "{}", list.body);
 }
 

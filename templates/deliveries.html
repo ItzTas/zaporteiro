@@ -6,7 +6,7 @@
 <p><a href="/activity">All activity</a></p>
 <h1>{{ name }}</h1>
 <p><code>{{ bot }}</code></p>
-<p class="hint">The last 100 deliveries the router finished, the latest first. Events that are still waiting or were dropped are not listed.</p>
+<p class="hint">The last 100 deliveries the router finished, the latest first. Not listed: events still waiting, being sent or retried now, or dropped, and events lost when the router stopped or when the bot was disabled, deleted or lost its delivery URL.</p>
 <p class="hint">The time taken covers all attempts and the waits between them, not the wait in the queue.</p>
 {% include "outcomes.html" %}
 <section class="card" aria-label="Deliveries">
