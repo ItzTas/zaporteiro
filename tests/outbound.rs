@@ -1086,6 +1086,7 @@ async fn download_media_accepts_a_reference_without_a_url_or_from_a_whatsapp_hos
     for url in [
         "",
         "https://whatsapp.net/m",
+        "https://a.whatsapp.net",
         "https://media.cdn.whatsapp.net/m",
     ] {
         let media_ref = reference("image", url, DIRECT_PATH);
