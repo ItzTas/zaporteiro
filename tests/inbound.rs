@@ -34,6 +34,7 @@ use fake_bot::{Behavior, FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook, webhook};
 
 const BOUND: Duration = Duration::from_secs(10);
+const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const GROUP_A: &str = "120363000000000006@g.us";
 const GROUP_B: &str = "120363000000002045@g.us";
 const FIXTURE_A: &str = "message-conversation-group-from-other";
@@ -317,8 +318,9 @@ async fn unmatched_chat_is_counted() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let _alpha = h.add_bot("alpha", Behavior::Ok).await;
+    let mut alpha = h.add_bot("alpha", Behavior::Ok).await;
     h.route(chat(GROUP_B), &["alpha"]).await;
+    h.route(ChatMatcher::AllDirect, &["alpha"]).await;
     let app = h.serve().await;
     let account = AccountId("main".to_owned());
 
@@ -327,14 +329,22 @@ async fn unmatched_chat_is_counted() {
         signed_webhook("main", &webhook_secret(), &fixture_body(FIXTURE_A)),
     )
     .await;
+    let control = post(
+        &app,
+        signed_webhook("main", &webhook_secret(), &fixture_body(FIXTURE_B)),
+    )
+    .await;
 
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(control, StatusCode::OK);
+    assert_eq!(raw_text(&next(&mut alpha).await), "sample text 3967");
     let rows = bounded("the unmatched row", async {
         loop {
             let rows = h.store.unmatched(&account, 10).await.unwrap();
             if !rows.is_empty() {
                 return rows;
             }
+            tokio::time::sleep(POLL_INTERVAL).await;
         }
     })
     .await;
