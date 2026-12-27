@@ -387,10 +387,15 @@ impl Harness {
             )
         });
         let bots = bots.iter().map(|bot| {
+            let delivery = match &bot.delivery {
+                Some(DeliveryTarget::Http { url }) => url.as_str(),
+                None => "",
+            };
             format!(
-                "{} {} {:?} {} {}",
+                "{} {} {delivery} {} {:?} {} {}",
                 bot.id.0,
                 bot.name,
+                bot.format,
                 bot.token_hash,
                 bot.signing_secret.expose(),
                 bot.enabled
