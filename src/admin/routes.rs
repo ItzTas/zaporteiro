@@ -186,7 +186,7 @@ pub(super) async fn new(
 ) -> Result<Response, AdminError> {
     let id = AccountId(id);
     let (account, bots) = tokio::try_join!(find_account(&admin, &id), known_bots(&admin))?;
-    let page = route_page(&admin, &account, None, &bots, RouteForm::default());
+    let page = shown_page(&admin, &account, None, &bots, RouteForm::default());
     full_page(page, &session)
 }
 
@@ -199,7 +199,7 @@ pub(super) async fn show(
     let (account, bots) =
         tokio::try_join!(find_account(&admin, &route.account), known_bots(&admin))?;
     let form = RouteForm::of(&route);
-    let page = route_page(&admin, &account, Some(&route), &bots, form);
+    let page = shown_page(&admin, &account, Some(&route), &bots, form);
     full_page(page, &session)
 }
 
@@ -298,7 +298,7 @@ async fn write(
     let account = applied.account(&account).ok_or(AdminError::NotFound)?;
     let bots: Vec<Bot> = applied.bots().cloned().collect();
     let form = RouteForm::of(&route);
-    let mut page = route_page(&admin, account, Some(&route), &bots, form);
+    let mut page = shown_page(&admin, account, Some(&route), &bots, form);
     page.unchecked = people::unchecked_notice(&unchecked);
     match target {
         Target::New(_) => created(page, &route.id),
@@ -430,6 +430,19 @@ async fn load_names(admin: &Admin, id: &AccountId) -> Result<(Account, Groups), 
     Ok((account, names))
 }
 
+fn shown_page(
+    admin: &Admin,
+    account: &Account,
+    route: Option<&Route>,
+    bots: &[Bot],
+    form: RouteForm,
+) -> RoutePage {
+    let names = cached_names(admin, &account.id);
+    admin.gate().lids(&account.id, |lids| {
+        route_page(account, route, bots, form, names, lids)
+    })
+}
+
 fn rejected(
     admin: &Admin,
     place: &Place,
@@ -439,16 +452,17 @@ fn rejected(
 ) -> Result<Response, AdminError> {
     form.errors = errors;
     let prefix = form.prefix;
-    let page = route_page(admin, &place.account, place.route.as_ref(), bots, form);
+    let page = shown_page(admin, &place.account, place.route.as_ref(), bots, form);
     rejected_section(page, prefix)
 }
 
 fn route_page(
-    admin: &Admin,
     account: &Account,
     route: Option<&Route>,
     bots: &[Bot],
     form: RouteForm,
+    names: Option<Groups>,
+    lids: &LidMap,
 ) -> RoutePage {
     let id = account.id.0.clone();
     let (heading, action, delete, warnings) = match route {
@@ -465,14 +479,9 @@ fn route_page(
             warnings(route, account, bots),
         ),
     };
-    let names = cached_names(admin, &account.id);
-    let (chat_notes, allow_notes, block_notes) = admin.gate().lids(&account.id, |lids| {
-        (
-            notes(&form.chat_typed, lids, List::Matched),
-            notes(&form.sender_allow, lids, List::Matched),
-            notes(&form.sender_block, lids, List::Blocked),
-        )
-    });
+    let chat_notes = notes(&form.chat_typed, lids, List::Matched);
+    let allow_notes = notes(&form.sender_allow, lids, List::Matched);
+    let block_notes = notes(&form.sender_block, lids, List::Blocked);
     let mut sorted: Vec<&Bot> = bots.iter().collect();
     sorted.sort_by(|one, other| one.id.cmp(&other.id));
     let bots = sorted
