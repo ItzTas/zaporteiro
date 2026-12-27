@@ -198,7 +198,8 @@ pub(super) fn notices<'a>(
 }
 
 fn notice(missing: Missing, list: List, names: &[String]) -> Option<String> {
-    let (what, under) = match (missing, names.len()) {
+    let count = names.len();
+    let (what, under) = match (missing, count) {
         (_, 0) => return None,
         (Missing::Lid, 1) => ("the LID", "it"),
         (Missing::Lid, _) => ("the LIDs", "them"),
@@ -215,16 +216,16 @@ fn notice(missing: Missing, list: List, names: &[String]) -> Option<String> {
             "The router does not know {what} of {names} yet. Until it does, messages that \
              WhatsApp sends under {under} still get through."
         ),
-        List::Granted => refused_sends(missing, what, &names),
+        List::Granted => refused_sends(missing, count, what, &names),
     })
 }
 
-fn refused_sends(missing: Missing, what: &str, names: &str) -> String {
-    let (who, under) = match (missing, what.ends_with('s')) {
-        (Missing::Lid, false) => ("that person", "the LID"),
-        (Missing::Lid, true) => ("those people", "their LIDs"),
-        (Missing::Number, false) => ("that person", "the number"),
-        (Missing::Number, true) => ("those people", "their numbers"),
+fn refused_sends(missing: Missing, count: usize, what: &str, names: &str) -> String {
+    let (who, under) = match (missing, count) {
+        (Missing::Lid, 1) => ("that person", "the LID"),
+        (Missing::Lid, _) => ("those people", "their LIDs"),
+        (Missing::Number, 1) => ("that person", "the number"),
+        (Missing::Number, _) => ("those people", "their numbers"),
     };
     format!(
         "The router does not know {what} of {names} yet, so it refuses what the bot sends to \
@@ -289,5 +290,28 @@ mod tests {
         for list in [List::Matched, List::Blocked] {
             assert_eq!(notices([&id(PHONE), &id(LID)], &lids, list), [""; 0],);
         }
+    }
+
+    #[test]
+    fn a_notice_about_granted_people_counts_them() {
+        let people = [
+            id(PHONE),
+            id("5500000000001@s.whatsapp.net"),
+            id(LID),
+            id("100000000000001@lid"),
+        ];
+
+        let refused = notices(&people, &LidMap::default(), List::Granted);
+
+        assert_eq!(
+            refused,
+            [
+                "The router does not know the LIDs of +5500000000000, +5500000000001 yet, so it \
+                 refuses what the bot sends to those people under their LIDs.",
+                "The router does not know the phone numbers of 100000000000000@lid, \
+                 100000000000001@lid yet, so it refuses what the bot sends to those people under \
+                 their numbers.",
+            ]
+        );
     }
 }
