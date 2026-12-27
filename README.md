@@ -471,7 +471,8 @@ deleted, disabled or changed so that it no longer matches, when its account is d
 and when the bot's new format does not accept the provider. **Activity** counts these as removed. One
 that had already been tried is also listed there as failed, with the error `removed`. An attempt in
 progress is not interrupted. The router checks an event only when its turn comes, so if you restore
-the route before then, the event is delivered.
+the route before then, the event is delivered. A waiting event is also removed when the router learns
+that a number has another LID, or that the event's sender is blocked.
 
 Events are lost, without a later redelivery, when the router stops, and when a bot is disabled,
 deleted or left without a delivery URL.

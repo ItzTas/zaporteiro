@@ -413,7 +413,8 @@ async fn activity_counts_removed_events_apart() {
     assert_says(
         card,
         "Removed events were waiting when a change to a route, an account or this bot stopped \
-         them from going to it.",
+         them from going to it. The router also removes a waiting event when it learns that a \
+         number has another LID, or that the event's sender is blocked.",
     );
 }
 

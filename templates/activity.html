@@ -30,7 +30,7 @@
   <p class="warning">Events were dropped: the bot was too slow and its queue was full, so the oldest ones went.</p>
   {% endif %}
   {% if stats.removed > 0 %}
-  <p class="hint">Removed events were waiting when a change to a route, an account or this bot stopped them from going to it.</p>
+  <p class="hint">Removed events were waiting when a change to a route, an account or this bot stopped them from going to it. The router also removes a waiting event when it learns that a number has another LID, or that the event's sender is blocked.</p>
   {% endif %}
   {% if queue.stale %}
   <p class="warning">This bot still receives events, because its last change is not applied yet.</p>
