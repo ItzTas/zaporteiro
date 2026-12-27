@@ -462,6 +462,21 @@ async fn bytes_are_given_back_when_the_worker_takes_an_event() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn only_the_body_of_an_event_is_kept_while_it_is_sent() {
+    let Some(h) = harness(256).await else { return };
+    let (url, mut received) = FakeBot::start(hang).await;
+    let alpha = hanging_bot("alpha", url);
+    h.dispatcher.sync_bots(std::slice::from_ref(&alpha));
+    let event = envelope("one");
+    let kept = Arc::downgrade(&event);
+
+    h.dispatcher.enqueue(&alpha, event);
+
+    assert_eq!(delivered_text(&mut received).await, "one");
+    assert!(kept.upgrade().is_none());
+}
+
+#[tokio::test(start_paused = true)]
 async fn sync_bots_updates_a_kept_bot_in_place() {
     let Some(h) = harness(256).await else { return };
     let (old_url, mut old_received) = FakeBot::start(ok).await;

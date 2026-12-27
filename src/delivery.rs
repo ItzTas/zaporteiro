@@ -3,6 +3,8 @@ pub mod queue;
 
 use std::future::Future;
 
+use axum::body::Bytes;
+
 use crate::model::DeliveryTarget;
 use crate::secret::Secret;
 
@@ -30,7 +32,7 @@ pub trait Delivery {
         target: &DeliveryTarget,
         signing: &Secret,
         delivery_id: &str,
-        body: &str,
+        body: Bytes,
     ) -> impl Future<Output = Result<(), DeliveryError>> + Send;
 }
 
@@ -50,7 +52,7 @@ impl Delivery for Deliveries {
         target: &DeliveryTarget,
         signing: &Secret,
         delivery_id: &str,
-        body: &str,
+        body: Bytes,
     ) -> Result<(), DeliveryError> {
         match target {
             DeliveryTarget::Http { .. } => {

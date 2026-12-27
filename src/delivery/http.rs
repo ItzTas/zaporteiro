@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use axum::body::Bytes;
 use reqwest::{Client, StatusCode};
 
 use crate::crypto;
@@ -27,7 +28,7 @@ impl Delivery for HttpDelivery {
         target: &DeliveryTarget,
         signing: &Secret,
         delivery_id: &str,
-        body: &str,
+        body: Bytes,
     ) -> Result<(), DeliveryError> {
         let DeliveryTarget::Http { url } = target;
         let response = self
@@ -36,8 +37,8 @@ impl Delivery for HttpDelivery {
             .timeout(self.attempt_timeout)
             .header("content-type", "application/json")
             .header("x-delivery-id", delivery_id)
-            .header("x-signature-sha256", crypto::sign(signing, body.as_bytes()))
-            .body(body.to_owned())
+            .header("x-signature-sha256", crypto::sign(signing, &body))
+            .body(body)
             .send()
             .await
             .map_err(transport_error)?;

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -10,8 +11,8 @@ use tokio::time::Instant;
 use crate::contract::v1;
 use crate::contract::{SCHEMA_VERSION, delivery_json};
 use crate::delivery::{Deliveries, Delivery, DeliveryError};
-use crate::envelope::Envelope;
-use crate::model::{Bot, BotId, DeliveryTarget, Format};
+use crate::envelope::{Envelope, EventKind};
+use crate::model::{AccountId, Bot, BotId, ChatId, DeliveryTarget, Format};
 use crate::secret::Secret;
 use crate::store::{DeliveryLogRow, DeliveryStatus, Store};
 use crate::timestamp::{Clock, to_proto};
@@ -219,6 +220,27 @@ impl Worker {
     }
 }
 
+struct Prepared {
+    delivery_id: String,
+    account: AccountId,
+    chat: Option<ChatId>,
+    kind: EventKind,
+    body: Result<Bytes, serde_json::Error>,
+}
+
+impl Prepared {
+    fn of(job: Job, format: Format) -> Self {
+        let body = build_body(&job, format).map(Bytes::from);
+        Self {
+            account: job.envelope.account.clone(),
+            chat: job.envelope.chat.clone(),
+            kind: job.envelope.kind,
+            delivery_id: job.delivery_id,
+            body,
+        }
+    }
+}
+
 struct Outcome {
     attempts: u32,
     result: Result<(), DeliveryError>,
@@ -238,8 +260,9 @@ async fn run(core: Arc<Core>, bot: BotId, shared: Arc<Shared>) {
 async fn process(core: &Core, bot: &BotId, shared: &Shared, job: Job) {
     let route = locked(&shared.route).clone();
     let started = Instant::now();
-    let outcome = match build_body(&job, route.format) {
-        Ok(body) => attempt(core, &route, &job.delivery_id, &body).await,
+    let prepared = Prepared::of(job, route.format);
+    let outcome = match prepared.body {
+        Ok(body) => attempt(core, &route, &prepared.delivery_id, body).await,
         Err(_) => Outcome {
             attempts: 0,
             result: Err(DeliveryError::Permanent("body".to_owned())),
@@ -257,10 +280,10 @@ async fn process(core: &Core, bot: &BotId, shared: &Shared, job: Job) {
     counter.fetch_add(1, Ordering::Relaxed);
     let row = DeliveryLogRow {
         bot: bot.clone(),
-        delivery_id: job.delivery_id,
-        account: job.envelope.account.clone(),
-        chat: job.envelope.chat.clone(),
-        kind: job.envelope.kind,
+        delivery_id: prepared.delivery_id,
+        account: prepared.account,
+        chat: prepared.chat,
+        kind: prepared.kind,
         status,
         attempts: outcome.attempts,
         latency,
@@ -277,14 +300,14 @@ async fn process(core: &Core, bot: &BotId, shared: &Shared, job: Job) {
     }
 }
 
-async fn attempt(core: &Core, route: &Route, delivery_id: &str, body: &str) -> Outcome {
+async fn attempt(core: &Core, route: &Route, delivery_id: &str, body: Bytes) -> Outcome {
     let settings = &core.settings;
     let mut attempts = 0;
     loop {
         attempts += 1;
         let result = core
             .deliveries
-            .deliver(&route.target, &route.signing, delivery_id, body)
+            .deliver(&route.target, &route.signing, delivery_id, body.clone())
             .await;
         let retry = matches!(result, Err(DeliveryError::Retryable(_)));
         if !retry || attempts >= settings.max_attempts {
