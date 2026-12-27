@@ -166,8 +166,8 @@ fn lid_notices(matcher: &ChatMatcher, conditions: &Conditions, lids: &LidMap) ->
         ChatMatcher::AllGroups | ChatMatcher::AllDirect | ChatMatcher::Account => None,
     };
     let allowed = conditions.sender_allow.iter().flatten();
-    let mut notices = people::notices(chat, lids, List::Matched);
-    notices.extend(people::notices(allowed, lids, List::Matched));
+    let matched = chat.into_iter().chain(allowed);
+    let mut notices = people::notices(matched, lids, List::Matched);
     notices.extend(people::notices(
         &conditions.sender_block,
         lids,

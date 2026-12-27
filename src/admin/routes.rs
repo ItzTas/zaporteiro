@@ -387,7 +387,8 @@ fn route_page(
         ),
     };
     let chat_notes = notes(&form.which.chat_typed, lids, List::Matched);
-    let allow_notes = notes(&form.sender_allow, lids, List::Matched);
+    let beside_chat = other_lines(&form.sender_allow, &form.which.chat_typed);
+    let allow_notes = notes(&beside_chat, lids, List::Matched);
     let block_notes = notes(&form.sender_block, lids, List::Blocked);
     let mut sorted: Vec<&Bot> = bots.iter().collect();
     sorted.sort_by(|one, other| one.id.cmp(&other.id));
@@ -414,6 +415,14 @@ fn route_page(
         unchecked: None,
         form,
     }
+}
+
+fn other_lines(field: &str, chat: &str) -> String {
+    let others: Vec<&str> = field
+        .lines()
+        .filter(|line| line.trim() != chat.trim())
+        .collect();
+    others.join("\n")
 }
 
 #[cfg(test)]

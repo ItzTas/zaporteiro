@@ -478,6 +478,24 @@ async fn people_of_one_list_share_one_notice() {
 }
 
 #[tokio::test]
+async fn the_person_of_a_chat_who_is_also_allowed_shows_one_notice() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+
+    let fields = chat_route(&[("chat_typed", PERSON), ("sender_allow", PERSON)]);
+    let path = h.create(&session, &fields).await;
+    let page = h.get(&session, &path).await;
+    let list = h.get(&session, "/").await;
+
+    for body in [&page.body, &list.body] {
+        let body = unescaped(body);
+        assert_eq!(body.matches("does not know").count(), 1, "{body}");
+    }
+}
+
+#[tokio::test]
 async fn person_without_a_known_phone_number_shows_a_notice() {
     let Some(h) = Harness::start().await else {
         return;
