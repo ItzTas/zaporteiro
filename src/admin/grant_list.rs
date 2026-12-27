@@ -144,8 +144,8 @@ fn warnings(matchers: &[&ChatMatcher]) -> Vec<&'static str> {
         ),
         (
             ChatMatcher::AllDirect,
-            "This bot may send to every direct chat of this account, including chats that start \
-             later.",
+            "This bot may send to any person on WhatsApp, including people this account has never \
+             talked to.",
         ),
     ];
     wide.into_iter()

@@ -329,8 +329,8 @@ async fn all_groups_grant_shows_warning() {
     let session = h.log_in().await;
     let groups = "This bot may send to every group of this account, including groups it joins \
                   later.";
-    let direct = "This bot may send to every direct chat of this account, including chats that \
-                  start later.";
+    let direct = "This bot may send to any person on WhatsApp, including people this account \
+                  has never talked to.";
     assert!(!h.get(&session, "/grants").await.body.contains("may send"));
 
     h.grant(&session, &[("matcher", "all_groups")]).await;
@@ -343,6 +343,19 @@ async fn all_groups_grant_shows_warning() {
         assert_says(answer, direct);
     }
     assert_eq!(h.sends_to(OTHER_GROUP).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_pages_say_what_a_granted_group_allows() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let allowed = "read the group's details and add, remove, promote or demote members.";
+
+    for path in ["/grants", EDIT] {
+        assert_says(&h.get(&session, path).await, allowed);
+    }
 }
 
 #[tokio::test]
