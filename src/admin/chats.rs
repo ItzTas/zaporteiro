@@ -150,12 +150,25 @@ fn sorted(listed: Vec<v1::get_group_info::Result>) -> Arc<[Group]> {
             let usable = id.kind() == ChatKind::Group && id.is_canonical();
             usable.then_some(Group {
                 id,
-                name: group.subject,
+                name: clean(&group.subject),
             })
         })
         .collect();
     groups.sort_by_cached_key(|group| (group.name.to_lowercase(), group.id.clone()));
     groups.into()
+}
+
+fn clean(name: &str) -> String {
+    name.chars()
+        .filter(|letter| !letter.is_control() && !changes_direction(*letter))
+        .collect()
+}
+
+fn changes_direction(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
 }
 
 pub(super) fn chat_title(chat: &ChatId, groups: &[Group], lids: &LidMap) -> String {

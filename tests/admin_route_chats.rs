@@ -582,6 +582,54 @@ async fn chat_picker_lists_group_names() {
 }
 
 #[tokio::test]
+async fn group_names_lose_control_and_direction_characters_and_repeats_are_marked() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    h.create(&session, &group_route(&[])).await;
+    let [copy, emoji, unnamed] = [
+        OTHER_GROUP,
+        "120363000000000002@g.us",
+        "120363000000000003@g.us",
+    ];
+    let kept = "Caf\u{e9} \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+    let marks = "\u{61c}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}";
+    let isolates = "\u{2066}\u{2067}\u{2068}\u{2069}";
+    let dressed = format!("Fam{marks}ily");
+    let controlled = format!("\u{0}\n\u{7f}\u{85}{isolates}Family");
+    let groups = [
+        (GROUP, dressed.as_str()),
+        (copy, controlled.as_str()),
+        (emoji, kept),
+        (unnamed, "\u{202e}\n"),
+    ];
+    let _calls = h.provider(Provider::with_groups(&groups)).await;
+
+    let picker = h.get(&session, "/accounts/main/chats?prefix=route").await;
+    let list = h.get(&session, "/accounts/main/routes").await;
+
+    let labels = [
+        (
+            GROUP,
+            format!("Family ({GROUP}), another group has this name"),
+        ),
+        (
+            copy,
+            format!("Family ({copy}), another group has this name"),
+        ),
+        (emoji, format!("{kept} ({emoji})")),
+        (unnamed, unnamed.to_owned()),
+    ];
+    for (id, label) in labels {
+        let option = format!(r#"<option value="{id}">{label}</option>"#);
+        assert!(picker.body.contains(&option), "{option}: {}", picker.body);
+    }
+    assert!(list.body.contains("Family"), "{}", list.body);
+    assert!(!list.body.contains(&dressed), "{}", list.body);
+}
+
+#[tokio::test]
 async fn chat_picker_survives_a_provider_failure() {
     let (clock, advance) = movable_clock();
     let Some(h) = Harness::with_clock(clock).await else {

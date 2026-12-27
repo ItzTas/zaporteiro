@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use askama::Template;
 use axum::Form;
 use axum::extract::{Path, State};
@@ -7,7 +9,7 @@ use axum::response::Response;
 use crate::model::AccountId;
 
 use super::chat_choice::ChatChoice;
-use super::chats::{Groups, listed, load_names};
+use super::chats::{Group, Groups, listed, load_names};
 use super::{Admin, AdminError, error_page, render};
 
 const PREFIXES: [&str; 2] = ["route", "grant"];
@@ -53,15 +55,18 @@ pub(super) async fn options(
 }
 
 pub(super) fn picker(current: String, names: Option<Groups>) -> Picker {
-    let mut options: Vec<(String, String)> = listed(&names)
+    let groups = listed(&names);
+    let mut holders: HashMap<&str, usize> = HashMap::new();
+    for group in groups {
+        *holders.entry(&group.name).or_default() += 1;
+    }
+    let mut options: Vec<(String, String)> = groups
         .iter()
         .map(|group| {
-            let id = group.id.0.clone();
-            let label = match group.name.is_empty() {
-                true => id.clone(),
-                false => format!("{} ({id})", group.name),
-            };
-            (id, label)
+            (
+                group.id.0.clone(),
+                label(group, holders[group.name.as_str()]),
+            )
         })
         .collect();
     let listed = options.iter().any(|(id, _)| *id == current);
@@ -74,4 +79,15 @@ pub(super) fn picker(current: String, names: Option<Groups>) -> Picker {
         loading: names.is_none(),
         failed: matches!(names, Some(Groups::Failed)),
     }
+}
+
+fn label(group: &Group, holders: usize) -> String {
+    let (name, id) = (&group.name, &group.id.0);
+    if name.is_empty() {
+        return id.clone();
+    }
+    if holders > 1 {
+        return format!("{name} ({id}), another group has this name");
+    }
+    format!("{name} ({id})")
 }
