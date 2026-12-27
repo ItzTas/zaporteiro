@@ -668,6 +668,32 @@ const SECRETS: [&str; 6] = [
     "alpha-signing",
 ];
 
+fn assert_field_error(answer: &Answer, path: &str, field: &str, message: &str) {
+    let prefix = match path {
+        "/accounts" | "/bots" => "new",
+        "/accounts/main" => "edit-main",
+        _ => "edit",
+    };
+    let error = format!("{prefix}-{field}-error");
+    let control = format!(r#"id="{prefix}-{field}" name="{field}""#);
+    let tag = answer
+        .body
+        .split('<')
+        .find(|tag| tag.contains(&control))
+        .unwrap_or_else(|| panic!("{path} has a {field} field: {}", answer.body));
+    assert!(
+        tag.contains(&format!(r#"aria-describedby="{error}""#)),
+        "{path} {field}: {tag}"
+    );
+    assert!(
+        answer
+            .body
+            .contains(&format!(r#"<p class="error" id="{error}">{message}</p>"#)),
+        "{path} {field}: {message}: {}",
+        answer.body
+    );
+}
+
 fn assert_no_secret(text: &str) {
     for secret in SECRETS {
         assert!(!text.contains(secret), "{secret} in {text}");
@@ -927,58 +953,92 @@ async fn invalid_forms_are_422_and_change_nothing() {
     let spaces = "Remove the spaces at the start or end.";
 
     let cases = [
-        ("/accounts", account_fields("", url, token, secret), slug),
+        (
+            "/accounts",
+            account_fields("", url, token, secret),
+            "id",
+            slug,
+        ),
         (
             "/accounts",
             account_fields("Second", url, token, secret),
+            "id",
             slug,
         ),
-        ("/accounts", account_fields("a b", url, token, secret), slug),
-        ("/accounts", account_fields(&long, url, token, secret), slug),
+        (
+            "/accounts",
+            account_fields("a b", url, token, secret),
+            "id",
+            slug,
+        ),
+        (
+            "/accounts",
+            account_fields(&long, url, token, secret),
+            "id",
+            slug,
+        ),
         (
             "/accounts",
             account_fields("main", url, token, secret),
+            "id",
             "An account with this id already exists. Choose another id.",
         ),
         (
             "/accounts",
             account_fields("second", "", token, secret),
+            "base_url",
             address,
         ),
         (
             "/accounts",
             account_fields("second", "ftp://example.invalid/", token, secret),
+            "base_url",
             address,
         ),
         (
             "/accounts",
             account_fields("second", "http://user@example.invalid/", token, secret),
+            "base_url",
             credentials,
         ),
         (
             "/accounts/main",
             account_fields("", "http://:pass@example.invalid/", token, secret),
+            "base_url",
             credentials,
         ),
         (
             "/accounts",
             account_fields("second", url, "", secret),
+            "token",
             "Enter the WuzAPI token.",
         ),
         (
             "/accounts",
             account_fields("second", url, token, ""),
+            "webhook_secret",
             "Enter the webhook secret.",
         ),
         (
             "/accounts",
             account_fields("second", url, " x", secret),
+            "token",
             spaces,
         ),
-        ("/accounts/main", account_fields("", url, "x ", ""), spaces),
-        ("/accounts/main", account_fields("", url, "", " "), spaces),
+        (
+            "/accounts/main",
+            account_fields("", url, "x ", ""),
+            "token",
+            spaces,
+        ),
+        (
+            "/accounts/main",
+            account_fields("", url, "", " "),
+            "webhook_secret",
+            spaces,
+        ),
     ];
-    for (path, fields, message) in cases {
+    for (path, fields, field, message) in cases {
         let answer = h.post(&session, path, &fields).await;
 
         assert_eq!(
@@ -986,46 +1046,76 @@ async fn invalid_forms_are_422_and_change_nothing() {
             StatusCode::UNPROCESSABLE_ENTITY,
             "{fields:?}"
         );
-        assert!(answer.body.contains(message), "{fields:?}: {}", answer.body);
+        assert_field_error(&answer, path, field, message);
     }
 
     let long_name = "a".repeat(81);
     let name = "Enter a name of 1 to 80 characters, without control characters.";
     let format = "Choose a format from the list.";
     let cases = [
-        ("/bots", bot_fields("", "Beta", "", "canonical"), slug),
-        ("/bots", bot_fields("Beta", "Beta", "", "canonical"), slug),
+        ("/bots", bot_fields("", "Beta", "", "canonical"), "id", slug),
+        (
+            "/bots",
+            bot_fields("Beta", "Beta", "", "canonical"),
+            "id",
+            slug,
+        ),
         (
             "/bots",
             bot_fields("alpha", "Beta", "", "canonical"),
+            "id",
             "A bot with this id already exists. Choose another id.",
         ),
-        ("/bots", bot_fields("beta", "  ", "", "canonical"), name),
+        (
+            "/bots",
+            bot_fields("beta", "  ", "", "canonical"),
+            "name",
+            name,
+        ),
         (
             "/bots",
             bot_fields("beta", &long_name, "", "canonical"),
+            "name",
             name,
         ),
         (
             "/bots",
             bot_fields("beta", "a\u{7}b", "", "canonical"),
+            "name",
             name,
         ),
-        ("/bots/alpha", bot_fields("", "", "", "canonical"), name),
+        (
+            "/bots/alpha",
+            bot_fields("", "", "", "canonical"),
+            "name",
+            name,
+        ),
         (
             "/bots",
             bot_fields("beta", "Beta", "example.invalid", "canonical"),
+            "delivery_url",
             address,
         ),
         (
             "/bots/alpha",
             bot_fields("", "Beta", "http://user:pass@example.invalid/", "canonical"),
+            "delivery_url",
             credentials,
         ),
-        ("/bots", bot_fields("beta", "Beta", "", "raw:other"), format),
-        ("/bots/alpha", bot_fields("", "Beta", "", ""), format),
+        (
+            "/bots",
+            bot_fields("beta", "Beta", "", "raw:other"),
+            "format",
+            format,
+        ),
+        (
+            "/bots/alpha",
+            bot_fields("", "Beta", "", ""),
+            "format",
+            format,
+        ),
     ];
-    for (path, fields, message) in cases {
+    for (path, fields, field, message) in cases {
         let answer = h.post(&session, path, &fields).await;
 
         assert_eq!(
@@ -1033,7 +1123,7 @@ async fn invalid_forms_are_422_and_change_nothing() {
             StatusCode::UNPROCESSABLE_ENTITY,
             "{fields:?}"
         );
-        assert!(answer.body.contains(message), "{fields:?}: {}", answer.body);
+        assert_field_error(&answer, path, field, message);
         assert_no_secret(&answer.body);
     }
     assert_eq!(h.stored().await, before);
