@@ -169,7 +169,7 @@ async fn account_secrets_are_sealed_at_rest() {
 }
 
 #[tokio::test]
-async fn bot_lookup_by_token_hash() {
+async fn bot_round_trip_seals_the_signing_secret() {
     let Some(db) = TestDb::create().await else {
         return;
     };
@@ -177,12 +177,10 @@ async fn bot_lookup_by_token_hash() {
     let alpha = bot("alpha");
     store.upsert_bot(&alpha).await.unwrap();
 
-    let found = store
-        .bot_by_token_hash(&hash_token("alpha-token"))
-        .await
-        .unwrap()
-        .unwrap();
+    let bots = store.bots().await.unwrap();
 
+    assert_eq!(bots.len(), 1);
+    let found = &bots[0];
     assert_eq!(found.id, alpha.id);
     assert_eq!(found.name, alpha.name);
     assert!(found.delivery == alpha.delivery);
@@ -196,13 +194,6 @@ async fn bot_lookup_by_token_hash() {
         .unwrap()
         .get(0);
     assert!(!String::from_utf8_lossy(&sealed).contains("alpha-signing-plain"));
-    assert!(
-        store
-            .bot_by_token_hash(&hash_token("unknown"))
-            .await
-            .unwrap()
-            .is_none()
-    );
 
     store.delete_bot(&alpha.id).await.unwrap();
 

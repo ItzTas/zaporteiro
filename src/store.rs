@@ -209,17 +209,6 @@ impl Store {
         rows.iter().map(|row| self.bot_from(row)).collect()
     }
 
-    pub async fn bot_by_token_hash(&self, token_hash: &[u8; 32]) -> Result<Option<Bot>> {
-        let client = self.pool.get().await?;
-        let row = client
-            .query_opt(
-                &format!("{BOT_SELECT} WHERE token_hash = $1"),
-                &[&token_hash.as_slice()],
-            )
-            .await?;
-        row.as_ref().map(|row| self.bot_from(row)).transpose()
-    }
-
     pub async fn upsert_bot(&self, bot: &Bot) -> Result<()> {
         let delivery_url = bot
             .delivery
