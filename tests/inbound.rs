@@ -30,7 +30,7 @@ use zaporteiro::secret::Secret;
 use zaporteiro::store::{NewRoute, Store};
 
 use db::TestDb;
-use fake_bot::{Behavior, FakeBot, ReceivedDelivery};
+use fake_bot::{FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook, webhook};
 
 const BOUND: Duration = Duration::from_secs(10);
@@ -57,6 +57,14 @@ fn bot(id: &str, url: Url) -> Bot {
     }
 }
 
+fn ok(_request: usize) -> Option<StatusCode> {
+    Some(StatusCode::OK)
+}
+
+fn hang(_request: usize) -> Option<StatusCode> {
+    None
+}
+
 struct Harness {
     _db: TestDb,
     store: Arc<Store>,
@@ -65,10 +73,6 @@ struct Harness {
 
 impl Harness {
     async fn start() -> Option<Self> {
-        Self::start_with(QueueSettings::default()).await
-    }
-
-    async fn start_with(settings: QueueSettings) -> Option<Self> {
         let db = TestDb::create().await?;
         let store = Arc::new(db.store().await);
         store
@@ -87,7 +91,7 @@ impl Harness {
             store.clone(),
             Deliveries::new(HttpDelivery::new(reqwest::Client::new(), ATTEMPT_TIMEOUT)),
             clock.clone(),
-            settings,
+            QueueSettings::default(),
         );
         let state = AppState::new(store.clone(), dispatcher, Providers::new(), clock);
         Some(Self {
@@ -97,8 +101,12 @@ impl Harness {
         })
     }
 
-    async fn add_bot(&self, id: &str, behavior: Behavior) -> UnboundedReceiver<ReceivedDelivery> {
-        let (url, receiver) = FakeBot::start(behavior).await;
+    async fn add_bot(
+        &self,
+        id: &str,
+        respond: fn(usize) -> Option<StatusCode>,
+    ) -> UnboundedReceiver<ReceivedDelivery> {
+        let (url, receiver) = FakeBot::start(respond).await;
         self.store.upsert_bot(&bot(id, url)).await.unwrap();
         receiver
     }
@@ -166,8 +174,8 @@ async fn routed_group_message_reaches_only_its_bot() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let mut alpha = h.add_bot("alpha", Behavior::Ok).await;
-    let mut beta = h.add_bot("beta", Behavior::Ok).await;
+    let mut alpha = h.add_bot("alpha", ok).await;
+    let mut beta = h.add_bot("beta", ok).await;
     h.route(chat(GROUP_A), &["alpha"]).await;
     h.route(chat(GROUP_B), &["beta"]).await;
     let app = h.serve().await;
@@ -201,8 +209,8 @@ async fn fan_out_reaches_both_bots_once() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let mut alpha = h.add_bot("alpha", Behavior::Ok).await;
-    let mut beta = h.add_bot("beta", Behavior::Ok).await;
+    let mut alpha = h.add_bot("alpha", ok).await;
+    let mut beta = h.add_bot("beta", ok).await;
     h.route(ChatMatcher::AllGroups, &["alpha", "beta"]).await;
     h.route(chat(GROUP_A), &["alpha"]).await;
     let app = h.serve().await;
@@ -216,6 +224,7 @@ async fn fan_out_reaches_both_bots_once() {
     assert_eq!(status, StatusCode::OK);
     let for_alpha = next(&mut alpha).await;
     let for_beta = next(&mut beta).await;
+    assert_ne!(for_alpha.delivery_id, for_beta.delivery_id);
     assert_eq!(raw_text(&for_alpha), "sample text 3917");
     assert_eq!(raw_text(&for_beta), "sample text 3917");
     let control = post(
@@ -233,7 +242,7 @@ async fn bad_signature_delivers_nothing() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let mut alpha = h.add_bot("alpha", Behavior::Ok).await;
+    let mut alpha = h.add_bot("alpha", ok).await;
     h.route(ChatMatcher::AllGroups, &["alpha"]).await;
     let app = h.serve().await;
     let body = fixture_body(FIXTURE_A);
@@ -264,7 +273,7 @@ async fn unparseable_body_delivers_nothing() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let mut alpha = h.add_bot("alpha", Behavior::Ok).await;
+    let mut alpha = h.add_bot("alpha", ok).await;
     h.route(ChatMatcher::AllGroups, &["alpha"]).await;
     let app = h.serve().await;
 
@@ -290,7 +299,7 @@ async fn unknown_or_disabled_account_is_not_found() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let mut alpha = h.add_bot("alpha", Behavior::Ok).await;
+    let mut alpha = h.add_bot("alpha", ok).await;
     h.route(ChatMatcher::AllGroups, &["alpha"]).await;
     h.store
         .upsert_account(&Account {
@@ -319,7 +328,7 @@ async fn unmatched_chat_is_counted() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let mut alpha = h.add_bot("alpha", Behavior::Ok).await;
+    let mut alpha = h.add_bot("alpha", ok).await;
     h.route(chat(GROUP_B), &["alpha"]).await;
     h.route(ChatMatcher::AllDirect, &["alpha"]).await;
     let app = h.serve().await;
@@ -359,7 +368,7 @@ async fn answers_before_slow_bot_finishes() {
     let Some(h) = Harness::start().await else {
         return;
     };
-    let mut slow = h.add_bot("slow", Behavior::Hang).await;
+    let mut slow = h.add_bot("slow", hang).await;
     h.route(ChatMatcher::AllGroups, &["slow"]).await;
     let app = h.serve().await;
 
@@ -371,46 +380,4 @@ async fn answers_before_slow_bot_finishes() {
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(raw_text(&next(&mut slow).await), "sample text 3917");
-}
-
-#[tokio::test]
-async fn failing_bots_do_not_stop_a_healthy_one() {
-    let settings = QueueSettings {
-        backoff: vec![Duration::from_millis(1); 3],
-        ..QueueSettings::default()
-    };
-    let Some(h) = Harness::start_with(settings).await else {
-        return;
-    };
-    let _refusing = h.add_bot("refusing", Behavior::Refuse).await;
-    let mut rejecting = h.add_bot("rejecting", Behavior::Status(400)).await;
-    let mut flaky = h
-        .add_bot(
-            "flaky",
-            Behavior::FailThenOk {
-                status: 500,
-                failures: 1,
-            },
-        )
-        .await;
-    let mut healthy = h.add_bot("healthy", Behavior::Ok).await;
-    h.route(
-        ChatMatcher::AllGroups,
-        &["refusing", "rejecting", "flaky", "healthy"],
-    )
-    .await;
-    let app = h.serve().await;
-
-    let status = post(
-        &app,
-        signed_webhook("main", &webhook_secret(), &fixture_body(FIXTURE_A)),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(raw_text(&next(&mut healthy).await), "sample text 3917");
-    assert_eq!(raw_text(&next(&mut rejecting).await), "sample text 3917");
-    let first = next(&mut flaky).await;
-    let retry = next(&mut flaky).await;
-    assert_eq!(first.delivery_id, retry.delivery_id);
 }

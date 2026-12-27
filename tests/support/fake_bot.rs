@@ -8,15 +8,6 @@ use reqwest::Url;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-#[derive(Clone, Copy)]
-pub enum Behavior {
-    Ok,
-    Status(u16),
-    FailThenOk { status: u16, failures: usize },
-    Hang,
-    Refuse,
-}
-
 pub struct ReceivedDelivery {
     pub delivery_id: String,
     pub signature: String,
@@ -24,8 +15,10 @@ pub struct ReceivedDelivery {
     pub body: String,
 }
 
+type Respond = Box<dyn Fn(usize) -> Option<StatusCode> + Send + Sync>;
+
 struct BotState {
-    behavior: Behavior,
+    respond: Respond,
     requests: AtomicUsize,
     received: UnboundedSender<ReceivedDelivery>,
 }
@@ -33,7 +26,9 @@ struct BotState {
 pub struct FakeBot;
 
 impl FakeBot {
-    pub async fn start(behavior: Behavior) -> (Url, UnboundedReceiver<ReceivedDelivery>) {
+    pub async fn start(
+        respond: impl Fn(usize) -> Option<StatusCode> + Send + Sync + 'static,
+    ) -> (Url, UnboundedReceiver<ReceivedDelivery>) {
         let (received, receiver) = unbounded_channel();
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -41,11 +36,8 @@ impl FakeBot {
         let url = format!("http://{}/events", listener.local_addr().unwrap())
             .parse()
             .unwrap();
-        if matches!(behavior, Behavior::Refuse) {
-            return (url, receiver);
-        }
         let state = Arc::new(BotState {
-            behavior,
+            respond: Box::new(respond),
             requests: AtomicUsize::new(0),
             received,
         });
@@ -75,18 +67,8 @@ async fn handle(
         content_type: header(&headers, "content-type"),
         body,
     });
-    match state.behavior {
-        Behavior::Ok | Behavior::Refuse => StatusCode::OK,
-        Behavior::Status(code) => status(code),
-        Behavior::FailThenOk {
-            status: code,
-            failures,
-        } if request < failures => status(code),
-        Behavior::FailThenOk { .. } => StatusCode::OK,
-        Behavior::Hang => std::future::pending().await,
+    match (state.respond)(request) {
+        Some(status) => status,
+        None => std::future::pending().await,
     }
-}
-
-fn status(code: u16) -> StatusCode {
-    StatusCode::from_u16(code).expect("a valid status code")
 }

@@ -6,8 +6,10 @@ mod fake_bot;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::net::TcpListener;
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use axum::http::StatusCode;
 use jiff::Timestamp;
 use reqwest::Url;
 use serde_json::Value;
@@ -24,10 +26,27 @@ use zaporteiro::secret::Secret;
 use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, Store};
 
 use db::TestDb;
-use fake_bot::{Behavior, FakeBot, ReceivedDelivery};
+use fake_bot::{FakeBot, ReceivedDelivery};
 
 const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(10);
 const GROUP: &str = "120363000000000000@g.us";
+
+fn ok(_request: usize) -> Option<StatusCode> {
+    Some(StatusCode::OK)
+}
+
+fn hang(_request: usize) -> Option<StatusCode> {
+    None
+}
+
+async fn refused_url() -> Url {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("reserve a port");
+    format!("http://{}/events", listener.local_addr().unwrap())
+        .parse()
+        .unwrap()
+}
 
 fn bot_id(id: &str) -> BotId {
     BotId(id.to_owned())
@@ -150,7 +169,7 @@ fn json(body: &str) -> Value {
 #[tokio::test(start_paused = true)]
 async fn delivers_signed_body_in_bot_format() {
     let Some(h) = harness(256).await else { return };
-    let (url, mut received) = FakeBot::start(Behavior::Ok).await;
+    let (url, mut received) = FakeBot::start(ok).await;
     let bot = bot("alpha", Some(url), Format::Raw(ProviderKind::WuzApi));
     h.store.upsert_bot(&bot).await.unwrap();
     h.dispatcher.sync_bots(std::slice::from_ref(&bot));
@@ -191,8 +210,8 @@ async fn delivers_signed_body_in_bot_format() {
 #[tokio::test(start_paused = true)]
 async fn canonical_and_both_formats_carry_the_event() {
     let Some(h) = harness(256).await else { return };
-    let (url_a, mut received_a) = FakeBot::start(Behavior::Ok).await;
-    let (url_b, mut received_b) = FakeBot::start(Behavior::Ok).await;
+    let (url_a, mut received_a) = FakeBot::start(ok).await;
+    let (url_b, mut received_b) = FakeBot::start(ok).await;
     let canonical = bot("canonical", Some(url_a), Format::Canonical);
     let both = bot("both", Some(url_b), Format::Both(ProviderKind::WuzApi));
     for bot in [&canonical, &both] {
@@ -216,11 +235,11 @@ async fn canonical_and_both_formats_carry_the_event() {
 #[tokio::test(start_paused = true)]
 async fn retries_5xx_then_succeeds() {
     let Some(h) = harness(256).await else { return };
-    let behavior = Behavior::FailThenOk {
-        status: 503,
-        failures: 2,
-    };
-    let (url, mut received) = FakeBot::start(behavior).await;
+    let (url, mut received) = FakeBot::start(|request| match request {
+        0 | 1 => Some(StatusCode::SERVICE_UNAVAILABLE),
+        _ => Some(StatusCode::OK),
+    })
+    .await;
     let bot = bot("alpha", Some(url), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
     h.dispatcher.sync_bots(std::slice::from_ref(&bot));
@@ -242,7 +261,7 @@ async fn retries_5xx_then_succeeds() {
 #[tokio::test(start_paused = true)]
 async fn does_not_retry_4xx() {
     let Some(h) = harness(256).await else { return };
-    let (url, mut received) = FakeBot::start(Behavior::Status(404)).await;
+    let (url, mut received) = FakeBot::start(|_| Some(StatusCode::NOT_FOUND)).await;
     let bot = bot("alpha", Some(url), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
     h.dispatcher.sync_bots(std::slice::from_ref(&bot));
@@ -261,7 +280,7 @@ async fn does_not_retry_4xx() {
 #[tokio::test(start_paused = true)]
 async fn gives_up_after_max_attempts_and_logs_failure() {
     let Some(h) = harness(256).await else { return };
-    let (url, mut received) = FakeBot::start(Behavior::Status(503)).await;
+    let (url, mut received) = FakeBot::start(|_| Some(StatusCode::SERVICE_UNAVAILABLE)).await;
     let bot = bot("alpha", Some(url), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
     h.dispatcher.sync_bots(std::slice::from_ref(&bot));
@@ -282,8 +301,7 @@ async fn gives_up_after_max_attempts_and_logs_failure() {
 #[tokio::test(start_paused = true)]
 async fn unreachable_bot_fails_with_a_connect_class() {
     let Some(h) = harness(256).await else { return };
-    let (url, _received) = FakeBot::start(Behavior::Refuse).await;
-    let bot = bot("alpha", Some(url), Format::Canonical);
+    let bot = bot("alpha", Some(refused_url().await), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
     h.dispatcher.sync_bots(std::slice::from_ref(&bot));
 
@@ -298,8 +316,8 @@ async fn unreachable_bot_fails_with_a_connect_class() {
 #[tokio::test(start_paused = true)]
 async fn dead_bot_does_not_delay_healthy_bot() {
     let Some(h) = harness(256).await else { return };
-    let (url_a, mut received_a) = FakeBot::start(Behavior::Hang).await;
-    let (url_b, mut received_b) = FakeBot::start(Behavior::Ok).await;
+    let (url_a, mut received_a) = FakeBot::start(hang).await;
+    let (url_b, mut received_b) = FakeBot::start(ok).await;
     let dead = bot("dead", Some(url_a), Format::Canonical);
     let healthy = bot("healthy", Some(url_b), Format::Canonical);
     for bot in [&dead, &healthy] {
@@ -322,8 +340,8 @@ async fn dead_bot_does_not_delay_healthy_bot() {
 #[tokio::test(start_paused = true)]
 async fn full_queue_drops_oldest_for_that_bot_only() {
     let Some(h) = harness(2).await else { return };
-    let (url_a, mut received_a) = FakeBot::start(Behavior::Hang).await;
-    let (url_b, mut received_b) = FakeBot::start(Behavior::Ok).await;
+    let (url_a, mut received_a) = FakeBot::start(hang).await;
+    let (url_b, mut received_b) = FakeBot::start(ok).await;
     let slow = bot("slow", Some(url_a), Format::Raw(ProviderKind::WuzApi));
     let fine = bot("fine", Some(url_b), Format::Canonical);
     for bot in [&slow, &fine] {
@@ -354,8 +372,8 @@ async fn full_queue_drops_oldest_for_that_bot_only() {
 #[tokio::test(start_paused = true)]
 async fn sync_bots_updates_a_kept_bot_in_place() {
     let Some(h) = harness(256).await else { return };
-    let (old_url, mut old_received) = FakeBot::start(Behavior::Ok).await;
-    let (new_url, mut new_received) = FakeBot::start(Behavior::Ok).await;
+    let (old_url, mut old_received) = FakeBot::start(ok).await;
+    let (new_url, mut new_received) = FakeBot::start(ok).await;
     let original = bot("alpha", Some(old_url), Format::Canonical);
     h.store.upsert_bot(&original).await.unwrap();
     h.dispatcher.sync_bots(std::slice::from_ref(&original));
@@ -395,9 +413,9 @@ async fn bot_without_delivery_is_never_enqueued() {
 #[tokio::test(start_paused = true)]
 async fn sync_bots_stops_workers_of_disabled_and_removed_bots() {
     let Some(h) = harness(256).await else { return };
-    let (url_a, _a) = FakeBot::start(Behavior::Ok).await;
-    let (url_b, _b) = FakeBot::start(Behavior::Ok).await;
-    let (url_c, _c) = FakeBot::start(Behavior::Ok).await;
+    let (url_a, _a) = FakeBot::start(ok).await;
+    let (url_b, _b) = FakeBot::start(ok).await;
+    let (url_c, _c) = FakeBot::start(ok).await;
     let keep = bot("keep", Some(url_a), Format::Canonical);
     let mut disabled = bot("disabled", Some(url_b), Format::Canonical);
     let removed = bot("removed", Some(url_c), Format::Canonical);
@@ -418,7 +436,7 @@ async fn sync_bots_stops_workers_of_disabled_and_removed_bots() {
 #[tokio::test(start_paused = true)]
 async fn event_that_cannot_be_serialized_fails_without_a_request() {
     let Some(h) = harness(256).await else { return };
-    let (url, mut received) = FakeBot::start(Behavior::Ok).await;
+    let (url, mut received) = FakeBot::start(ok).await;
     let bot = bot("alpha", Some(url), Format::Canonical);
     h.store.upsert_bot(&bot).await.unwrap();
     h.dispatcher.sync_bots(std::slice::from_ref(&bot));
