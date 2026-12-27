@@ -18,6 +18,7 @@ use crate::timestamp::{Clock, to_proto};
 
 pub struct QueueSettings {
     pub capacity: usize,
+    pub max_bytes: usize,
     pub max_attempts: u32,
     pub backoff: Vec<Duration>,
 }
@@ -26,6 +27,7 @@ impl Default for QueueSettings {
     fn default() -> Self {
         Self {
             capacity: 256,
+            max_bytes: 32 * 1024 * 1024,
             max_attempts: 4,
             backoff: vec![
                 Duration::from_secs(1),
@@ -66,8 +68,43 @@ struct Job {
     envelope: Arc<Envelope>,
 }
 
+impl Job {
+    fn raw_bytes(&self) -> usize {
+        self.envelope.raw.get().len()
+    }
+}
+
+#[derive(Default)]
+struct Waiting {
+    jobs: VecDeque<Job>,
+    bytes: usize,
+}
+
+impl Waiting {
+    fn push(&mut self, job: Job, settings: &QueueSettings) -> u64 {
+        self.bytes += job.raw_bytes();
+        self.jobs.push_back(job);
+        let mut dropped = 0;
+        while self.jobs.len() > 1 && self.is_over(settings) {
+            self.pop();
+            dropped += 1;
+        }
+        dropped
+    }
+
+    fn pop(&mut self) -> Option<Job> {
+        let job = self.jobs.pop_front()?;
+        self.bytes -= job.raw_bytes();
+        Some(job)
+    }
+
+    fn is_over(&self, settings: &QueueSettings) -> bool {
+        self.jobs.len() > settings.capacity || self.bytes > settings.max_bytes
+    }
+}
+
 struct Shared {
-    queue: Mutex<VecDeque<Job>>,
+    queue: Mutex<Waiting>,
     wake: Notify,
     route: Mutex<Route>,
     dropped: AtomicU64,
@@ -128,13 +165,8 @@ impl Dispatcher {
             delivery_id: new_delivery_id(),
             envelope,
         };
-        let mut queue = locked(&worker.shared.queue);
-        queue.push_back(job);
-        if queue.len() > self.core.settings.capacity {
-            queue.pop_front();
-            worker.shared.dropped.fetch_add(1, Ordering::Relaxed);
-        }
-        drop(queue);
+        let dropped = locked(&worker.shared.queue).push(job, &self.core.settings);
+        worker.shared.dropped.fetch_add(dropped, Ordering::Relaxed);
         worker.shared.wake.notify_one();
     }
 
@@ -164,7 +196,7 @@ impl Dispatcher {
 
     fn spawn_worker(&self, bot: BotId, route: Route) -> Worker {
         let shared = Arc::new(Shared {
-            queue: Mutex::new(VecDeque::new()),
+            queue: Mutex::new(Waiting::default()),
             wake: Notify::new(),
             route: Mutex::new(route),
             dropped: AtomicU64::new(0),
@@ -179,7 +211,7 @@ impl Dispatcher {
 impl Worker {
     fn stats(&self) -> QueueStats {
         QueueStats {
-            queued: locked(&self.shared.queue).len(),
+            queued: locked(&self.shared.queue).jobs.len(),
             dropped: self.shared.dropped.load(Ordering::Relaxed),
             delivered: self.shared.delivered.load(Ordering::Relaxed),
             failed: self.shared.failed.load(Ordering::Relaxed),
@@ -194,7 +226,7 @@ struct Outcome {
 
 async fn run(core: Arc<Core>, bot: BotId, shared: Arc<Shared>) {
     loop {
-        let next = locked(&shared.queue).pop_front();
+        let next = locked(&shared.queue).pop();
         let Some(job) = next else {
             shared.wake.notified().await;
             continue;

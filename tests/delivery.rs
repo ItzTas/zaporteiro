@@ -103,14 +103,26 @@ struct Harness {
 }
 
 async fn harness(capacity: usize) -> Option<Harness> {
+    harness_with(QueueSettings {
+        capacity,
+        ..QueueSettings::default()
+    })
+    .await
+}
+
+async fn byte_limited(max_bytes: usize) -> Option<Harness> {
+    harness_with(QueueSettings {
+        max_bytes,
+        ..QueueSettings::default()
+    })
+    .await
+}
+
+async fn harness_with(settings: QueueSettings) -> Option<Harness> {
     let db = TestDb::create().await?;
     let store = Arc::new(db.store().await);
     store.upsert_account(&account()).await.unwrap();
     let http = HttpDelivery::new(reqwest::Client::new(), ATTEMPT_TIMEOUT);
-    let settings = QueueSettings {
-        capacity,
-        ..QueueSettings::default()
-    };
     let dispatcher = Dispatcher::new(
         store.clone(),
         Deliveries::new(http),
@@ -368,6 +380,85 @@ async fn full_queue_drops_oldest_for_that_bot_only() {
             .body,
     );
     assert_eq!(first["raw"]["text"], "two");
+}
+
+fn raw_bytes(text: &str) -> usize {
+    envelope(text).raw.get().len()
+}
+
+fn hanging_bot(id: &str, url: Url) -> Bot {
+    bot(id, Some(url), Format::Raw(ProviderKind::WuzApi))
+}
+
+async fn delivered_text(receiver: &mut UnboundedReceiver<ReceivedDelivery>) -> Value {
+    let request = arrived(receiver, "the hanging bot's first attempt").await;
+    json(&request.body)["raw"]["text"].clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn queue_over_its_byte_limit_drops_the_oldest_for_each_bot() {
+    let Some(h) = byte_limited(2 * raw_bytes("one")).await else {
+        return;
+    };
+    let (url_a, mut received_a) = FakeBot::start(hang).await;
+    let (url_b, mut received_b) = FakeBot::start(hang).await;
+    let alpha = hanging_bot("alpha", url_a);
+    let beta = hanging_bot("beta", url_b);
+    h.dispatcher.sync_bots(&[alpha.clone(), beta.clone()]);
+
+    for text in ["one", "two", "six"] {
+        let shared = envelope(text);
+        h.dispatcher.enqueue(&alpha, shared.clone());
+        h.dispatcher.enqueue(&beta, shared);
+    }
+
+    let stats = h.dispatcher.stats();
+    for id in ["alpha", "beta"] {
+        assert_eq!(stats[&bot_id(id)].dropped, 1, "{id}");
+        assert_eq!(stats[&bot_id(id)].queued, 2, "{id}");
+    }
+    assert_eq!(delivered_text(&mut received_a).await, "two");
+    assert_eq!(delivered_text(&mut received_b).await, "two");
+}
+
+#[tokio::test(start_paused = true)]
+async fn event_over_the_byte_limit_waits_alone_and_is_delivered() {
+    let Some(h) = byte_limited(3 * raw_bytes("one")).await else {
+        return;
+    };
+    let (url, mut received) = FakeBot::start(hang).await;
+    let alpha = hanging_bot("alpha", url);
+    h.dispatcher.sync_bots(std::slice::from_ref(&alpha));
+    let large = "x".repeat(3 * raw_bytes("one"));
+    for text in ["one", "two", "six"] {
+        h.dispatcher.enqueue(&alpha, envelope(text));
+    }
+
+    h.dispatcher.enqueue(&alpha, envelope(&large));
+
+    let stats = h.dispatcher.stats()[&bot_id("alpha")];
+    assert_eq!(stats.dropped, 3);
+    assert_eq!(stats.queued, 1);
+    assert_eq!(delivered_text(&mut received).await, large.as_str());
+}
+
+#[tokio::test(start_paused = true)]
+async fn bytes_are_given_back_when_the_worker_takes_an_event() {
+    let Some(h) = byte_limited(2 * raw_bytes("one")).await else {
+        return;
+    };
+    let (url, mut received) = FakeBot::start(hang).await;
+    let alpha = hanging_bot("alpha", url);
+    h.dispatcher.sync_bots(std::slice::from_ref(&alpha));
+    h.dispatcher.enqueue(&alpha, envelope("one"));
+    assert_eq!(delivered_text(&mut received).await, "one");
+
+    h.dispatcher.enqueue(&alpha, envelope("two"));
+    h.dispatcher.enqueue(&alpha, envelope("six"));
+
+    let stats = h.dispatcher.stats()[&bot_id("alpha")];
+    assert_eq!(stats.dropped, 0);
+    assert_eq!(stats.queued, 2);
 }
 
 #[tokio::test(start_paused = true)]
