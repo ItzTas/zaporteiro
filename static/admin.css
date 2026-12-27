@@ -314,6 +314,10 @@ label.check code {
   list-style: none;
 }
 
+.hint:has(+ .rows) {
+  margin-bottom: 0.5rem;
+}
+
 .rows li {
   padding: 0.5rem 0;
   border-top: 1px solid var(--line);
