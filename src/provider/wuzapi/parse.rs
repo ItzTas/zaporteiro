@@ -1417,10 +1417,17 @@ mod tests {
     async fn composing_audio_is_recording() {
         let envelope = parse_edited("chat-presence", |body| {
             body["event"]["Media"] = json!("audio");
+            body["event"]["SenderAlt"] = json!("5500000000000@s.whatsapp.net");
+            body["event"]["IsFromMe"] = json!(true);
         })
         .await
         .unwrap();
         assert_eq!(presence_of(&envelope), v1::PresenceState::Recording);
+        assert_eq!(
+            envelope.sender,
+            Some(ChatId("5500000000000@s.whatsapp.net".to_owned()))
+        );
+        assert!(envelope.from_me);
     }
 
     #[tokio::test]
