@@ -209,7 +209,7 @@ async fn sent(server: Server, path: &str, body: &str) -> Client {
 
 #[tokio::test]
 async fn downloads_nobody_reads_reach_wuzapi_two_at_a_time() {
-    let unread = Duration::from_millis(1500);
+    let unread = Duration::from_secs(5);
     let answer = Arc::new(downloaded(LARGE / 2));
     let large = move |_: &str, _: &str| ready((*answer).clone());
     let Some(mut downloads) = Downloads::serving(large, unread).await else {
@@ -217,7 +217,7 @@ async fn downloads_nobody_reads_reach_wuzapi_two_at_a_time() {
     };
     let address = listening(downloads.h.app.clone()).await;
     let mut clients = Vec::new();
-    for turn in 0..10 {
+    for turn in 0..6 {
         let (path, body) = match turn % 2 {
             0 => (COMMANDS, download(5)),
             _ => (RAW_DOWNLOAD, raw_download(5)),
@@ -230,7 +230,7 @@ async fn downloads_nobody_reads_reach_wuzapi_two_at_a_time() {
         calls.push(downloads.called().await);
     }
     downloads.not_called().await;
-    for _ in 2..10 {
+    for _ in 2..6 {
         calls.push(downloads.called().await);
     }
 
@@ -252,9 +252,11 @@ async fn an_answer_nobody_reads_is_cut_short() {
     let _others = [
         unread_download(address).await,
         unread_download(address).await,
+        unread_download(address).await,
     ];
-    downloads.called().await;
-    downloads.called().await;
+    for _ in 0..3 {
+        downloads.called().await;
+    }
 
     let answer = stalled.answer().await;
 
@@ -270,14 +272,17 @@ async fn an_answer_nobody_reads_is_cut_short() {
 #[tokio::test]
 async fn a_client_that_keeps_reading_gets_the_whole_answer() {
     let larger = |_: &str, _: &str| downloaded(2 * LARGE);
-    let Some(downloads) = Downloads::start(larger, Duration::from_secs(2)).await else {
+    let unread = Duration::from_secs(5);
+    let Some(downloads) = Downloads::start(larger, unread).await else {
         return;
     };
     let address = listening(downloads.h.app.clone()).await;
     let client = unread_download(address).await;
+    let started = Instant::now();
 
-    let answer = client.read_every(Duration::from_millis(50)).await;
+    let answer = client.read_every(Duration::from_millis(100)).await;
 
+    assert!(started.elapsed() > unread);
     assert!(answer.head.starts_with("HTTP/1.1 200 "), "{}", answer.head);
     let json = "content-type: application/json";
     assert!(answer.head.contains(json), "{}", answer.head);

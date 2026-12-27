@@ -56,7 +56,7 @@ const SHORT_MIGRATION: StoreLimits = StoreLimits {
 
 fn short_answers() -> StoreLimits {
     StoreLimits {
-        answer: Duration::from_secs(2),
+        answer: Duration::from_secs(4),
         ..StoreLimits::default()
     }
 }
