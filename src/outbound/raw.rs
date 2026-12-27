@@ -9,9 +9,9 @@ use crate::model::{AccountId, BotId};
 use crate::provider::{Provider, RawAnswer, RawCall, RawTarget};
 use crate::rules::RawOperation;
 
+use super::Refusal;
 use super::caller::Caller;
-use super::downloads::Slot;
-use super::{Refusal, read_body};
+use super::downloads::{self, Slot};
 
 pub(crate) async fn pass_through(
     caller: Caller,
@@ -44,13 +44,21 @@ async fn forward(
     let operation = call.operation();
     caller.check_on_arrival(account, Some(&operation))?;
     let query = request.uri().query().map(str::to_owned);
-    let (body, _reservation) = read_body(state.api_bodies(), request).await?;
+    let budget = state.api_bodies();
+    let (body, reservation) = match call.is_download() {
+        true => budget.read_at_most(request, downloads::BODY_LIMIT).await,
+        false => budget.read(request).await,
+    }
+    .map_err(Refusal::Unreadable)?;
     let target = call
         .target(query.as_deref(), &body)
         .map_err(Refusal::Invalid)?;
-    let slot = match call.is_download() {
-        true => Some(state.downloads().slot().await),
-        false => None,
+    let (slot, _reservation) = match call.is_download() {
+        true => {
+            drop(reservation);
+            (Some(state.downloads().slot().await), None)
+        }
+        false => (None, Some(reservation)),
     };
     let snapshot = state.snapshot();
     let account = caller.check(&snapshot, account, Some(&operation))?;

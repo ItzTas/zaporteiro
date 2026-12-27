@@ -203,6 +203,7 @@ same; the stack file gives it 70 s. Events still queued for delivery are lost.
 | Webhook bodies held at once | 32 MiB | Other webhooks wait for their turn. |
 | Command and raw request bodies held at once | 64 MiB | Other requests wait for their turn. |
 | One body larger than its limit above | | 413 |
+| One download request body | 64 KiB | 413 |
 | A body still arriving after 30 s | | 408 |
 | One answer from WuzAPI | 64 MiB | 502 `COMMAND_ERROR_CODE_PROVIDER_ERROR` |
 | Media downloads at once | 2 | Other downloads wait for their turn. |
@@ -216,8 +217,9 @@ downloaded.
 
 The download limits apply to `downloadMedia` and the five raw `/chat/download*` operations. A
 download that waits for its turn keeps the bot's request open, with no time limit of the router's
-own, and leaves the queue if the bot gives up. The router checks the token, the grant and the raw
-permission when its turn comes.
+own, and leaves the queue if the bot gives up. While it waits, it takes none of the 64 MiB that
+command and raw request bodies share. The router checks the token, the grant and the raw permission
+when its turn comes.
 
 The router reads the media size from `mediaRef`, or from `FileLength` in a raw body. Whoever sent
 the message wrote that number. The limit keeps large files away from WuzAPI, but a sender who
@@ -572,7 +574,7 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 404 | `COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT` | No such account, or it is disabled. |
 | 400 | `COMMAND_ERROR_CODE_INVALID` | The body could not be read. |
 | 408 | `COMMAND_ERROR_CODE_INVALID` | The body was still arriving after 30 s. |
-| 413 | `COMMAND_ERROR_CODE_INVALID` | The body is over 64 MiB. |
+| 413 | `COMMAND_ERROR_CODE_INVALID` | The body is over 64 MiB, or over 64 KiB for a download. |
 | 422 | `COMMAND_ERROR_CODE_INVALID` | The command is not valid. `message` says why. |
 | 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI lacks none of them. |
 | 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 64 MiB. |

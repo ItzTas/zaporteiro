@@ -28,7 +28,15 @@ impl BodyBudget {
         &self,
         request: Request,
     ) -> Result<(Bytes, OwnedSemaphorePermit), StatusCode> {
-        let bytes = self.size_to_reserve(request.body().size_hint().upper())?;
+        self.read_at_most(request, self.bytes).await
+    }
+
+    pub(crate) async fn read_at_most(
+        &self,
+        request: Request,
+        limit: u32,
+    ) -> Result<(Bytes, OwnedSemaphorePermit), StatusCode> {
+        let bytes = size_to_reserve(request.body().size_hint().upper(), limit)?;
         let mut reservation = Arc::clone(&self.free)
             .acquire_many_owned(bytes)
             .await
@@ -40,16 +48,16 @@ impl BodyBudget {
         drop(reservation.split(unused));
         Ok((body, reservation))
     }
+}
 
-    fn size_to_reserve(&self, length: Option<u64>) -> Result<u32, StatusCode> {
-        let Some(length) = length else {
-            return Ok(self.bytes);
-        };
-        u32::try_from(length)
-            .ok()
-            .filter(|length| *length <= self.bytes)
-            .ok_or(StatusCode::PAYLOAD_TOO_LARGE)
-    }
+fn size_to_reserve(length: Option<u64>, limit: u32) -> Result<u32, StatusCode> {
+    let Some(length) = length else {
+        return Ok(limit);
+    };
+    u32::try_from(length)
+        .ok()
+        .filter(|length| *length <= limit)
+        .ok_or(StatusCode::PAYLOAD_TOO_LARGE)
 }
 
 async fn buffer(mut body: Body, size: usize) -> Result<Bytes, StatusCode> {

@@ -27,6 +27,7 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, timeout};
 use zaporteiro::app::{DownloadSettings, serve};
 use zaporteiro::model::{AccountId, BotId};
+use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::rules::{RawOperation, RawPermission};
 
 use harness::{Answer, BOUND, Harness, LIMITS};
@@ -37,6 +38,7 @@ const COMMANDS: &str = "/v1/accounts/main/commands";
 const RAW_DOWNLOAD: &str = "/v1/accounts/main/raw/chat/downloadimage";
 const GROUP: &str = "120363000000000000@g.us";
 const MEDIA_LIMIT: u64 = 48 * 1024 * 1024;
+const DOWNLOAD_BODY_LIMIT: usize = 64 * 1024;
 const LARGE: usize = 16 * 1024 * 1024;
 const IDLE: Duration = Duration::from_secs(1);
 const NEVER_IN_A_TEST: Duration = Duration::from_secs(600);
@@ -50,6 +52,21 @@ fn downloaded(length: usize) -> (StatusCode, String) {
 
 fn small_download(_path: &str, _body: &str) -> (StatusCode, String) {
     downloaded(8)
+}
+
+fn sent_text() -> (StatusCode, String) {
+    let data = json!({"Details": "Sent", "Id": "3EB0SENT", "Timestamp": 1_700_000_000});
+    let body = json!({"code": 200, "success": true, "data": data});
+    (StatusCode::OK, body.to_string())
+}
+
+fn text() -> String {
+    json!({"sendText": {"chat": {"id": GROUP}, "text": "hello there"}}).to_string()
+}
+
+fn padded(body: String, length: usize) -> String {
+    let spaces = " ".repeat(length - body.len());
+    body + &spaces
 }
 
 fn failing(_path: &str, _body: &str) -> (StatusCode, String) {
@@ -95,13 +112,24 @@ impl Downloads {
     where
         A: Future<Output = (StatusCode, String)> + Send + 'static,
     {
+        Self::limited(respond, LIMITS, unread).await
+    }
+
+    async fn limited<A>(
+        respond: impl Fn(&str, &str) -> A + Send + Sync + 'static,
+        limits: Limits,
+        unread: Duration,
+    ) -> Option<Self>
+    where
+        A: Future<Output = (StatusCode, String)> + Send + 'static,
+    {
         let (called, calls) = unbounded_channel();
         let timed = move |path: &str, body: &str| {
             let _ = called.send(Instant::now());
             respond(path, body)
         };
         let settings = DownloadSettings { unread };
-        let h = Harness::serving_with(timed, LIMITS, settings).await?;
+        let h = Harness::serving_with(timed, limits, settings).await?;
         h.grant(GROUP).await;
         permit(&h).await;
         Some(Self { h, calls })
@@ -147,14 +175,22 @@ async fn unread_download(address: SocketAddr) -> Unread {
 async fn held() -> Option<(Downloads, Arc<Semaphore>)> {
     let release = Arc::new(Semaphore::new(0));
     let held = release.clone();
-    let respond = move |_: &str, _: &str| {
+    let respond = move |path: &str, _: &str| {
         let release = held.clone();
+        let download = path.contains("download");
         async move {
+            if !download {
+                return sent_text();
+            }
             release.acquire().await.unwrap().forget();
             downloaded(8)
         }
     };
-    let downloads = Downloads::serving(respond, NEVER_IN_A_TEST).await?;
+    let limits = Limits {
+        media: NEVER_IN_A_TEST,
+        ..LIMITS
+    };
+    let downloads = Downloads::limited(respond, limits, NEVER_IN_A_TEST).await?;
     Some((downloads, release))
 }
 
@@ -508,4 +544,59 @@ async fn shutting_down_does_not_wait_for_a_client_that_never_reads() {
         .expect("timed out: the server to stop")
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn downloads_waiting_for_a_slot_leave_the_body_budget_to_other_commands() {
+    let Some((mut downloads, _release)) = held().await else {
+        return;
+    };
+    let server = Server::start(downloads.h.app.clone()).await;
+    let _first = sent(server, COMMANDS, &download(5)).await;
+    let _second = sent(server, COMMANDS, &download(5)).await;
+    downloads.called().await;
+    downloads.called().await;
+    let mut third = sent(server, COMMANDS, &download(5)).await;
+    let mut fourth = sent(server, RAW_DOWNLOAD, &raw_download(5)).await;
+    third.waiting().await;
+    fourth.waiting().await;
+    let headers = [("authorization", "Bearer alpha-token")];
+    let body = text();
+    let mut chunked = server.post(COMMANDS, &headers, None).await;
+    chunked.finish(&body).await;
+    let mut ordinary = server.post(COMMANDS, &headers, Some(body.len())).await;
+    ordinary.finish(&body).await;
+
+    for client in [&mut chunked, &mut ordinary] {
+        client.admitted().await;
+        let (status, answer) = client.answer().await;
+        assert_eq!(status, 200, "{answer}");
+    }
+}
+
+#[tokio::test]
+async fn a_download_body_over_64_kib_is_413() {
+    let Some(mut downloads) = Downloads::start(small_download, NEVER_IN_A_TEST).await else {
+        return;
+    };
+    let server = Server::start(downloads.h.app.clone()).await;
+    let headers = [("authorization", "Bearer alpha-token")];
+    let over = DOWNLOAD_BODY_LIMIT + 1;
+
+    let mut declared = server.post(RAW_DOWNLOAD, &headers, Some(over)).await;
+    let mut chunked = server.post(RAW_DOWNLOAD, &headers, None).await;
+    chunked.admitted().await;
+    chunked.finish(&padded(raw_download(5), over)).await;
+    let mut command = sent(server, COMMANDS, &padded(download(5), over)).await;
+
+    for client in [&mut declared, &mut chunked, &mut command] {
+        let (status, answer) = client.answer().await;
+        assert_eq!(status, 413, "{answer}");
+    }
+    downloads.not_called().await;
+    for (path, body) in [(COMMANDS, download(5)), (RAW_DOWNLOAD, raw_download(5))] {
+        let body = padded(body, DOWNLOAD_BODY_LIMIT);
+        let (status, answer) = sent(server, path, &body).await.answer().await;
+        assert_eq!(status, 200, "{answer}");
+    }
 }

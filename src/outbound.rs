@@ -92,10 +92,13 @@ pub(crate) async fn command(
     request: Request,
 ) -> Result<Response, Refusal> {
     caller.check_on_arrival(&account, None)?;
-    let (command, _reservation) = read_command(state.api_bodies(), request, &account).await?;
-    let slot = match command {
-        Kind::DownloadMedia(_) => Some(state.downloads().slot().await),
-        _ => None,
+    let (command, reservation) = read_command(state.api_bodies(), request, &account).await?;
+    let (slot, _reservation) = match command {
+        Kind::DownloadMedia(_) => {
+            within_download_limit(reservation)?;
+            (Some(state.downloads().slot().await), None)
+        }
+        _ => (None, Some(reservation)),
     };
     let performed = async {
         let snapshot = state.snapshot();
@@ -122,11 +125,11 @@ pub(crate) async fn command(
     Ok(json_response(StatusCode::OK, body))
 }
 
-async fn read_body(
-    budget: &BodyBudget,
-    request: Request,
-) -> Result<(Bytes, OwnedSemaphorePermit), Refusal> {
-    budget.read(request).await.map_err(Refusal::Unreadable)
+fn within_download_limit(reservation: OwnedSemaphorePermit) -> Result<(), Refusal> {
+    if reservation.num_permits() > downloads::BODY_LIMIT as usize {
+        return Err(Refusal::Unreadable(StatusCode::PAYLOAD_TOO_LARGE));
+    }
+    Ok(())
 }
 
 async fn read_command(
@@ -134,7 +137,7 @@ async fn read_command(
     request: Request,
     account: &AccountId,
 ) -> Result<(Kind, OwnedSemaphorePermit), Refusal> {
-    let (body, reservation) = read_body(budget, request).await?;
+    let (body, reservation) = budget.read(request).await.map_err(Refusal::Unreadable)?;
     let command: v1::Command =
         serde_json::from_slice(&body).map_err(|_| Refusal::Invalid("the body is not a command"))?;
     if !command.account_id.is_empty() && command.account_id != account.0 {

@@ -9,6 +9,7 @@ use tokio::sync::mpsc::error::SendTimeoutError;
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+pub(crate) const BODY_LIMIT: u32 = 64 * 1024;
 const AT_ONCE: usize = 2;
 const CHUNK: usize = 64 * 1024;
 
