@@ -9,7 +9,7 @@ use zaporteiro::model::{AccountId, ChatId};
 
 use log_capture::{capture_logs, logged};
 
-const WARNING: &str = "log rows discarded";
+const WARNING: &str = "log rows discarded so far";
 
 fn record(chat: &str) -> Record {
     Record::Unmatched {

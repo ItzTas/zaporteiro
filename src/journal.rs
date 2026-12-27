@@ -67,7 +67,7 @@ impl Journal {
         discards.warned = Some(Instant::now());
         tracing::warn!(
             discarded = discards.total,
-            "log rows discarded: the database is not keeping up"
+            "log rows discarded so far: the database is not keeping up"
         );
     }
 }

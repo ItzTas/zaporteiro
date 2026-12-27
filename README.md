@@ -244,8 +244,9 @@ Events are still delivered and commands still sent. They use the configuration t
 holds, not the database.
 
 The delivery log and the unmatched chats are written apart from the deliveries. Up to 4096 rows wait
-for the database. Past that, new rows are discarded, and the router's log says how many at most once
-a minute. A row that fails to be written is not tried again.
+for the database. Past that, new rows are discarded, and at most once a minute the router's log says
+how many so far. Rows discarded after the last of those messages are not reported. A row that fails
+to be written is not tried again.
 
 A database call gives up after 10 s, so admin pages show an error instead of waiting. At startup the
 router waits up to 60 s for its tables to be created, and the same wait covers a second router that
