@@ -195,7 +195,7 @@ async fn trim_delivery_log_hourly(store: Arc<Store>, clock: Clock, retention: Si
         ticks.tick().await;
         let Ok(cutoff) = clock().checked_sub(retention) else {
             tracing::warn!("delivery log not trimmed: the cutoff is out of range");
-            return;
+            continue;
         };
         if let Err(error) = store.trim_delivery_log(cutoff).await {
             tracing::warn!(%error, "could not trim the delivery log");
