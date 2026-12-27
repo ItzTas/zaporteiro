@@ -19,7 +19,7 @@ use axum::http::{HeaderMap, Method, Request, StatusCode};
 use jiff::{SignedDuration, Timestamp};
 use reqwest::Url;
 use serde_json::json;
-use tokio::net::TcpListener;
+use tokio::net::TcpSocket;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 use tokio_postgres::NoTls;
@@ -135,11 +135,11 @@ fn wuzapi(path: &str) -> (StatusCode, String) {
     (StatusCode::OK, body.to_string())
 }
 
-async fn closed_port() -> Url {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    drop(listener);
-    format!("http://{address}/").parse().unwrap()
+fn refusing_port() -> (TcpSocket, Url) {
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let address = socket.local_addr().unwrap();
+    (socket, format!("http://{address}/").parse().unwrap())
 }
 
 fn form(fields: &[(&str, &str)]) -> String {
@@ -877,8 +877,10 @@ async fn account_status_shows_why_the_provider_cannot_be_reached() {
     };
     let session = h.log_in().await;
 
+    let (_socket, unreachable) = refusing_port();
+
     for (base_url, class) in [
-        (closed_port().await, "connect"),
+        (unreachable, "connect"),
         (h.wuzapi.join("failing/").unwrap(), "status 500"),
     ] {
         h.store.upsert_account(&account(base_url)).await.unwrap();
