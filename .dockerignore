@@ -1,0 +1,14 @@
+target
+.git
+.github
+.githooks
+.superpowers
+.claude
+tests
+testdata
+sdk-go
+proto
+deploy
+*.md
+.env
+.env.*
