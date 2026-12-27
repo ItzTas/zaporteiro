@@ -28,7 +28,7 @@
     {% for warning in route.warnings %}
     <p class="warning">{{ warning }}</p>
     {% endfor %}
-    <form class="actions" method="post" action="/routes/{{ route.id }}/enabled" hx-post="/routes/{{ route.id }}/enabled" hx-target="#routes-{{ section.account }}" hx-swap="outerHTML" hx-sync="closest section:replace" hx-disabled-elt="find button">
+    <form class="actions" method="post" action="/routes/{{ route.id }}/enabled" hx-post="/routes/{{ route.id }}/enabled" hx-target="#routes-{{ section.account }}" hx-swap="outerHTML" hx-sync="closest section:drop" hx-disabled-elt="#routes-{{ section.account }} button">
       {% if !route.enabled %}
       <input type="hidden" name="enabled" value="on">
       {% endif %}

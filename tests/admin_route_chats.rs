@@ -609,7 +609,8 @@ async fn the_route_list_loads_chat_names_once() {
         r##"hx-target="#routes-main-list""##,
         r#"<div id="routes-main-list">"#,
         r#"hx-sync="closest section:abort""#,
-        r#"hx-sync="closest section:replace""#,
+        r#"hx-sync="closest section:drop""#,
+        r##"hx-disabled-elt="#routes-main button""##,
     ] {
         assert!(page.body.contains(part), "{part}: {}", page.body);
     }
