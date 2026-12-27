@@ -27,6 +27,7 @@ struct Queue {
     id: String,
     name: String,
     stats: Result<QueueStats, &'static str>,
+    stale: bool,
 }
 
 struct Chat {
@@ -173,10 +174,15 @@ fn queues(admin: &Admin, mut bots: Vec<Bot>) -> Vec<Queue> {
     let stats = admin.gate().queues();
     bots.sort_by(|one, other| one.id.cmp(&other.id));
     bots.iter()
-        .map(|bot| Queue {
-            id: bot.id.0.clone(),
-            name: named(bot),
-            stats: stats.get(&bot.id).copied().ok_or_else(|| no_queue(bot)),
+        .map(|bot| {
+            let stats = stats.get(&bot.id).copied();
+            let receives = bot.enabled && bot.delivery.is_some();
+            Queue {
+                id: bot.id.0.clone(),
+                name: named(bot),
+                stale: stats.is_some() && !receives,
+                stats: stats.ok_or_else(|| no_queue(bot)),
+            }
         })
         .collect()
 }

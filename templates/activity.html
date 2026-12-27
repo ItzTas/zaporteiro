@@ -24,6 +24,9 @@
   {% if stats.dropped > 0 %}
   <p class="warning">Events were dropped: the bot was too slow and its queue was full, so the oldest ones went.</p>
   {% endif %}
+  {% if queue.stale %}
+  <p class="warning">This bot still receives events, because its last change was not applied. Check the server log.</p>
+  {% endif %}
   {% when Err(reason) %}
   <p>{{ reason }}</p>
   {% endmatch %}

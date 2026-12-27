@@ -341,6 +341,32 @@ async fn activity_says_which_bots_receive_nothing() {
 }
 
 #[tokio::test]
+async fn a_bot_that_still_receives_after_a_change_says_so() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = "http://bot.example.invalid/events";
+    let warning = "This bot still receives events, because its last change was not applied. \
+                   Check the server log.";
+    h.add_bot("alpha", Some(url), true).await;
+    h.reload().await;
+    let applied = h.shown(&session, "/activity").await;
+    assert!(!words(&applied.body).contains(warning), "{}", applied.body);
+
+    for (delivery, enabled) in [(Some(url), false), (None, true)] {
+        h.add_bot("alpha", delivery, enabled).await;
+
+        let page = h.shown(&session, "/activity").await;
+
+        let card = queue_of(&page, "alpha");
+        assert_says(card, warning);
+        assert_says(card, "Waiting 0 Delivered 0 Failed 0 Dropped 0");
+        assert!(!words(card).contains("receives nothing"), "{card}");
+    }
+}
+
+#[tokio::test]
 async fn activity_shows_unmatched_chats_by_name() {
     let Some(h) = Harness::start().await else {
         return;
