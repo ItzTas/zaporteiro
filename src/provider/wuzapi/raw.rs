@@ -2,7 +2,7 @@ use std::fmt;
 
 use axum::http::Method;
 use reqwest::Url;
-use serde::de::{Deserializer as _, IgnoredAny, MapAccess, Visitor};
+use serde::de::{Deserializer as _, Error as _, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value, json};
 
 use crate::model::ChatId;
@@ -11,9 +11,8 @@ use crate::rules::RawOperation;
 
 const JID_PARAMETER: &str = "{jid}";
 const NOT_CANONICAL: &str = "a chat id is not complete and canonical";
-const NOT_AN_OBJECT: &str = "the body is not one JSON object";
 const NOT_ONE_CHAT: &str =
-    "the chat must be named exactly once, as a string, spelled as documented";
+    "the request must name the chat exactly once, as a string, spelled as documented";
 
 #[derive(Clone, Copy)]
 enum ChatSource {
@@ -197,46 +196,36 @@ fn percent_decoded(segment: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
-fn the_only<K: AsRef<str>, V>(name: &str, fields: impl IntoIterator<Item = (K, V)>) -> Option<V> {
-    let mut matching = fields
-        .into_iter()
-        .filter(|(key, _)| key.as_ref().eq_ignore_ascii_case(name));
-    let (key, value) = matching.next()?;
-    (matching.next().is_none() && key.as_ref() == name).then_some(value)
-}
+struct ChatField(&'static str);
 
-struct FieldsNamed(&'static str);
-
-impl<'de> Visitor<'de> for FieldsNamed {
-    type Value = Vec<(String, Value)>;
+impl<'de> Visitor<'de> for ChatField {
+    type Value = String;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("a JSON object")
     }
 
-    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
-        let mut found = Vec::new();
+    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<String, M::Error> {
+        let mut chat = None;
         while let Some(key) = map.next_key::<String>()? {
             if !key.eq_ignore_ascii_case(self.0) {
                 map.next_value::<IgnoredAny>()?;
                 continue;
             }
-            found.push((key, map.next_value()?));
+            if chat.is_some() || key != self.0 {
+                return Err(M::Error::custom(NOT_ONE_CHAT));
+            }
+            chat = Some(map.next_value()?);
         }
-        Ok(found)
+        chat.ok_or_else(|| M::Error::custom(NOT_ONE_CHAT))
     }
 }
 
 fn body_chat(field: &'static str, body: &[u8]) -> Result<ChatId, &'static str> {
     let mut json = serde_json::Deserializer::from_slice(body);
-    let found = json
-        .deserialize_map(FieldsNamed(field))
-        .and_then(|found| json.end().map(|()| found))
-        .map_err(|_| NOT_AN_OBJECT)?;
-    match the_only(field, found) {
-        Some(Value::String(chat)) => Ok(ChatId(chat)),
-        _ => Err(NOT_ONE_CHAT),
-    }
+    json.deserialize_map(ChatField(field))
+        .and_then(|chat| json.end().map(|()| ChatId(chat)))
+        .map_err(|_| NOT_ONE_CHAT)
 }
 
 fn query_chat(parameter: &str, query: Option<&str>) -> Result<ChatId, &'static str> {
@@ -244,9 +233,14 @@ fn query_chat(parameter: &str, query: Option<&str>) -> Result<ChatId, &'static s
         .parse()
         .expect("a constant URL parses");
     url.set_query(query);
-    the_only(parameter, url.query_pairs())
-        .map(|chat| ChatId(chat.into_owned()))
-        .ok_or(NOT_ONE_CHAT)
+    let mut matching = url
+        .query_pairs()
+        .filter(|(key, _)| key.eq_ignore_ascii_case(parameter));
+    let (key, chat) = matching.next().ok_or(NOT_ONE_CHAT)?;
+    if matching.next().is_some() || key != parameter {
+        return Err(NOT_ONE_CHAT);
+    }
+    Ok(ChatId(chat.into_owned()))
 }
 
 fn rewrite_data(
@@ -385,7 +379,7 @@ mod tests {
         );
         assert_eq!(
             target(Method::POST, "chat/pin", None, "{} {}"),
-            Err(NOT_AN_OBJECT)
+            Err(NOT_ONE_CHAT)
         );
     }
 }

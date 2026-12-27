@@ -1696,6 +1696,8 @@ async fn raw_body_that_is_not_one_object_with_a_chat_string_is_invalid() {
         "{\"Phone\":null}".to_owned(),
         "{\"Phone\":5500000000000}".to_owned(),
         format!("{{\"Phone\":{object}}}"),
+        "{\"Phone\":[0,0,0]}".to_owned(),
+        format!("{{\"Phone\":{{\"$serde_json::private::RawValue\":\"\\\"{GROUP}\\\"\"}}}}"),
         format!("{{\"Body\":\"{GROUP}\"}}"),
     ];
 
