@@ -883,6 +883,15 @@ async fn send_reaction_names_the_author_of_the_target() {
             json!({"Phone": GROUP, "Id": "me:3EB0", "Body": "+1"}),
         ),
         (
+            json!({
+                "chat": chat(PHONE),
+                "targetMessageId": "3EB0",
+                "targetSenderId": PHONE,
+                "emoji": "+1"
+            }),
+            json!({"Phone": PHONE, "Id": "3EB0", "Body": "+1"}),
+        ),
+        (
             json!({"chat": chat(PHONE), "targetMessageId": "3EB0"}),
             json!({"Phone": PHONE, "Id": "3EB0", "Body": "remove"}),
         ),

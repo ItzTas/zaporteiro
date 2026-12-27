@@ -14,7 +14,7 @@ use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
 use crate::contract::v1::{self, MediaKind, ParticipantAction, PresenceState};
 use crate::identity::without_device;
-use crate::model::{Account, mime_essence};
+use crate::model::{Account, ChatId, ChatKind, mime_essence};
 use crate::provider::wuzapi::media_ref::MediaRef;
 use crate::provider::wuzapi::{WuzApi, endpoint};
 use crate::provider::{ExecuteError, ProviderError};
@@ -179,7 +179,9 @@ impl WuzApi {
         if command.target_from_me {
             body["Id"] = format!("me:{target}").into();
         }
-        if !command.target_from_me && !command.target_sender_id.is_empty() {
+        let to = ChatId(chat_id(&command.chat).to_owned());
+        let names_author = to.kind() == ChatKind::Group && !command.target_from_me;
+        if names_author {
             body["Participant"] = command.target_sender_id.as_str().into();
         }
         self.post::<IgnoredAny>(account, &["chat", "react"], body, COMMAND_TIMEOUT)
