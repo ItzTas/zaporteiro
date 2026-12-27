@@ -136,7 +136,7 @@ impl Harness {
 
     async fn serve(&self) -> Router {
         self.state.reload().await.unwrap();
-        router(self.state.clone())
+        router(self.state.clone(), Secret::new(String::new()))
     }
 }
 

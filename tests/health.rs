@@ -13,6 +13,7 @@ use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::provider::Providers;
 use zaporteiro::provider::wuzapi::Timeouts;
+use zaporteiro::secret::Secret;
 use zaporteiro::timestamp::system_clock;
 
 use db::TestDb;
@@ -46,7 +47,10 @@ async fn healthz_answers_ok() {
     );
     let request = Request::get("/healthz").body(Body::empty()).unwrap();
 
-    let response = router(state).oneshot(request).await.unwrap();
+    let response = router(state, Secret::new(String::new()))
+        .oneshot(request)
+        .await
+        .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();

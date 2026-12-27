@@ -1,0 +1,13 @@
+{% extends "layout.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<h1>Log in</h1>
+<form method="post" action="/login" class="card">
+  {% if failed %}
+  <p class="error" role="alert" id="password-error">Wrong password. Try again.</p>
+  {% endif %}
+  <label for="password">Admin password</label>
+  <input type="password" id="password" name="password" autocomplete="current-password" required autofocus{% if failed %} aria-describedby="password-error"{% endif %}>
+  <button type="submit">Log in</button>
+</form>
+{% endblock %}

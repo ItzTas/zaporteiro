@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":true,"error":true,"target":"#notice","swapOverride":"innerHTML"},{"code":"...","swap":false}]}'>
+  <title>{% block title %}Admin{% endblock %} - zaporteiro</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body{% if let Some(csrf) = csrf %} hx-headers='{"X-CSRF-Token":"{{ csrf }}"}'{% endif %}>
+  <header>
+    <strong>zaporteiro</strong>
+    {% if csrf.is_some() %}
+    <button type="button" class="quiet" hx-post="/logout">Log out</button>
+    {% endif %}
+  </header>
+  <main>
+    <div id="notice" aria-live="assertive"></div>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

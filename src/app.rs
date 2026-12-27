@@ -12,6 +12,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::Notify;
 use tokio::time::timeout;
 
+use crate::admin;
 use crate::config::Config;
 use crate::crypto::SecretBox;
 use crate::delivery::Deliveries;
@@ -24,6 +25,7 @@ use crate::outbound;
 use crate::provider::Providers;
 use crate::provider::wuzapi::Timeouts;
 use crate::rules::RuleSet;
+use crate::secret::Secret;
 use crate::store::{Routing, Store, StoreError};
 use crate::timestamp::{Clock, system_clock};
 
@@ -196,7 +198,7 @@ impl AppState {
     }
 }
 
-pub fn router(state: AppState) -> Router {
+pub fn router(state: AppState, admin_password_hash: Secret) -> Router {
     let webhooks = Router::new()
         .route("/webhooks/{account}", post(inbound::webhook))
         .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT));
@@ -214,7 +216,8 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .merge(webhooks)
         .merge(api)
-        .with_state(state)
+        .with_state(state.clone())
+        .merge(admin::router(state, admin_password_hash))
 }
 
 async fn healthz() -> &'static str {
@@ -260,7 +263,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("bind {}", config.listen_addr))?;
     tracing::info!(listen_addr = %config.listen_addr, "listening");
-    let served = axum::serve(listener, router(state.clone()))
+    let served = axum::serve(listener, router(state.clone(), config.admin_password_hash))
         .with_graceful_shutdown(shutdown)
         .await
         .context("serve");

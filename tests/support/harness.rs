@@ -100,7 +100,7 @@ impl Harness {
             Providers::new(reqwest::Client::new(), timeouts),
             clock,
         );
-        let app = router(state.clone());
+        let app = router(state.clone(), Secret::new(String::new()));
         Some(Self {
             _db: db,
             store,
