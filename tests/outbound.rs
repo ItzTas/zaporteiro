@@ -5,7 +5,7 @@ mod fake_wuzapi_server;
 #[path = "support/log_capture.rs"]
 mod log_capture;
 
-use std::future::{Ready, ready};
+use std::future::{Future, Ready, pending, ready};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -165,11 +165,21 @@ impl Harness {
     }
 
     async fn answering(answer: Answer) -> Option<Self> {
-        let db = TestDb::create().await?;
-        let store = Arc::new(db.store().await);
         let respond = move |path: &str, body: &str| -> Ready<(StatusCode, String)> {
             ready(answer(path, body))
         };
+        Self::serving(respond, TIMEOUTS).await
+    }
+
+    async fn serving<A>(
+        respond: impl Fn(&str, &str) -> A + Send + Sync + 'static,
+        timeouts: Timeouts,
+    ) -> Option<Self>
+    where
+        A: Future<Output = (StatusCode, String)> + Send + 'static,
+    {
+        let db = TestDb::create().await?;
+        let store = Arc::new(db.store().await);
         let (base_url, requests) = FakeWuzApiServer::start(respond).await;
         store
             .upsert_account(&account("main", base_url.clone()))
@@ -186,7 +196,7 @@ impl Harness {
         let state = AppState::new(
             store.clone(),
             dispatcher,
-            Providers::new(reqwest::Client::new(), TIMEOUTS),
+            Providers::new(reqwest::Client::new(), timeouts),
             clock,
         );
         let app = router(state.clone());
@@ -418,6 +428,21 @@ async fn unknown_or_disabled_account_is_404() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}");
         assert_eq!(body["code"], "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT");
     }
+    h.saw_nothing();
+}
+
+#[tokio::test]
+async fn unknown_account_is_404_before_its_body_is_read() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    let (status, body) = h
+        .call("nowhere", Some("Bearer alpha-token"), "not json".to_owned())
+        .await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(body.contains("COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT"));
     h.saw_nothing();
 }
 
@@ -1198,5 +1223,100 @@ async fn provider_error_is_502_without_token_in_body() {
         "127.0.0.1",
     ] {
         assert!(!logs.contains(secret), "{secret}: {logs}");
+    }
+}
+
+#[tokio::test]
+async fn wuzapi_that_never_answers_is_502_with_the_timeout_class() {
+    let short = Duration::from_millis(500);
+    let long = BOUND * 2;
+    let media = json!({"sendMedia": {
+        "chat": chat(GROUP),
+        "kind": "MEDIA_KIND_IMAGE",
+        "mimeType": "image/png",
+        "data": "aGVsbG8="
+    }});
+    let cases = [
+        (short, long, send_text(GROUP), "/chat/send/text"),
+        (long, short, media, "/chat/send/image"),
+    ];
+
+    for (command, media, body, path) in cases {
+        let timeouts = Timeouts { command, media };
+        let never = |_: &str, _: &str| pending();
+        let Some(mut h) = Harness::serving(never, timeouts).await else {
+            return;
+        };
+        h.grant(GROUP).await;
+        h.reload().await;
+
+        let (status, answer) = h.send("main", body).await;
+
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{path}");
+        assert_eq!(answer["message"], "the provider call failed: timeout");
+        h.posted(path);
+    }
+}
+
+fn failing_presence(path: &str, body: &str) -> (StatusCode, String) {
+    if path == "/api/chat/presence" {
+        return failing(path, body);
+    }
+    wuzapi(path, body)
+}
+
+#[tokio::test]
+async fn a_command_logs_one_line_without_ids_text_or_token() {
+    capture_logs();
+    let Some(h) = Harness::answering(failing_presence).await else {
+        return;
+    };
+    h.grant(GROUP).await;
+    h.reload().await;
+    let presence = json!({"setPresence": {
+        "chat": chat(GROUP),
+        "state": "PRESENCE_STATE_COMPOSING"
+    }});
+    let cases = [
+        (send_text(GROUP), "INFO", "send_text", "ok"),
+        (
+            send_text(OTHER_GROUP),
+            "WARN",
+            "send_text",
+            "the bot is not granted to send there",
+        ),
+        (
+            presence,
+            "WARN",
+            "set_presence",
+            "the provider call failed: status 500",
+        ),
+    ];
+
+    for (body, level, command, outcome) in cases {
+        let before = logged().len();
+
+        h.send("main", body).await;
+
+        let logs = logged();
+        let lines: Vec<&str> = logs[before..]
+            .lines()
+            .filter(|line| line.contains("command"))
+            .collect();
+        let [line] = lines[..] else {
+            panic!("expected one line for {command}: {lines:?}");
+        };
+        assert!(line.contains(level), "{line}");
+        for field in [
+            "bot=alpha".to_owned(),
+            "account=main".to_owned(),
+            format!("command=\"{command}\""),
+            outcome.to_owned(),
+        ] {
+            assert!(line.contains(&field), "{field}: {line}");
+        }
+        for secret in ["120363", "hello there", "alpha-token", "provider-token"] {
+            assert!(!line.contains(secret), "{secret}: {line}");
+        }
     }
 }

@@ -248,6 +248,22 @@ mod tests {
     use crate::secret::Secret;
 
     const GROUP: &str = "120363000000000000@g.us";
+    const PERSON: &str = "5500000000000@s.whatsapp.net";
+
+    fn providers() -> Providers {
+        let timeouts = Timeouts {
+            command: Duration::from_secs(10),
+            media: Duration::from_secs(30),
+        };
+        Providers::new(reqwest::Client::new(), timeouts)
+    }
+
+    fn group() -> Option<v1::Chat> {
+        Some(v1::Chat {
+            id: GROUP.to_owned(),
+            kind: 0,
+        })
+    }
 
     fn account() -> Account {
         Account {
@@ -279,26 +295,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn capabilities_are_checked_before_the_grant() {
+        let providers = providers();
+        let update = Kind::UpdateParticipants(v1::UpdateParticipants {
+            chat: group(),
+            action: v1::ParticipantAction::Add as i32,
+            participant_ids: vec![PERSON.to_owned()],
+        });
+        let identities = Directory::default();
+        let ungranted = BotId("beta".to_owned());
+        let (rules, account) = (rules(), account());
+
+        let refused = perform(
+            &providers,
+            &rules,
+            &identities,
+            &ungranted,
+            &account,
+            &update,
+        )
+        .await;
+
+        assert!(matches!(refused, Err(Refusal::Unsupported)));
+    }
+
+    #[tokio::test]
     async fn unsupported_command_is_rejected_before_provider() {
-        let timeouts = Timeouts {
-            command: Duration::from_secs(10),
-            media: Duration::from_secs(30),
-        };
-        let providers = Providers::new(reqwest::Client::new(), timeouts);
+        let providers = providers();
         let AnyProvider::Test(provider) = providers.for_kind(ProviderKind::Test) else {
             panic!("the test provider serves the test kind");
         };
-        let chat = Some(v1::Chat {
-            id: GROUP.to_owned(),
-            kind: 0,
-        });
         let update = Kind::UpdateParticipants(v1::UpdateParticipants {
-            chat: chat.clone(),
+            chat: group(),
             action: v1::ParticipantAction::Add as i32,
-            participant_ids: vec!["5500000000000@s.whatsapp.net".to_owned()],
+            participant_ids: vec![PERSON.to_owned()],
         });
         let text = Kind::SendText(v1::SendText {
-            chat,
+            chat: group(),
             text: "hello".to_owned(),
             ..v1::SendText::default()
         });
