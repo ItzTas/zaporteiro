@@ -291,10 +291,15 @@ impl IntoResponse for AdminError {
     fn into_response(self) -> Response {
         let status = StatusCode::INTERNAL_SERVER_ERROR;
         match self {
-            AdminError::NotFound => error_page(
-                StatusCode::NOT_FOUND,
-                "That no longer exists. Reload the page.",
-            ),
+            AdminError::NotFound => {
+                let mut response = error_page(
+                    StatusCode::NOT_FOUND,
+                    "That no longer exists. Reload the page.",
+                );
+                let direct = Problem("That does not exist. It may have been deleted.");
+                response.extensions_mut().insert(direct);
+                response
+            }
             AdminError::NotApplied { error, lost } => {
                 log_not_applied(&error);
                 error_page(status, lost.message())
