@@ -350,8 +350,7 @@ async fn a_bot_that_still_receives_after_a_change_says_so() {
     };
     let session = h.log_in().await;
     let url = "http://bot.example.invalid/events";
-    let warning = "This bot still receives events, because its last change was not applied. \
-                   Check the server log.";
+    let warning = "This bot still receives events, because its last change is not applied yet.";
     h.add_bot("alpha", Some(url), true).await;
     h.reload().await;
     let applied = h.shown(&session, "/activity").await;

@@ -21,6 +21,8 @@ mod fake_wuzapi_server;
 #[path = "support/log_capture.rs"]
 mod log_capture;
 
+use std::time::Duration;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use serde_json::json;
@@ -39,7 +41,7 @@ use admin_rejections::assert_scrolls_to_the_rejection;
 use admin_seed::bot;
 use admin_writes::{
     assert_no_secret, assert_scrolls_errors_to_the_top, assert_scrolls_to_the_flash, break_routing,
-    post_while_the_table_vanishes, start_with_database,
+    connect, post_while_the_table_vanishes, start_with_database,
 };
 use fake_bot::{FakeBot, ReceivedDelivery};
 use log_capture::logged;
@@ -520,6 +522,85 @@ async fn an_unapplied_write_that_lost_a_secret_says_to_rotate_it() {
             .find(|text| answer.body.contains(text));
         assert_eq!(said, advice, "{path}: {}", answer.body);
     }
+}
+
+const UNAPPLIED: &str = "A saved change is not applied yet. The router keeps trying to apply it.";
+const TRYING: &str = "trying again until it is";
+const APPLIED: &str = "the saved change is applied";
+
+async fn pass_the_retry_pause() {
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(5)).await;
+    tokio::time::resume();
+}
+
+async fn mend_routing(database: &str) {
+    connect(database)
+        .await
+        .batch_execute("DELETE FROM routes")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_saved_change_is_applied_once_the_routing_loads_again() {
+    let Some((h, database)) = start_with_database().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    break_routing(&database).await;
+    for (id, name) in [("beta", "Beta"), ("gamma", "Gamma")] {
+        let fields = bot_fields(id, name, "", "canonical");
+        let answer = h.post(&session, "/bots", &fields).await;
+        assert!(answer.body.contains(
+            "Your change was saved, but it is not applied yet. The router keeps trying to apply it."
+        ));
+    }
+    let waiting = h.get(&session, "/activity").await;
+    assert!(waiting.body.contains(UNAPPLIED), "{}", waiting.body);
+    mend_routing(&database).await;
+
+    pass_the_retry_pause().await;
+
+    timeout(BOUND, async {
+        while h.get(&session, "/activity").await.body.contains(UNAPPLIED) {}
+    })
+    .await
+    .expect("timed out: the change to be applied");
+    let logs = logged();
+    assert_eq!(logs.matches(TRYING).count(), 1, "{logs}");
+    assert_eq!(logs.matches(APPLIED).count(), 1, "{logs}");
+}
+
+#[tokio::test]
+async fn a_later_change_that_applies_ends_the_retries() {
+    let Some((h, database)) = start_with_database().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    break_routing(&database).await;
+    let beta = bot_fields("beta", "Beta", "", "canonical");
+    h.post(&session, "/bots", &beta).await;
+    mend_routing(&database).await;
+
+    let gamma = bot_fields("gamma", "Gamma", "", "canonical");
+    h.post(&session, "/bots", &gamma).await;
+
+    let page = h.get(&session, "/activity").await;
+    assert!(!page.body.contains(UNAPPLIED), "{}", page.body);
+    pass_the_retry_pause().await;
+    timeout(BOUND, async {
+        while !logged().contains(APPLIED) {
+            h.get(&session, "/activity").await;
+        }
+    })
+    .await
+    .expect("timed out: the retries to end");
+    break_routing(&database).await;
+    let delta = bot_fields("delta", "Delta", "", "canonical");
+    h.post(&session, "/bots", &delta).await;
+    let logs = logged();
+    assert_eq!(logs.matches(TRYING).count(), 2, "{logs}");
 }
 
 #[tokio::test]

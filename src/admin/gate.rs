@@ -82,6 +82,10 @@ impl Gate {
         self.state.store().unmatched(account, limit).await
     }
 
+    pub(super) fn unapplied(&self) -> bool {
+        self.state.unapplied()
+    }
+
     pub(super) fn queues(&self) -> BTreeMap<BotId, QueueStats> {
         self.state.dispatcher().stats()
     }
@@ -174,7 +178,7 @@ impl Writer {
 
     pub(super) async fn apply(&self) -> Result<Arc<Snapshot>, AdminError> {
         self.state
-            .reload()
+            .apply_saved()
             .await
             .map_err(|error| AdminError::NotApplied {
                 error,

@@ -2,6 +2,9 @@
 {% block title %}Activity{% endblock %}
 {% block content %}
 <h1>Activity</h1>
+{% if unapplied %}
+<p class="warning" role="alert">A saved change is not applied yet. The router keeps trying to apply it.</p>
+{% endif %}
 <h2>Bots</h2>
 <p class="hint">Counted since the router started, or since the bot was last enabled or given a delivery URL. Changing the URL does not reset the counts. Waiting does not include the event being sent.</p>
 {% include "outcomes.html" %}
@@ -30,7 +33,7 @@
   <p class="hint">Removed events were waiting when a change to a route, an account or this bot stopped them from going to it.</p>
   {% endif %}
   {% if queue.stale %}
-  <p class="warning">This bot still receives events, because its last change was not applied. Check the server log.</p>
+  <p class="warning">This bot still receives events, because its last change is not applied yet.</p>
   {% endif %}
   {% when Err(reason) %}
   <p>{{ reason }}</p>

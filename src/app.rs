@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError, RwLock, Weak};
 use std::time::Duration;
 
 use anyhow::Context;
@@ -29,6 +30,7 @@ use crate::secret::Secret;
 use crate::store::{Routing, Store, StoreError};
 use crate::timestamp::{Clock, system_clock};
 
+const RELOAD_RETRY_PAUSE: Duration = Duration::from_secs(5);
 const LOG_TRIM_INTERVAL: Duration = Duration::from_secs(3600);
 const DELIVERY_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 const WUZAPI_LIMITS: Limits = Limits {
@@ -97,7 +99,8 @@ struct Inner {
     snapshot: RwLock<Arc<Snapshot>>,
     identities: Arc<Directory>,
     reloaded: Notify,
-    reloading: tokio::sync::Mutex<()>,
+    reloading: tokio::sync::Mutex<bool>,
+    unapplied: AtomicBool,
     conflicts: ConflictLimiter,
     webhook_bodies: BodyBudget,
     api_bodies: BodyBudget,
@@ -121,7 +124,8 @@ impl AppState {
             snapshot: RwLock::new(Arc::new(Snapshot::empty())),
             identities: Arc::default(),
             reloaded: Notify::new(),
-            reloading: tokio::sync::Mutex::new(()),
+            reloading: tokio::sync::Mutex::new(false),
+            unapplied: AtomicBool::new(false),
             conflicts: ConflictLimiter::default(),
             webhook_bodies: BodyBudget::new(WEBHOOK_BODY_LIMIT),
             api_bodies: BodyBudget::new(API_BODY_LIMIT),
@@ -130,6 +134,28 @@ impl AppState {
 
     pub async fn reload(&self) -> Result<(), StoreError> {
         let _reloading = self.0.reloading.lock().await;
+        self.load_and_swap().await
+    }
+
+    pub(crate) async fn apply_saved(&self) -> Result<(), StoreError> {
+        let mut retrying = self.0.reloading.lock().await;
+        let applied = self.load_and_swap().await;
+        if applied.is_err() {
+            self.0.unapplied.store(true, Ordering::Relaxed);
+            if !*retrying {
+                *retrying = true;
+                tracing::warn!("a saved change is not applied: trying again until it is");
+                tokio::spawn(keep_reloading(Arc::downgrade(&self.0)));
+            }
+        }
+        applied
+    }
+
+    pub(crate) fn unapplied(&self) -> bool {
+        self.0.unapplied.load(Ordering::Relaxed)
+    }
+
+    async fn load_and_swap(&self) -> Result<(), StoreError> {
         let store = &self.0.store;
         let Routing {
             accounts,
@@ -159,6 +185,7 @@ impl AppState {
             .snapshot
             .write()
             .unwrap_or_else(PoisonError::into_inner) = snapshot;
+        self.0.unapplied.store(false, Ordering::Relaxed);
         self.0.reloaded.notify_one();
         self.save_pairs_in_background();
         Ok(())
@@ -225,6 +252,22 @@ impl AppState {
 
     pub(crate) fn api_bodies(&self) -> &BodyBudget {
         &self.0.api_bodies
+    }
+}
+
+async fn keep_reloading(inner: Weak<Inner>) {
+    loop {
+        tokio::time::sleep(RELOAD_RETRY_PAUSE).await;
+        let Some(state) = inner.upgrade().map(AppState) else {
+            return;
+        };
+        let mut retrying = state.0.reloading.lock().await;
+        if state.unapplied() && state.load_and_swap().await.is_err() {
+            continue;
+        }
+        *retrying = false;
+        tracing::info!("the saved change is applied");
+        return;
     }
 }
 

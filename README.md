@@ -213,6 +213,10 @@ downloaded.
 Log in with the admin password. A session lasts 12 hours, and a restart of the router ends all of
 them.
 
+A change applies at once. If the router saves it and then cannot apply it, for example because the
+database went away in between, it tries again every 5 s until that works. Meanwhile **Activity** says
+that a saved change is not applied yet.
+
 ### 1. The account
 
 On **Accounts**, under **New account**, fill in:

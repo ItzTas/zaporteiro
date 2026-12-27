@@ -719,3 +719,32 @@ async fn lid_pairs_round_trip_and_replace() {
 
     assert!(store.load_routing().await.unwrap().pairs.is_empty());
 }
+
+#[tokio::test]
+async fn a_database_error_carries_only_its_sqlstate() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = db.store().await;
+    store.upsert_bot(&bot("alpha")).await.unwrap();
+    let mut twin = bot("beta");
+    twin.token_hash = bot("alpha").token_hash;
+
+    let error = store.upsert_bot(&twin).await.unwrap_err();
+
+    assert_eq!(error.to_string(), "database error: SQLSTATE 23505");
+    assert!(std::error::Error::source(&error).is_none());
+}
+
+#[tokio::test]
+async fn an_unreachable_database_is_named_by_its_network_error() {
+    let url = Secret::new("postgres://zaporteiro@127.0.0.1:1/zaporteiro".to_owned());
+
+    let error = Store::connect(&url, db::secret_box()).await.err().unwrap();
+
+    assert_eq!(
+        error.to_string(),
+        "could not get a database connection: connection refused"
+    );
+    assert!(std::error::Error::source(&error).is_none());
+}

@@ -93,16 +93,17 @@ impl Lost {
     fn message(self) -> &'static str {
         match self {
             Lost::Nothing => {
-                "Your change was saved, but it is not applied yet. Check the server log."
+                "Your change was saved, but it is not applied yet. The router keeps trying to \
+                 apply it."
             }
             Lost::OneSecret => {
-                "Your change was saved, but it is not applied yet. Check the server log. \
-                 The new secret was not shown. Rotate it again to get one you can copy."
+                "Your change was saved, but it is not applied yet. The router keeps trying to \
+                 apply it. The new secret was not shown. Rotate it again to get one you can copy."
             }
             Lost::BothSecrets => {
-                "Your change was saved, but it is not applied yet. Check the server log. \
-                 The new token and signing secret were not shown. Rotate both to get ones you \
-                 can copy."
+                "Your change was saved, but it is not applied yet. The router keeps trying to \
+                 apply it. The new token and signing secret were not shown. Rotate both to get \
+                 ones you can copy."
             }
         }
     }

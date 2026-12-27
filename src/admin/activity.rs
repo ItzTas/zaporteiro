@@ -64,6 +64,7 @@ struct Delivery {
 #[template(path = "activity.html")]
 struct OverviewPage {
     frame: Frame,
+    unapplied: bool,
     queues: Vec<Queue>,
     sections: Vec<Section>,
 }
@@ -98,6 +99,7 @@ pub(super) async fn overview(
     });
     let page = OverviewPage {
         frame,
+        unapplied: gate.unapplied(),
         queues: queues(&admin, bots),
         sections,
     };
@@ -198,8 +200,7 @@ fn no_queue(bot: &Bot) -> &'static str {
     if bot.delivery.is_none() {
         return "This bot has no delivery URL. It has no queue and receives nothing.";
     }
-    "This bot has no queue, so it receives nothing. Its last change may not be applied: check \
-     the server log."
+    "This bot has no queue, so it receives nothing. Its last change may not be applied yet."
 }
 
 fn section(

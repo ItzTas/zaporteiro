@@ -1,4 +1,6 @@
 use std::collections::BTreeSet;
+use std::error::Error;
+use std::io;
 use std::time::{Duration, SystemTime};
 
 use deadpool_postgres::{BuildError, Manager, Pool, PoolError, Transaction};
@@ -45,10 +47,10 @@ pub enum StoreError {
     InvalidUrl,
     #[error("could not create the connection pool: {0}")]
     BuildPool(#[from] BuildError),
-    #[error("could not get a database connection: {0}")]
-    Pool(#[from] PoolError),
-    #[error("database error: {0}")]
-    Database(#[from] tokio_postgres::Error),
+    #[error("could not get a database connection: {}", pool_cause(.0))]
+    Pool(PoolError),
+    #[error("database error: {}", database_cause(.0))]
+    Database(tokio_postgres::Error),
     #[error("secret handling failed: {0}")]
     Crypto(#[from] CryptoError),
     #[error("stored value is not valid: {0}")]
@@ -59,6 +61,36 @@ pub enum StoreError {
     InvalidConditions { route: i64, reason: String },
     #[error("route {0} does not exist")]
     RouteNotFound(i64),
+}
+
+impl From<PoolError> for StoreError {
+    fn from(error: PoolError) -> Self {
+        StoreError::Pool(error)
+    }
+}
+
+impl From<tokio_postgres::Error> for StoreError {
+    fn from(error: tokio_postgres::Error) -> Self {
+        StoreError::Database(error)
+    }
+}
+
+fn pool_cause(error: &PoolError) -> String {
+    match error {
+        PoolError::Backend(error) => database_cause(error),
+        PoolError::Timeout(_) => "timed out".to_owned(),
+        _ => "the pool cannot be used".to_owned(),
+    }
+}
+
+fn database_cause(error: &tokio_postgres::Error) -> String {
+    if let Some(code) = error.code() {
+        return format!("SQLSTATE {}", code.code());
+    }
+    error
+        .source()
+        .and_then(|source| source.downcast_ref::<io::Error>())
+        .map_or_else(|| error.to_string(), |source| source.kind().to_string())
 }
 
 #[derive(Clone, Debug)]
