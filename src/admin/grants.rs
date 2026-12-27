@@ -220,7 +220,7 @@ async fn insert(
     }
     writer.apply().await?;
     let flash = match exists {
-        true => "That grant already exists. Nothing changed.",
+        true => "That grant already exists.",
         false => "Grant added.",
     };
     let names = cached_names(&admin, &place.account.id);

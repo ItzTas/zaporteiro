@@ -277,7 +277,7 @@ async fn granting_twice_changes_nothing() {
 
     let again = h.grant(&session, &group(GROUP)).await;
 
-    assert_says(&again, "That grant already exists. Nothing changed.");
+    assert_says(&again, "That grant already exists.");
     assert!(!again.body.contains("Grant added."), "{}", again.body);
     assert_eq!(h.granted().await, [chat(GROUP)]);
     assert_eq!(logged().matches("send grant added").count(), 1);
@@ -301,7 +301,7 @@ async fn adding_a_stored_grant_again_puts_it_in_force() {
 
     let again = h.grant(&session, &group(GROUP)).await;
 
-    assert_says(&again, "That grant already exists. Nothing changed.");
+    assert_says(&again, "That grant already exists.");
     assert_eq!(h.sends_to(GROUP).await, StatusCode::OK);
 }
 
