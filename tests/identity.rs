@@ -6,11 +6,11 @@ mod fake_bot;
 mod fake_wuzapi;
 #[path = "support/fake_wuzapi_server.rs"]
 mod fake_wuzapi_server;
+#[path = "support/log_capture.rs"]
+mod log_capture;
 
-use std::cell::RefCell;
 use std::future::{Future, pending, ready};
-use std::io::{self, Write};
-use std::sync::{Arc, Once};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -41,6 +41,7 @@ use db::TestDb;
 use fake_bot::{FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook};
 use fake_wuzapi_server::FakeWuzApiServer;
+use log_capture::{capture_logs, logged};
 
 const BOUND: Duration = Duration::from_secs(10);
 const PHONE: &str = "5500000000000@s.whatsapp.net";
@@ -210,39 +211,6 @@ impl Harness {
             .unwrap()
             .to_owned()
     }
-}
-
-thread_local! {
-    static LOGGED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-}
-
-struct ThreadLog;
-
-impl Write for ThreadLog {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        LOGGED.with_borrow_mut(|logged| logged.extend_from_slice(bytes));
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-fn capture_logs() {
-    static INSTALLED: Once = Once::new();
-    INSTALLED.call_once(|| {
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .without_time()
-            .with_writer(|| ThreadLog)
-            .finish();
-        tracing::subscriber::set_global_default(subscriber).expect("install the log capture");
-    });
-}
-
-fn logged() -> String {
-    LOGGED.with_borrow(|logged| String::from_utf8(logged.clone()).unwrap())
 }
 
 fn lid_answer(lid: &str) -> (StatusCode, String) {
