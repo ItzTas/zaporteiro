@@ -8,12 +8,13 @@ mod fake_wuzapi;
 mod fake_wuzapi_server;
 
 use std::cell::RefCell;
-use std::future::Future;
+use std::future::{Future, pending, ready};
 use std::io::{self, Write};
 use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use reqwest::Url;
 use serde_json::{Value, json};
@@ -39,7 +40,7 @@ use zaporteiro::timestamp::system_clock;
 use db::TestDb;
 use fake_bot::{FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook};
-use fake_wuzapi_server::{FakeWuzApiServer, LookupRequest};
+use fake_wuzapi_server::FakeWuzApiServer;
 
 const BOUND: Duration = Duration::from_secs(10);
 const PHONE: &str = "5500000000000@s.whatsapp.net";
@@ -254,12 +255,12 @@ fn lookup_path(phone: &str) -> String {
     format!("/api/user/lid/{phone}")
 }
 
-async fn requested(receiver: &mut UnboundedReceiver<LookupRequest>) -> String {
+async fn requested(receiver: &mut UnboundedReceiver<Request<String>>) -> String {
     let request = bounded("a lookup", receiver.recv())
         .await
         .expect("the fake WuzAPI is running");
-    assert_eq!(request.token, "provider-token");
-    request.path
+    assert_eq!(request.headers()["token"], "provider-token");
+    request.uri().path().to_owned()
 }
 
 async fn bounded<T>(what: &str, future: impl Future<Output = T>) -> T {
@@ -392,10 +393,10 @@ async fn rule_phone_is_looked_up_after_reload() {
         [0, 1, 2, 3].map(|last| format!("550000000000{last}@s.whatsapp.net"));
     let known = lookup_path(&chat);
     let (base_url, mut lookups) = FakeWuzApiServer::start(move |path| {
-        if path == known {
-            return Some(lid_answer(FIRST_LID));
-        }
-        Some((StatusCode::NOT_FOUND, String::new()))
+        ready(match path == known {
+            true => lid_answer(FIRST_LID),
+            false => (StatusCode::NOT_FOUND, String::new()),
+        })
     })
     .await;
     h.store
@@ -450,7 +451,7 @@ async fn lookup_failure_does_not_stop_reload_or_webhooks() {
         return;
     };
     capture_logs();
-    let (base_url, mut lookups) = FakeWuzApiServer::start(|_| None).await;
+    let (base_url, mut lookups) = FakeWuzApiServer::start(|_| pending()).await;
     h.store
         .upsert_account(&Account {
             base_url,
@@ -499,11 +500,17 @@ async fn a_looked_up_pair_does_not_replace_one_an_event_taught_meanwhile() {
     let second_phone = "5500000000001@s.whatsapp.net";
     let release = Arc::new(Notify::new());
     let held = lookup_path(PHONE);
-    let (base_url, mut lookups) = FakeWuzApiServer::start_held(release.clone(), move |path| {
-        if path == held {
-            return Some(lid_answer(FIRST_LID));
+    let released = release.clone();
+    let (base_url, mut lookups) = FakeWuzApiServer::start(move |path| {
+        let answer = match path == held {
+            true => lid_answer(FIRST_LID),
+            false => (StatusCode::NOT_FOUND, String::new()),
+        };
+        let released = released.clone();
+        async move {
+            released.notified().await;
+            answer
         }
-        Some((StatusCode::NOT_FOUND, String::new()))
     })
     .await;
     h.store
@@ -667,7 +674,7 @@ async fn a_lookup_reads_each_kind_of_provider_answer() {
     let wuzapi = providers.for_kind(ProviderKind::WuzApi);
 
     for (prefix, phone, answer, path, expected) in cases {
-        let (base_url, mut lookups) = FakeWuzApiServer::start(move |_| Some(answer.clone())).await;
+        let (base_url, mut lookups) = FakeWuzApiServer::start(move |_| ready(answer.clone())).await;
         let account = Account {
             base_url: base_url.join(prefix).unwrap(),
             ..account("main")

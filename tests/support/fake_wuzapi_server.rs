@@ -1,46 +1,32 @@
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::body::to_bytes;
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
 use reqwest::Url;
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-pub struct LookupRequest {
-    pub path: String,
-    pub token: String,
-}
-
-type Respond = Box<dyn Fn(&str) -> Option<(StatusCode, String)> + Send + Sync>;
+type Answer = Pin<Box<dyn Future<Output = (StatusCode, String)> + Send>>;
+type Respond = Box<dyn Fn(&str) -> Answer + Send + Sync>;
 
 struct ServerState {
     respond: Respond,
-    received: UnboundedSender<LookupRequest>,
-    release: Option<Arc<Notify>>,
+    received: UnboundedSender<Request<String>>,
 }
 
 pub struct FakeWuzApiServer;
 
 impl FakeWuzApiServer {
-    pub async fn start(
-        respond: impl Fn(&str) -> Option<(StatusCode, String)> + Send + Sync + 'static,
-    ) -> (Url, UnboundedReceiver<LookupRequest>) {
-        Self::serve(Box::new(respond), None).await
-    }
-
-    pub async fn start_held(
-        release: Arc<Notify>,
-        respond: impl Fn(&str) -> Option<(StatusCode, String)> + Send + Sync + 'static,
-    ) -> (Url, UnboundedReceiver<LookupRequest>) {
-        Self::serve(Box::new(respond), Some(release)).await
-    }
-
-    async fn serve(
-        respond: Respond,
-        release: Option<Arc<Notify>>,
-    ) -> (Url, UnboundedReceiver<LookupRequest>) {
+    pub async fn start<A>(
+        respond: impl Fn(&str) -> A + Send + Sync + 'static,
+    ) -> (Url, UnboundedReceiver<Request<String>>)
+    where
+        A: Future<Output = (StatusCode, String)> + Send + 'static,
+    {
         let (received, receiver) = unbounded_channel();
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -49,9 +35,8 @@ impl FakeWuzApiServer {
             .parse()
             .unwrap();
         let state = Arc::new(ServerState {
-            respond,
+            respond: Box::new(move |path| Box::pin(respond(path))),
             received,
-            release,
         });
         let app = Router::new().fallback(handle).with_state(state);
         tokio::spawn(async move { axum::serve(listener, app).await });
@@ -59,24 +44,13 @@ impl FakeWuzApiServer {
     }
 }
 
-async fn handle(
-    State(state): State<Arc<ServerState>>,
-    uri: Uri,
-    headers: HeaderMap,
-) -> (StatusCode, String) {
-    let path = uri.path().to_owned();
-    let answer = (state.respond)(&path);
-    let token = headers
-        .get("token")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default()
-        .to_owned();
-    let _ = state.received.send(LookupRequest { path, token });
-    if let Some(release) = &state.release {
-        release.notified().await;
-    }
-    match answer {
-        Some(answer) => answer,
-        None => std::future::pending().await,
-    }
+async fn handle(State(state): State<Arc<ServerState>>, request: Request) -> (StatusCode, String) {
+    let (head, body) = request.into_parts();
+    let body = to_bytes(body, usize::MAX)
+        .await
+        .expect("read the request body");
+    let body = String::from_utf8(body.to_vec()).expect("the request body is text");
+    let answer = (state.respond)(head.uri.path());
+    let _ = state.received.send(Request::from_parts(head, body));
+    answer.await
 }
