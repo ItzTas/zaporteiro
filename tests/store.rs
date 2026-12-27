@@ -778,6 +778,50 @@ async fn lid_pairs_round_trip_and_replace() {
 }
 
 #[tokio::test]
+async fn loading_the_routing_and_writing_activity_do_not_wait_for_each_other() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let store = seeded(&db).await;
+    let holder = raw(&db).await;
+    let learned = pair("100000000000001@lid", "5500000000001@s.whatsapp.net");
+    let row = DeliveryLogRow {
+        bot: bot_id("alpha"),
+        delivery_id: "delivery-1".to_owned(),
+        account: account_id(),
+        chat: Some(chat(GROUP)),
+        kind: EventKind::Message,
+        status: DeliveryStatus::Delivered,
+        attempts: 1,
+        latency: Duration::ZERO,
+        error_class: None,
+        at: at(100),
+    };
+
+    holder
+        .batch_execute(
+            "BEGIN; LOCK TABLE delivery_log, unmatched_events, lid_phones IN ROW EXCLUSIVE MODE",
+        )
+        .await
+        .unwrap();
+    let loaded = store.load_routing().await;
+    holder.batch_execute("ROLLBACK").await.unwrap();
+    holder
+        .batch_execute(
+            "BEGIN; LOCK TABLE accounts, bots, routes, route_bots, send_grants, raw_permissions
+             IN SHARE MODE",
+        )
+        .await
+        .unwrap();
+    record(&store, GROUP, 100).await;
+    store.save_lid_phone(&account_id(), &learned).await.unwrap();
+    store.log_delivery(&row).await.unwrap();
+
+    assert!(loaded.is_ok());
+    holder.batch_execute("ROLLBACK").await.unwrap();
+}
+
+#[tokio::test]
 async fn a_database_error_carries_only_its_sqlstate() {
     let Some(db) = TestDb::create().await else {
         return;

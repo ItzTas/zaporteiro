@@ -788,3 +788,33 @@ async fn a_write_saved_without_an_answer_is_applied_once_the_database_answers() 
     .await
     .expect("timed out: the saved URL to be applied");
 }
+
+#[tokio::test]
+async fn a_change_that_commits_after_the_router_gave_up_is_applied_once_it_is_committed() {
+    let Some((h, database, _relay)) = start_through_a_relay().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    connect(&database)
+        .await
+        .batch_execute(
+            "CREATE FUNCTION slow_commit() RETURNS trigger LANGUAGE plpgsql
+                 AS $$ BEGIN PERFORM pg_sleep(8); RETURN NULL; END $$;
+             CREATE CONSTRAINT TRIGGER slow_commit AFTER UPDATE ON bots
+                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION slow_commit()",
+        )
+        .await
+        .unwrap();
+
+    let answer = h.post(&session, "/bots/alpha/token", &[]).await;
+
+    assert!(answer.body.contains(UNKNOWN), "{}", answer.body);
+    let waiting = h.get(&session, "/activity").await;
+    assert!(waiting.body.contains(UNAPPLIED), "{}", waiting.body);
+    timeout(3 * BOUND, async {
+        while h.get(&session, "/activity").await.body.contains(UNAPPLIED) {}
+    })
+    .await
+    .expect("timed out: the change to be applied");
+    assert_eq!(h.send_as("alpha-token").await, StatusCode::UNAUTHORIZED);
+}

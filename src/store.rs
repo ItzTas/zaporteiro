@@ -31,6 +31,9 @@ const MIGRATIONS: &[(i32, &str)] = &[(1, include_str!("../sql/schema/00001_init.
 const MIGRATION_LOCK: &str = "SELECT pg_advisory_xact_lock(7203394012);
 CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)";
 
+const ROUTING_LOCK: &str =
+    "LOCK TABLE accounts, bots, routes, route_bots, send_grants, raw_permissions IN SHARE MODE";
+
 const BOT_SELECT: &str =
     "SELECT id, name, delivery_url, format, token_hash, signing_secret, enabled FROM bots";
 
@@ -503,6 +506,7 @@ impl Store {
                     .read_only(true)
                     .start()
                     .await?;
+                tx.batch_execute(ROUTING_LOCK).await?;
                 let reads = tokio::try_join!(
                     self.read_accounts(&*tx),
                     self.read_bots(&*tx),
