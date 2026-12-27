@@ -536,9 +536,9 @@ fn notes(field: &str, lids: &LidMap, list: List) -> Note {
         .collect();
     let numbers = people
         .iter()
-        .filter_map(|id| {
-            let shown = people::shown(id, lids);
-            (shown != id.0).then_some(shown)
+        .filter_map(|lid| {
+            let phone = lids.phone_of(lid)?;
+            Some(format!("{} is {}", lid.0, people::shown(phone, lids)))
         })
         .collect();
     Note {

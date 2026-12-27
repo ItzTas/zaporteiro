@@ -1001,6 +1001,8 @@ async fn person_is_shown_by_phone_number() {
         assert!(body.contains(LID), "{body}");
         assert!(!body.contains("does not know"), "{body}");
     }
+    let named = format!("{LID} is +5500000000000");
+    assert!(page.body.contains(&named), "{}", page.body);
     let fields = submitted(&page.body);
     assert_eq!(values(&fields, "chat_typed"), [LID]);
     assert_eq!(values(&fields, "sender_allow"), [PERSON]);
