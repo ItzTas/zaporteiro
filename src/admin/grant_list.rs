@@ -6,11 +6,11 @@ use crate::provider::Provider;
 use crate::rules::{ChatMatcher, RawPermission, SendGrant};
 
 use super::Admin;
+use super::bots::named;
 use super::chat_choice::named as named_matcher;
 use super::chats::{Group, Groups, chat_title, listed};
 use super::people::{self, List};
 use super::raw_permissions;
-use super::route_list::named;
 
 pub(super) struct Item {
     pub(super) title: String,

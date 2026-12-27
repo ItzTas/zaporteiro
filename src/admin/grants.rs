@@ -11,6 +11,7 @@ use crate::rules::{ChatMatcher, SendGrant};
 use crate::store::StoreError;
 
 use super::auth::Session;
+use super::bots::named;
 use super::chat_choice::{ChatChoice, ChoiceErrors, matcher_of};
 use super::chats::{Groups, cached_names, listed, load_names};
 use super::gate::Writer;
@@ -18,7 +19,6 @@ use super::grant_list::{self, Granted, Rules, Section, SectionFragment};
 use super::people::{self, Note};
 use super::picker::{Picker, picker};
 use super::raw_permissions::{self, RawSection};
-use super::route_list::named;
 use super::{
     Admin, AdminError, Frame, SectionPage, error_page, full_page, rejected_section, render,
     saved_section,

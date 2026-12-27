@@ -10,12 +10,13 @@ use crate::rules::Route;
 use crate::store::NewRoute;
 
 use super::auth::Session;
+use super::bots::named;
 use super::chats::{Groups, cached_names, load_names};
 use super::gate::Writer;
 use super::people::{self, List, Note, notes};
 use super::picker::{Picker, picker};
 use super::route_form::{self, Checked, Errors, RouteForm};
-use super::route_list::{Section, SectionFragment, named, section, warnings};
+use super::route_list::{Section, SectionFragment, section, warnings};
 use super::{
     Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, rejected_section, render,
     saved_section,

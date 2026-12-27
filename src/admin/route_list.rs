@@ -6,7 +6,7 @@ use crate::identity::LidMap;
 use crate::model::{Account, Bot, BotId, ChatId};
 use crate::rules::{ChatMatcher, Conditions, Route, TextOp};
 
-use super::bots::format_name;
+use super::bots::{format_name, named};
 use super::chat_choice::named as named_matcher;
 use super::chats::{Group, Groups, chat_title, listed};
 use super::people::{self, List};
@@ -210,13 +210,6 @@ pub(super) fn warnings(route: &Route, account: &Account, bots: &[Bot]) -> Vec<St
 
 fn find_bot<'a>(bots: &'a [Bot], id: &BotId) -> Option<&'a Bot> {
     bots.iter().find(|bot| bot.id == *id)
-}
-
-pub(super) fn named(bot: &Bot) -> String {
-    match bot.enabled {
-        true => bot.name.clone(),
-        false => format!("{} (disabled)", bot.name),
-    }
 }
 
 #[cfg(test)]

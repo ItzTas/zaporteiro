@@ -364,6 +364,13 @@ pub(super) fn format_name(format: Format) -> String {
     named.map_or(value, |(_, name)| (*name).to_owned())
 }
 
+pub(super) fn named(bot: &Bot) -> String {
+    match bot.enabled {
+        true => bot.name.clone(),
+        false => format!("{} (disabled)", bot.name),
+    }
+}
+
 fn applied_page(applied: &Snapshot, bot: Bot) -> BotPage {
     let routes = applied.accounts().flat_map(|account| {
         let routes = applied.rules().routes_of(&account.id);
