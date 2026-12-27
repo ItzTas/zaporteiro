@@ -103,32 +103,6 @@ pub fn assert_no_secret(text: &str) {
     }
 }
 
-pub fn assert_field_error(answer: &Answer, path: &str, field: &str, message: &str) {
-    let prefix = match path {
-        "/accounts" | "/bots" => "new",
-        "/accounts/main" => "edit-main",
-        _ => "edit",
-    };
-    let error = format!("{prefix}-{field}-error");
-    let control = format!(r#"id="{prefix}-{field}" name="{field}""#);
-    let tag = answer
-        .body
-        .split('<')
-        .find(|tag| tag.contains(&control))
-        .unwrap_or_else(|| panic!("{path} has a {field} field: {}", answer.body));
-    assert!(
-        tag.contains(&format!(r#"aria-describedby="{error}""#)),
-        "{path} {field}: {tag}"
-    );
-    assert!(
-        answer
-            .body
-            .contains(&format!(r#"<p class="error" id="{error}">{message}</p>"#)),
-        "{path} {field}: {message}: {}",
-        answer.body
-    );
-}
-
 pub fn assert_scrolls_to_the_flash(answer: &Answer, path: &str) {
     assert_eq!(answer.status, StatusCode::OK, "{path}");
     assert_eq!(answer.header("hx-reswap"), "outerHTML show:top", "{path}");

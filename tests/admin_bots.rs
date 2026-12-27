@@ -1,3 +1,5 @@
+#[path = "support/admin_fields.rs"]
+mod admin_fields;
 #[path = "support/admin_harness.rs"]
 mod admin_harness;
 #[path = "support/admin_writes.rs"]
@@ -24,12 +26,12 @@ use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::NewRoute;
 
+use admin_fields::assert_field_error;
 use admin_harness::{Answer, BOUND, CSRF_MARKER, Harness, bot};
 use admin_writes::{
-    assert_field_error, assert_no_secret, assert_scrolls_errors_to_the_top,
-    assert_scrolls_to_the_flash, assert_scrolls_to_the_rejection,
-    assert_writers_disable_themselves, break_routing, post_while_the_table_vanishes,
-    start_with_database,
+    assert_no_secret, assert_scrolls_errors_to_the_top, assert_scrolls_to_the_flash,
+    assert_scrolls_to_the_rejection, assert_writers_disable_themselves, break_routing,
+    post_while_the_table_vanishes, start_with_database,
 };
 use fake_bot::{FakeBot, ReceivedDelivery};
 use log_capture::logged;
