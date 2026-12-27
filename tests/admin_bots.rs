@@ -20,19 +20,24 @@ mod fake_wuzapi;
 mod fake_wuzapi_server;
 #[path = "support/log_capture.rs"]
 mod log_capture;
+#[path = "support/relay.rs"]
+mod relay;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use jiff::Timestamp;
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 use zaporteiro::crypto::{hash_token, verify};
+use zaporteiro::delivery::queue::QueueSettings;
 use zaporteiro::model::{AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind};
 use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant};
 use zaporteiro::secret::Secret;
-use zaporteiro::store::NewRoute;
+use zaporteiro::store::{NewRoute, Store, StoreLimits};
 
 use admin_disabling::assert_writers_disable_themselves;
 use admin_fields::assert_field_error;
@@ -43,8 +48,10 @@ use admin_writes::{
     assert_no_secret, assert_scrolls_errors_to_the_top, assert_scrolls_to_the_flash, break_routing,
     connect, post_while_the_table_vanishes, start_with_database,
 };
+use db::{TestDb, secret_box};
 use fake_bot::{FakeBot, ReceivedDelivery};
 use log_capture::logged;
+use relay::Relay;
 
 const GROUP: &str = "120363000000000000@g.us";
 
@@ -524,9 +531,10 @@ async fn an_unapplied_write_that_lost_a_secret_says_to_rotate_it() {
     }
 }
 
-const UNAPPLIED: &str = "A saved change is not applied yet. The router keeps trying to apply it.";
-const TRYING: &str = "trying again until it is";
-const APPLIED: &str = "the saved change is applied";
+const UNAPPLIED: &str =
+    "A change may not be applied yet. The router keeps trying to load what the database holds.";
+const TRYING: &str = "loading the configuration again until that works";
+const APPLIED: &str = "the configuration is loaded again";
 
 async fn pass_the_retry_pause() {
     tokio::time::pause();
@@ -684,4 +692,99 @@ async fn the_bot_list_names_the_format_with_the_words_of_the_form() {
         "{}",
         list.body
     );
+}
+
+const UNKNOWN: &str = "The database did not answer, so the router does not know whether your \
+                       change was saved. It keeps trying to load what the database holds.";
+
+async fn start_through_a_relay() -> Option<(Harness, String, Relay)> {
+    let db = TestDb::create().await?;
+    let database = db.url();
+    let relay = Relay::start(&database).await;
+    let limits = StoreLimits {
+        answer: Duration::from_secs(2),
+        ..StoreLimits::default()
+    };
+    let store = Store::connect(&Secret::new(relay.url.clone()), secret_box(), limits)
+        .await
+        .unwrap();
+    let now = Timestamp::now();
+    let h = Harness::with_store(db, store, Arc::new(move || now), QueueSettings::default()).await;
+    Some((h.seed().await, database, relay))
+}
+
+#[tokio::test]
+async fn a_write_that_was_not_answered_says_the_router_does_not_know() {
+    let Some((h, database, _relay)) = start_through_a_relay().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let holder = connect(&database).await;
+    holder
+        .batch_execute("BEGIN; LOCK TABLE bots IN SHARE MODE")
+        .await
+        .unwrap();
+    let created = bot_fields("beta", "Beta", "", "canonical");
+    let edited = bot_fields("", "Renamed", "", "canonical");
+
+    let one =
+        "If it was saved, the new secret was not shown. Rotate it again to get one you can copy.";
+    let both = "If it was saved, the new token and signing secret were not shown. Rotate both to get ones you can copy.";
+
+    for (path, fields, advice) in [
+        ("/bots", &created[..], Some(both)),
+        ("/bots/alpha/token", &[], Some(one)),
+        ("/bots/alpha/signing-secret", &[], Some(one)),
+        ("/bots/alpha", &edited[..], None),
+        ("/bots/alpha/delete", &[], None),
+    ] {
+        let answer = h.post(&session, path, fields).await;
+
+        assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR, "{path}");
+        assert!(answer.body.contains(UNKNOWN), "{path}: {}", answer.body);
+        let said = [one, both]
+            .into_iter()
+            .find(|text| answer.body.contains(text));
+        assert_eq!(said, advice, "{path}: {}", answer.body);
+    }
+    holder.batch_execute("ROLLBACK").await.unwrap();
+}
+
+#[tokio::test]
+async fn a_write_saved_without_an_answer_is_applied_once_the_database_answers() {
+    let Some((h, _database, relay)) = start_through_a_relay().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let url = "http://bot.example.invalid/saved-without-an-answer";
+    relay.change(|flow| flow.mute_after = Some(b"saved-without-an-answer".to_vec()));
+
+    let answer = h
+        .post(
+            &session,
+            "/bots/alpha",
+            &bot_fields("", "Alpha", url, "canonical"),
+        )
+        .await;
+
+    assert!(answer.body.contains(UNKNOWN), "{}", answer.body);
+    relay.change(|flow| {
+        flow.mute_after = None;
+        flow.muted = false;
+    });
+    timeout(BOUND, async {
+        loop {
+            let page = h.get(&session, "/activity").await;
+            let (_, card) = page
+                .body
+                .split_once(r#"aria-labelledby="queue-alpha""#)
+                .expect("alpha has a card");
+            let card = card.split("</section>").next().unwrap();
+            if card.contains("<dt>Waiting</dt>") && !page.body.contains(UNAPPLIED) {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("timed out: the saved URL to be applied");
 }

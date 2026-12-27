@@ -28,7 +28,7 @@ use crate::provider::Providers;
 use crate::provider::wuzapi::Limits;
 use crate::rules::RuleSet;
 use crate::secret::Secret;
-use crate::store::{Routing, Store, StoreError};
+use crate::store::{Routing, Store, StoreError, StoreLimits};
 use crate::timestamp::{Clock, system_clock};
 
 const RELOAD_RETRY_PAUSE: Duration = Duration::from_secs(5);
@@ -142,14 +142,26 @@ impl AppState {
         let mut retrying = self.0.reloading.lock().await;
         let applied = self.load_and_swap().await;
         if applied.is_err() {
-            self.0.unapplied.store(true, Ordering::Relaxed);
-            if !*retrying {
-                *retrying = true;
-                tracing::warn!("a saved change is not applied: trying again until it is");
-                tokio::spawn(keep_reloading(Arc::downgrade(&self.0)));
-            }
+            self.retry_until_loaded(&mut retrying);
         }
         applied
+    }
+
+    pub(crate) async fn reload_until_loaded(&self) {
+        let mut retrying = self.0.reloading.lock().await;
+        self.retry_until_loaded(&mut retrying);
+    }
+
+    fn retry_until_loaded(&self, retrying: &mut bool) {
+        self.0.unapplied.store(true, Ordering::Relaxed);
+        if *retrying {
+            return;
+        }
+        *retrying = true;
+        tracing::warn!(
+            "a change may not be applied: loading the configuration again until that works"
+        );
+        tokio::spawn(keep_reloading(Arc::downgrade(&self.0)));
     }
 
     pub(crate) fn unapplied(&self) -> bool {
@@ -267,7 +279,7 @@ async fn keep_reloading(inner: Weak<Inner>) {
             continue;
         }
         *retrying = false;
-        tracing::info!("the saved change is applied");
+        tracing::info!("the configuration is loaded again");
         return;
     }
 }
@@ -296,7 +308,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let shutdown = shutdown_signal()?;
     let boxer = SecretBox::new(&config.secrets_key).context("build the secret box")?;
     let store = Arc::new(
-        Store::connect(&config.database_url, boxer)
+        Store::connect(&config.database_url, boxer, StoreLimits::default())
             .await
             .context("connect the store")?,
     );

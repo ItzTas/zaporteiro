@@ -16,7 +16,7 @@ use zaporteiro::rules::{
     ChatMatcher, Conditions, RawOperation, RawPermission, SendGrant, TextCondition, TextOp,
 };
 use zaporteiro::secret::Secret;
-use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, NewRoute, Store};
+use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, NewRoute, Store, StoreLimits};
 
 use db::TestDb;
 
@@ -740,7 +740,10 @@ async fn a_database_error_carries_only_its_sqlstate() {
 async fn an_unreachable_database_is_named_by_its_network_error() {
     let url = Secret::new("postgres://zaporteiro@127.0.0.1:1/zaporteiro".to_owned());
 
-    let error = Store::connect(&url, db::secret_box()).await.err().unwrap();
+    let error = Store::connect(&url, db::secret_box(), StoreLimits::default())
+        .await
+        .err()
+        .unwrap();
 
     assert_eq!(
         error.to_string(),

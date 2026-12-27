@@ -201,7 +201,10 @@ async fn create_from(admin: Admin, writer: Writer, fields: Fields) -> Result<Res
         signing_secret: signing_secret.clone(),
         enabled: settings.enabled,
     };
-    writer.upsert_bot(&bot).await?;
+    writer
+        .upsert_bot(&bot)
+        .await
+        .map_err(|error| error.losing(Lost::BothSecrets))?;
     tracing::info!(bot = %bot.id.0, "bot created");
     let applied = writer.apply_losing(Lost::BothSecrets).await?;
     let mut page = list_of(applied.bots());
@@ -284,7 +287,10 @@ async fn replace_token(admin: Admin, writer: Writer, id: BotId) -> Result<Respon
     let mut bot = admin.gate().bot(&id).await?;
     let token = crypto::new_token();
     bot.token_hash = crypto::hash_token(token.expose());
-    writer.upsert_bot(&bot).await?;
+    writer
+        .upsert_bot(&bot)
+        .await
+        .map_err(|error| error.losing(Lost::OneSecret))?;
     tracing::info!(bot = %bot.id.0, "bot token rotated");
     let applied = writer.apply_losing(Lost::OneSecret).await?;
     let page = applied_page(&applied, bot);
@@ -310,7 +316,10 @@ async fn replace_signing_secret(
     let mut bot = admin.gate().bot(&id).await?;
     let signing_secret = crypto::new_token();
     bot.signing_secret = signing_secret.clone();
-    writer.upsert_bot(&bot).await?;
+    writer
+        .upsert_bot(&bot)
+        .await
+        .map_err(|error| error.losing(Lost::OneSecret))?;
     tracing::info!(bot = %bot.id.0, "bot signing secret rotated");
     let applied = writer.apply_losing(Lost::OneSecret).await?;
     let shown = Shown::signing_secret(signing_secret);

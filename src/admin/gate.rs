@@ -133,47 +133,70 @@ impl Gate {
 }
 
 impl Writer {
-    pub(super) async fn upsert_account(&self, account: &Account) -> Result<(), StoreError> {
-        self.state.store().upsert_account(account).await
+    pub(super) async fn upsert_account(&self, account: &Account) -> Result<(), AdminError> {
+        let written = self.state.store().upsert_account(account).await;
+        self.outcome(written).await
     }
 
-    pub(super) async fn delete_account(&self, id: &AccountId) -> Result<(), StoreError> {
-        self.state.store().delete_account(id).await
+    pub(super) async fn delete_account(&self, id: &AccountId) -> Result<(), AdminError> {
+        let written = self.state.store().delete_account(id).await;
+        self.outcome(written).await
     }
 
-    pub(super) async fn upsert_bot(&self, bot: &Bot) -> Result<(), StoreError> {
-        self.state.store().upsert_bot(bot).await
+    pub(super) async fn upsert_bot(&self, bot: &Bot) -> Result<(), AdminError> {
+        let written = self.state.store().upsert_bot(bot).await;
+        self.outcome(written).await
     }
 
-    pub(super) async fn delete_bot(&self, id: &BotId) -> Result<(), StoreError> {
-        self.state.store().delete_bot(id).await
+    pub(super) async fn delete_bot(&self, id: &BotId) -> Result<(), AdminError> {
+        let written = self.state.store().delete_bot(id).await;
+        self.outcome(written).await
     }
 
-    pub(super) async fn insert_route(&self, route: NewRoute) -> Result<RouteId, StoreError> {
-        self.state.store().insert_route(route).await
+    pub(super) async fn insert_route(&self, route: NewRoute) -> Result<RouteId, AdminError> {
+        let written = self.state.store().insert_route(route).await;
+        self.outcome(written).await
     }
 
-    pub(super) async fn update_route(&self, route: &Route) -> Result<(), StoreError> {
-        self.state.store().update_route(route).await
+    pub(super) async fn update_route(&self, route: &Route) -> Result<(), AdminError> {
+        let written = self.state.store().update_route(route).await;
+        self.outcome(written).await
     }
 
-    pub(super) async fn delete_route(&self, id: RouteId) -> Result<(), StoreError> {
-        self.state.store().delete_route(id).await
+    pub(super) async fn delete_route(&self, id: RouteId) -> Result<(), AdminError> {
+        let written = self.state.store().delete_route(id).await;
+        self.outcome(written).await
     }
 
-    pub(super) async fn insert_grant(&self, grant: &SendGrant) -> Result<(), StoreError> {
-        self.state.store().insert_grant(grant).await
+    pub(super) async fn insert_grant(&self, grant: &SendGrant) -> Result<(), AdminError> {
+        let written = self.state.store().insert_grant(grant).await;
+        self.outcome(written).await
     }
 
-    pub(super) async fn delete_grant(&self, grant: &SendGrant) -> Result<(), StoreError> {
-        self.state.store().delete_grant(grant).await
+    pub(super) async fn delete_grant(&self, grant: &SendGrant) -> Result<(), AdminError> {
+        let written = self.state.store().delete_grant(grant).await;
+        self.outcome(written).await
     }
 
     pub(super) async fn set_raw_permission(
         &self,
         permission: &RawPermission,
-    ) -> Result<(), StoreError> {
-        self.state.store().set_raw_permission(permission).await
+    ) -> Result<(), AdminError> {
+        let written = self.state.store().set_raw_permission(permission).await;
+        self.outcome(written).await
+    }
+
+    async fn outcome<T>(&self, written: Result<T, StoreError>) -> Result<T, AdminError> {
+        let error = match written {
+            Ok(value) => return Ok(value),
+            Err(error) if !error.may_have_saved() => return Err(error.into()),
+            Err(error) => error,
+        };
+        self.state.reload_until_loaded().await;
+        Err(AdminError::Unanswered {
+            error,
+            lost: Lost::Nothing,
+        })
     }
 
     pub(super) async fn apply(&self) -> Result<Arc<Snapshot>, AdminError> {

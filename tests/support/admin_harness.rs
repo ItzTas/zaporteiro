@@ -76,8 +76,13 @@ pub fn request(method: Method, path: &str, headers: &[(&str, &str)]) -> Request<
 
 impl Harness {
     pub async fn empty(db: TestDb, clock: Clock, queue: QueueSettings) -> Self {
+        let store = db.store().await;
+        Self::with_store(db, store, clock, queue).await
+    }
+
+    pub async fn with_store(db: TestDb, store: Store, clock: Clock, queue: QueueSettings) -> Self {
         capture_logs();
-        let store = Arc::new(db.store().await);
+        let store = Arc::new(store);
         let dispatcher = Dispatcher::new(
             Journal::start(store.clone()),
             Deliveries::new(HttpDelivery::new(reqwest::Client::new(), BOUND)),

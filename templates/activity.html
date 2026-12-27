@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Activity</h1>
 {% if unapplied %}
-<p class="warning" role="alert">A saved change is not applied yet. The router keeps trying to apply it.</p>
+<p class="warning" role="alert">A change may not be applied yet. The router keeps trying to load what the database holds.</p>
 {% endif %}
 <h2>Bots</h2>
 <p class="hint">Counted since the router started, or since the bot was last enabled or given a delivery URL. Changing the URL does not reset the counts. Waiting does not include the event being sent.</p>

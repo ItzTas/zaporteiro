@@ -76,6 +76,12 @@ enum AdminError {
         error: StoreError,
         lost: Lost,
     },
+    #[error("the database did not answer a change")]
+    Unanswered {
+        #[source]
+        error: StoreError,
+        lost: Lost,
+    },
     #[error("could not render the page")]
     Render(#[from] askama::Error),
     #[error("a background task did not finish")]
@@ -90,6 +96,25 @@ enum Lost {
 }
 
 impl Lost {
+    fn unanswered_message(self) -> &'static str {
+        match self {
+            Lost::Nothing => {
+                "The database did not answer, so the router does not know whether your change was \
+                 saved. It keeps trying to load what the database holds."
+            }
+            Lost::OneSecret => {
+                "The database did not answer, so the router does not know whether your change was \
+                 saved. It keeps trying to load what the database holds. If it was saved, the new \
+                 secret was not shown. Rotate it again to get one you can copy."
+            }
+            Lost::BothSecrets => {
+                "The database did not answer, so the router does not know whether your change was \
+                 saved. It keeps trying to load what the database holds. If it was saved, the new \
+                 token and signing secret were not shown. Rotate both to get ones you can copy."
+            }
+        }
+    }
+
     fn message(self) -> &'static str {
         match self {
             Lost::Nothing => {
@@ -334,10 +359,11 @@ fn static_file(content_type: &'static str, body: &'static [u8]) -> Response {
 
 impl AdminError {
     fn losing(self, lost: Lost) -> Self {
-        let AdminError::NotApplied { error, .. } = self else {
-            return self;
-        };
-        AdminError::NotApplied { error, lost }
+        match self {
+            AdminError::NotApplied { error, .. } => AdminError::NotApplied { error, lost },
+            AdminError::Unanswered { error, .. } => AdminError::Unanswered { error, lost },
+            other => other,
+        }
     }
 }
 
@@ -357,6 +383,10 @@ impl IntoResponse for AdminError {
             AdminError::NotApplied { error, lost } => {
                 log_not_applied(&error);
                 error_page(status, lost.message())
+            }
+            AdminError::Unanswered { error, lost } => {
+                tracing::error!(%error, "the database did not answer an admin change");
+                error_page(status, lost.unanswered_message())
             }
             error => {
                 tracing::error!(%error, "admin request failed");

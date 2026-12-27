@@ -6,7 +6,7 @@ use base64::engine::general_purpose::STANDARD;
 use tokio_postgres::{Client, NoTls};
 use zaporteiro::crypto::SecretBox;
 use zaporteiro::secret::Secret;
-use zaporteiro::store::Store;
+use zaporteiro::store::{Store, StoreLimits};
 
 pub struct TestDb {
     base_url: String,
@@ -36,7 +36,7 @@ impl TestDb {
 
     pub async fn store(&self) -> Store {
         let url = Secret::new(self.url());
-        Store::connect(&url, secret_box())
+        Store::connect(&url, secret_box(), StoreLimits::default())
             .await
             .expect("connect the store to the test schema")
     }
@@ -93,6 +93,7 @@ fn scoped_url(base_url: &str, schema: &str) -> String {
 
 async fn drop_schema(base_url: &str, statement: &str) -> Result<(), tokio_postgres::Error> {
     let admin = try_connect(base_url).await?;
+    admin.batch_execute("SET lock_timeout = '10s'").await?;
     admin.batch_execute(statement).await
 }
 

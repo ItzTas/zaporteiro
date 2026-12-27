@@ -14,6 +14,8 @@ mod fake_wuzapi_server;
 mod held_bot;
 #[path = "support/log_capture.rs"]
 mod log_capture;
+#[path = "support/relay.rs"]
+mod relay;
 #[path = "support/unescape.rs"]
 mod unescape;
 
@@ -32,16 +34,17 @@ use zaporteiro::envelope::EventKind;
 use zaporteiro::model::{AccountId, Bot, BotId, ChatId, DeliveryTarget};
 use zaporteiro::rules::{ChatMatcher, Conditions};
 use zaporteiro::secret::Secret;
-use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, NewRoute};
+use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, NewRoute, Store, StoreLimits};
 
 use admin_harness::{Answer, BOUND, Harness, Session, request};
 use admin_seed::{account, bot};
-use db::TestDb;
+use db::{TestDb, secret_box};
 use fake_bot::FakeBot;
 use fake_wuzapi::{fixture_body, signed_webhook};
 use fake_wuzapi_server::FakeWuzApiServer;
 use held_bot::HeldBot;
 use log_capture::logged;
+use relay::Relay;
 use unescape::unescaped;
 
 const GROUP: &str = "120363000000000006@g.us";
@@ -640,4 +643,43 @@ async fn activity_survives_a_provider_failure() {
         assert!(calls.try_recv().is_ok());
         assert!(calls.try_recv().is_err());
     }
+}
+
+#[tokio::test]
+async fn activity_answers_with_an_error_while_the_database_does_not() {
+    let Some(db) = TestDb::create().await else {
+        return;
+    };
+    let relay = Relay::start(&db.url()).await;
+    let limits = StoreLimits {
+        answer: Duration::from_secs(2),
+        ..StoreLimits::default()
+    };
+    let store = Store::connect(&Secret::new(relay.url.clone()), secret_box(), limits)
+        .await
+        .unwrap();
+    let h = Harness::with_store(
+        db,
+        store,
+        Arc::new(Timestamp::now),
+        QueueSettings::default(),
+    )
+    .await;
+    let session = h.log_in().await;
+    h.add_bot("alpha", None, true).await;
+    relay.change(|flow| flow.stalled = true);
+
+    for path in [
+        "/activity",
+        "/activity/alpha",
+        "/activity/alpha/list",
+        "/accounts/main/unmatched",
+    ] {
+        let page = h.get(&session, path).await;
+
+        assert_eq!(page.status, StatusCode::INTERNAL_SERVER_ERROR, "{path}");
+        assert_says(&page.body, "Something went wrong. Check the server log.");
+    }
+    relay.change(|flow| flow.stalled = false);
+    h.shown(&session, "/activity").await;
 }

@@ -75,16 +75,15 @@ impl Harness {
     }
 
     pub async fn seeded(db: TestDb, clock: Clock, queue: QueueSettings) -> Self {
-        let harness = Self::empty(db, clock, queue).await;
+        Self::empty(db, clock, queue).await.seed().await
+    }
+
+    pub async fn seed(self) -> Self {
         let (base_url, _) =
             FakeWuzApiServer::start(|path, _| std::future::ready(wuzapi(path))).await;
-        harness
-            .store
-            .upsert_account(&account(base_url))
-            .await
-            .unwrap();
-        harness.store.upsert_bot(&bot()).await.unwrap();
-        harness.reload().await;
-        harness
+        self.store.upsert_account(&account(base_url)).await.unwrap();
+        self.store.upsert_bot(&bot()).await.unwrap();
+        self.reload().await;
+        self
     }
 }

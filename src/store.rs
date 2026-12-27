@@ -3,11 +3,11 @@ use std::error::Error;
 use std::io;
 use std::time::{Duration, SystemTime};
 
-use deadpool_postgres::{BuildError, Manager, Pool, PoolError, Transaction};
+use deadpool_postgres::{BuildError, PoolError, Transaction};
 use jiff::Timestamp;
 use reqwest::Url;
 use serde_json::Value;
-use tokio_postgres::{GenericClient, IsolationLevel, NoTls, Row};
+use tokio_postgres::{GenericClient, IsolationLevel, Row};
 
 use crate::crypto::{CryptoError, SecretBox};
 use crate::envelope::EventKind;
@@ -21,6 +21,10 @@ use crate::rules::{
     SendGrant,
 };
 use crate::secret::Secret;
+
+use self::connections::Connections;
+
+mod connections;
 
 const MIGRATIONS: &[(i32, &str)] = &[(1, include_str!("../sql/schema/00001_init.sql"))];
 
@@ -49,6 +53,8 @@ pub enum StoreError {
     BuildPool(#[from] BuildError),
     #[error("could not get a database connection: {}", pool_cause(.0))]
     Pool(PoolError),
+    #[error("the database did not answer in time")]
+    Unanswered,
     #[error("database error: {}", database_cause(.0))]
     Database(tokio_postgres::Error),
     #[error("secret handling failed: {0}")]
@@ -72,6 +78,16 @@ impl From<PoolError> for StoreError {
 impl From<tokio_postgres::Error> for StoreError {
     fn from(error: tokio_postgres::Error) -> Self {
         StoreError::Database(error)
+    }
+}
+
+impl StoreError {
+    pub(crate) fn may_have_saved(&self) -> bool {
+        match self {
+            StoreError::Unanswered => true,
+            StoreError::Database(error) => error.code().is_none(),
+            _ => false,
+        }
     }
 }
 
@@ -152,49 +168,70 @@ pub struct UnmatchedRow {
     pub count: u64,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct StoreLimits {
+    pub answer: Duration,
+    pub migration: Duration,
+}
+
+impl Default for StoreLimits {
+    fn default() -> Self {
+        Self {
+            answer: Duration::from_secs(10),
+            migration: Duration::from_secs(60),
+        }
+    }
+}
+
 pub struct Store {
-    pool: Pool,
+    connections: Connections,
     boxer: SecretBox,
 }
 
 impl Store {
-    pub async fn connect(url: &Secret, boxer: SecretBox) -> Result<Self> {
+    pub async fn connect(url: &Secret, boxer: SecretBox, limits: StoreLimits) -> Result<Self> {
         let config: tokio_postgres::Config =
             url.expose().parse().map_err(|_| StoreError::InvalidUrl)?;
-        let pool = Pool::builder(Manager::new(config, NoTls)).build()?;
-        let store = Self { pool, boxer };
-        store.migrate().await?;
+        let connections = Connections::new(config, limits.answer)?;
+        let store = Self { connections, boxer };
+        store.migrate(limits.migration).await?;
         Ok(store)
     }
 
-    async fn migrate(&self) -> Result<()> {
-        let mut client = self.pool.get().await?;
-        let tx = client.transaction().await?;
-        tx.batch_execute(MIGRATION_LOCK).await?;
-        let applied: BTreeSet<i32> = tx
-            .query("SELECT version FROM schema_migrations", &[])
-            .await?
-            .iter()
-            .map(|row| row.get(0))
-            .collect();
-        for (version, sql) in MIGRATIONS
-            .iter()
-            .filter(|(version, _)| !applied.contains(version))
-        {
-            tx.batch_execute(sql).await?;
-            tx.execute(
-                "INSERT INTO schema_migrations (version) VALUES ($1)",
-                &[version],
-            )
-            .await?;
-        }
-        tx.commit().await?;
-        Ok(())
+    async fn migrate(&self, limit: Duration) -> Result<()> {
+        self.connections
+            .call_within(limit, async |client| {
+                let tx = client.transaction().await?;
+                let wait = format!("SET LOCAL statement_timeout = {}", limit.as_millis());
+                tx.batch_execute(&wait).await?;
+                tx.batch_execute(MIGRATION_LOCK).await?;
+                let applied: BTreeSet<i32> = tx
+                    .query("SELECT version FROM schema_migrations", &[])
+                    .await?
+                    .iter()
+                    .map(|row| row.get(0))
+                    .collect();
+                for (version, sql) in MIGRATIONS
+                    .iter()
+                    .filter(|(version, _)| !applied.contains(version))
+                {
+                    tx.batch_execute(sql).await?;
+                    tx.execute(
+                        "INSERT INTO schema_migrations (version) VALUES ($1)",
+                        &[version],
+                    )
+                    .await?;
+                }
+                tx.commit().await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn accounts(&self) -> Result<Vec<Account>> {
-        let client = self.pool.get().await?;
-        self.read_accounts(&**client).await
+        self.connections
+            .call(async |client| self.read_accounts(&***client).await)
+            .await
     }
 
     async fn read_accounts(&self, client: &impl GenericClient) -> Result<Vec<Account>> {
@@ -208,8 +245,9 @@ impl Store {
     }
 
     pub async fn upsert_account(&self, account: &Account) -> Result<()> {
-        let client = self.pool.get().await?;
-        client
+        self.connections
+            .call(async |client| {
+                client
             .execute(
                 "INSERT INTO accounts (id, provider, base_url, token, webhook_secret, enabled)
                  VALUES ($1, $2, $3, $4, $5, $6)
@@ -229,20 +267,26 @@ impl Store {
                 ],
             )
             .await?;
-        Ok(())
+                Ok(())
+            })
+            .await
     }
 
     pub async fn delete_account(&self, id: &AccountId) -> Result<()> {
-        let client = self.pool.get().await?;
-        client
-            .execute("DELETE FROM accounts WHERE id = $1", &[&id.0])
-            .await?;
-        Ok(())
+        self.connections
+            .call(async |client| {
+                client
+                    .execute("DELETE FROM accounts WHERE id = $1", &[&id.0])
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn bots(&self) -> Result<Vec<Bot>> {
-        let client = self.pool.get().await?;
-        self.read_bots(&**client).await
+        self.connections
+            .call(async |client| self.read_bots(&***client).await)
+            .await
     }
 
     async fn read_bots(&self, client: &impl GenericClient) -> Result<Vec<Bot>> {
@@ -257,7 +301,8 @@ impl Store {
             .delivery
             .as_ref()
             .map(|DeliveryTarget::Http { url }| url.as_str());
-        let client = self.pool.get().await?;
+        self.connections
+            .call(async |client| {
         client
             .execute(
                 "INSERT INTO bots (id, name, delivery_url, format, token_hash, signing_secret, enabled)
@@ -281,118 +326,141 @@ impl Store {
             )
             .await?;
         Ok(())
+            })
+            .await
     }
 
     pub async fn delete_bot(&self, id: &BotId) -> Result<()> {
-        let client = self.pool.get().await?;
-        client
-            .execute("DELETE FROM bots WHERE id = $1", &[&id.0])
-            .await?;
-        Ok(())
+        self.connections
+            .call(async |client| {
+                client
+                    .execute("DELETE FROM bots WHERE id = $1", &[&id.0])
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn routes(&self) -> Result<Vec<Route>> {
-        let client = self.pool.get().await?;
-        read_routes(&**client).await
+        self.connections
+            .call(async |client| read_routes(&***client).await)
+            .await
     }
 
     pub async fn insert_route(&self, route: NewRoute) -> Result<RouteId> {
         let (matcher, chat_id) = matcher_columns(&route.matcher);
         let document = conditions_document(&route.conditions);
-        let mut client = self.pool.get().await?;
-        let tx = client.transaction().await?;
-        let id: i64 = tx
-            .query_one(
-                "INSERT INTO routes (account, matcher, chat_id, conditions, enabled)
+        self.connections
+            .call(async |client| {
+                let tx = client.transaction().await?;
+                let id: i64 = tx
+                    .query_one(
+                        "INSERT INTO routes (account, matcher, chat_id, conditions, enabled)
                  VALUES ($1, $2, $3, $4, $5) RETURNING id",
-                &[
-                    &route.account.0,
-                    &matcher,
-                    &chat_id,
-                    &document,
-                    &route.enabled,
-                ],
-            )
-            .await?
-            .get(0);
-        set_route_bots(&tx, id, &route.bots).await?;
-        tx.commit().await?;
-        Ok(RouteId(id))
+                        &[
+                            &route.account.0,
+                            &matcher,
+                            &chat_id,
+                            &document,
+                            &route.enabled,
+                        ],
+                    )
+                    .await?
+                    .get(0);
+                set_route_bots(&tx, id, &route.bots).await?;
+                tx.commit().await?;
+                Ok(RouteId(id))
+            })
+            .await
     }
 
     pub async fn update_route(&self, route: &Route) -> Result<()> {
         let (matcher, chat_id) = matcher_columns(&route.matcher);
         let document = conditions_document(&route.conditions);
-        let mut client = self.pool.get().await?;
-        let tx = client.transaction().await?;
-        let updated = tx
-            .execute(
-                "UPDATE routes
+        self.connections
+            .call(async |client| {
+                let tx = client.transaction().await?;
+                let updated = tx
+                    .execute(
+                        "UPDATE routes
                  SET account = $2, matcher = $3, chat_id = $4, conditions = $5, enabled = $6
                  WHERE id = $1",
-                &[
-                    &route.id.0,
-                    &route.account.0,
-                    &matcher,
-                    &chat_id,
-                    &document,
-                    &route.enabled,
-                ],
-            )
-            .await?;
-        if updated == 0 {
-            return Err(StoreError::RouteNotFound(route.id.0));
-        }
-        tx.execute("DELETE FROM route_bots WHERE route = $1", &[&route.id.0])
-            .await?;
-        set_route_bots(&tx, route.id.0, &route.bots).await?;
-        tx.commit().await?;
-        Ok(())
+                        &[
+                            &route.id.0,
+                            &route.account.0,
+                            &matcher,
+                            &chat_id,
+                            &document,
+                            &route.enabled,
+                        ],
+                    )
+                    .await?;
+                if updated == 0 {
+                    return Err(StoreError::RouteNotFound(route.id.0));
+                }
+                tx.execute("DELETE FROM route_bots WHERE route = $1", &[&route.id.0])
+                    .await?;
+                set_route_bots(&tx, route.id.0, &route.bots).await?;
+                tx.commit().await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn delete_route(&self, id: RouteId) -> Result<()> {
-        let client = self.pool.get().await?;
-        client
-            .execute("DELETE FROM routes WHERE id = $1", &[&id.0])
-            .await?;
-        Ok(())
+        self.connections
+            .call(async |client| {
+                client
+                    .execute("DELETE FROM routes WHERE id = $1", &[&id.0])
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn grants(&self) -> Result<Vec<SendGrant>> {
-        let client = self.pool.get().await?;
-        read_grants(&**client).await
+        self.connections
+            .call(async |client| read_grants(&***client).await)
+            .await
     }
 
     pub async fn insert_grant(&self, grant: &SendGrant) -> Result<()> {
         let (matcher, chat_id) = matcher_columns(&grant.matcher);
-        let client = self.pool.get().await?;
-        client
-            .execute(
-                "INSERT INTO send_grants (bot, account, matcher, chat_id)
+        self.connections
+            .call(async |client| {
+                client
+                    .execute(
+                        "INSERT INTO send_grants (bot, account, matcher, chat_id)
                  VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
-                &[&grant.bot.0, &grant.account.0, &matcher, &chat_id],
-            )
-            .await?;
-        Ok(())
+                        &[&grant.bot.0, &grant.account.0, &matcher, &chat_id],
+                    )
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn delete_grant(&self, grant: &SendGrant) -> Result<()> {
         let (matcher, chat_id) = matcher_columns(&grant.matcher);
-        let client = self.pool.get().await?;
-        client
-            .execute(
-                "DELETE FROM send_grants
+        self.connections
+            .call(async |client| {
+                client
+                    .execute(
+                        "DELETE FROM send_grants
                  WHERE bot = $1 AND account = $2 AND matcher = $3
                    AND chat_id IS NOT DISTINCT FROM $4::text",
-                &[&grant.bot.0, &grant.account.0, &matcher, &chat_id],
-            )
-            .await?;
-        Ok(())
+                        &[&grant.bot.0, &grant.account.0, &matcher, &chat_id],
+                    )
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn raw_permissions(&self) -> Result<Vec<RawPermission>> {
-        let client = self.pool.get().await?;
-        read_raw_permissions(&**client).await
+        self.connections
+            .call(async |client| read_raw_permissions(&***client).await)
+            .await
     }
 
     pub async fn set_raw_permission(&self, permission: &RawPermission) -> Result<()> {
@@ -402,57 +470,64 @@ impl Store {
             .iter()
             .map(|operation| operation.0.as_str())
             .collect();
-        let mut client = self.pool.get().await?;
-        let tx = client.transaction().await?;
-        tx.execute("SELECT 1 FROM bots WHERE id = $1 FOR NO KEY UPDATE", &[bot])
-            .await?;
-        tx.execute(
-            "DELETE FROM raw_permissions WHERE bot = $1 AND account = $2",
-            &[bot, account],
-        )
-        .await?;
-        tx.execute(
-            "INSERT INTO raw_permissions (bot, account, operation)
+        self.connections
+            .call(async |client| {
+                let tx = client.transaction().await?;
+                tx.execute("SELECT 1 FROM bots WHERE id = $1 FOR NO KEY UPDATE", &[bot])
+                    .await?;
+                tx.execute(
+                    "DELETE FROM raw_permissions WHERE bot = $1 AND account = $2",
+                    &[bot, account],
+                )
+                .await?;
+                tx.execute(
+                    "INSERT INTO raw_permissions (bot, account, operation)
              SELECT $1, $2, unnest($3::text[])",
-            &[bot, account, &operations],
-        )
-        .await?;
-        tx.commit().await?;
-        Ok(())
+                    &[bot, account, &operations],
+                )
+                .await?;
+                tx.commit().await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn load_routing(&self) -> Result<Routing> {
-        let mut client = self.pool.get().await?;
-        let tx = client
-            .build_transaction()
-            .isolation_level(IsolationLevel::RepeatableRead)
-            .read_only(true)
-            .start()
-            .await?;
-        let reads = tokio::try_join!(
-            self.read_accounts(&*tx),
-            self.read_bots(&*tx),
-            read_routes(&*tx),
-            read_grants(&*tx),
-            read_raw_permissions(&*tx),
-            read_lid_phones(&*tx)
-        );
-        tx.commit().await?;
-        let (accounts, bots, routes, grants, raw_permissions, pairs) = reads?;
-        let rules = RuleSet::new(routes, grants, raw_permissions, &bots);
-        Ok(Routing {
-            accounts,
-            bots,
-            rules,
-            pairs,
-        })
+        self.connections
+            .call(async |client| {
+                let tx = client
+                    .build_transaction()
+                    .isolation_level(IsolationLevel::RepeatableRead)
+                    .read_only(true)
+                    .start()
+                    .await?;
+                let reads = tokio::try_join!(
+                    self.read_accounts(&*tx),
+                    self.read_bots(&*tx),
+                    read_routes(&*tx),
+                    read_grants(&*tx),
+                    read_raw_permissions(&*tx),
+                    read_lid_phones(&*tx)
+                );
+                tx.commit().await?;
+                let (accounts, bots, routes, grants, raw_permissions, pairs) = reads?;
+                let rules = RuleSet::new(routes, grants, raw_permissions, &bots);
+                Ok(Routing {
+                    accounts,
+                    bots,
+                    rules,
+                    pairs,
+                })
+            })
+            .await
     }
 
     pub async fn save_lid_phone(&self, account: &AccountId, pair: &LidPhone) -> Result<()> {
-        let client = self.pool.get().await?;
-        client
-            .execute(
-                "WITH replaced AS (
+        self.connections
+            .call(async |client| {
+                client
+                    .execute(
+                        "WITH replaced AS (
                      DELETE FROM lid_phones
                      WHERE account = $1 AND (lid = $2 OR phone = $3)
                      RETURNING 1
@@ -460,10 +535,12 @@ impl Store {
                  INSERT INTO lid_phones (account, lid, phone)
                  SELECT $1, $2, $3 FROM (SELECT count(*) FROM replaced) AS removed
                  WHERE EXISTS (SELECT 1 FROM accounts WHERE id = $1)",
-                &[&account.0, &pair.lid.0, &pair.phone.0],
-            )
-            .await?;
-        Ok(())
+                        &[&account.0, &pair.lid.0, &pair.phone.0],
+                    )
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn log_delivery(&self, row: &DeliveryLogRow) -> Result<()> {
@@ -473,28 +550,31 @@ impl Store {
             .map_err(|_| StoreError::InvalidValue("latency"))?;
         let logged_at = to_system_time(row.at)?;
         let chat_id = row.chat.as_ref().map(|chat| chat.0.as_str());
-        let client = self.pool.get().await?;
-        client
-            .execute(
-                "INSERT INTO delivery_log
+        self.connections
+            .call(async |client| {
+                client
+                    .execute(
+                        "INSERT INTO delivery_log
                      (bot, delivery_id, account, chat_id, event_kind, status, attempts,
                       latency_ms, error_class, logged_at)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-                &[
-                    &row.bot.0,
-                    &row.delivery_id,
-                    &row.account.0,
-                    &chat_id,
-                    &event_kind_name(row.kind),
-                    &row.status.as_str(),
-                    &attempts,
-                    &latency_ms,
-                    &row.error_class,
-                    &logged_at,
-                ],
-            )
-            .await?;
-        Ok(())
+                        &[
+                            &row.bot.0,
+                            &row.delivery_id,
+                            &row.account.0,
+                            &chat_id,
+                            &event_kind_name(row.kind),
+                            &row.status.as_str(),
+                            &attempts,
+                            &latency_ms,
+                            &row.error_class,
+                            &logged_at,
+                        ],
+                    )
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn recent_deliveries(
@@ -503,28 +583,34 @@ impl Store {
         limit: u32,
     ) -> Result<Vec<DeliveryLogRow>> {
         let bot = bot.map(|bot| bot.0.as_str());
-        let client = self.pool.get().await?;
-        let rows = client
-            .query(
-                &format!(
-                    "{DELIVERY_SELECT}
+        self.connections
+            .call(async |client| {
+                let rows = client
+                    .query(
+                        &format!(
+                            "{DELIVERY_SELECT}
                      WHERE ($1::text IS NULL OR bot = $1)
                      ORDER BY logged_at DESC, id DESC
                      LIMIT $2"
-                ),
-                &[&bot, &i64::from(limit)],
-            )
-            .await?;
-        rows.iter().map(delivery_from).collect()
+                        ),
+                        &[&bot, &i64::from(limit)],
+                    )
+                    .await?;
+                rows.iter().map(delivery_from).collect()
+            })
+            .await
     }
 
     pub async fn trim_delivery_log(&self, older_than: Timestamp) -> Result<u64> {
         let cutoff = to_system_time(older_than)?;
-        let client = self.pool.get().await?;
-        let removed = client
-            .execute("DELETE FROM delivery_log WHERE logged_at < $1", &[&cutoff])
-            .await?;
-        Ok(removed)
+        self.connections
+            .call(async |client| {
+                let removed = client
+                    .execute("DELETE FROM delivery_log WHERE logged_at < $1", &[&cutoff])
+                    .await?;
+                Ok(removed)
+            })
+            .await
     }
 
     pub async fn record_unmatched(
@@ -534,41 +620,47 @@ impl Store {
         at: Timestamp,
     ) -> Result<()> {
         let seen = to_system_time(at)?;
-        let client = self.pool.get().await?;
-        client
-            .execute(
-                "INSERT INTO unmatched_events (account, chat_id, last_seen, count)
+        self.connections
+            .call(async |client| {
+                client
+                    .execute(
+                        "INSERT INTO unmatched_events (account, chat_id, last_seen, count)
                  VALUES ($1, $2, $3, 1)
                  ON CONFLICT (account, chat_id) DO UPDATE SET
                      last_seen = GREATEST(unmatched_events.last_seen, EXCLUDED.last_seen),
                      count = unmatched_events.count + 1",
-                &[&account.0, &chat.0, &seen],
-            )
-            .await?;
-        Ok(())
+                        &[&account.0, &chat.0, &seen],
+                    )
+                    .await?;
+                Ok(())
+            })
+            .await
     }
 
     pub async fn unmatched(&self, account: &AccountId, limit: u32) -> Result<Vec<UnmatchedRow>> {
-        let client = self.pool.get().await?;
-        let rows = client
-            .query(
-                "SELECT chat_id, last_seen, count FROM unmatched_events
+        self.connections
+            .call(async |client| {
+                let rows = client
+                    .query(
+                        "SELECT chat_id, last_seen, count FROM unmatched_events
                  WHERE account = $1
                  ORDER BY last_seen DESC, chat_id
                  LIMIT $2",
-                &[&account.0, &i64::from(limit)],
-            )
-            .await?;
-        rows.iter()
-            .map(|row| {
-                Ok(UnmatchedRow {
-                    chat: ChatId(row.get("chat_id")),
-                    last_seen: from_system_time(row.get("last_seen"))?,
-                    count: u64::try_from(row.get::<_, i64>("count"))
-                        .map_err(|_| StoreError::InvalidValue("unmatched count"))?,
-                })
+                        &[&account.0, &i64::from(limit)],
+                    )
+                    .await?;
+                rows.iter()
+                    .map(|row| {
+                        Ok(UnmatchedRow {
+                            chat: ChatId(row.get("chat_id")),
+                            last_seen: from_system_time(row.get("last_seen"))?,
+                            count: u64::try_from(row.get::<_, i64>("count"))
+                                .map_err(|_| StoreError::InvalidValue("unmatched count"))?,
+                        })
+                    })
+                    .collect()
             })
-            .collect()
+            .await
     }
 
     fn account_from(&self, row: &Row) -> Result<Account> {

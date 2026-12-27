@@ -204,9 +204,23 @@ still queued for delivery are lost.
 | A body still arriving after 30 s | | 408 |
 | One answer from WuzAPI | 64 MiB | 502 `COMMAND_ERROR_CODE_PROVIDER_ERROR` |
 | Events waiting for one bot | 256 events or 32 MiB of raw bodies | The oldest are dropped. |
+| Delivery log rows and unmatched counts waiting for the database | 4096 | New ones are discarded. |
 
 WuzAPI carries media as base64 inside JSON, so media above about 48 MiB can be neither sent nor
 downloaded.
+
+### When Postgres stops answering
+
+Events are still delivered and commands still sent. They use the configuration the router already
+holds, not the database.
+
+The delivery log and the unmatched chats are written apart from the deliveries. Up to 4096 rows wait
+for the database. Past that, new rows are discarded, and the router's log says how many at most once
+a minute. A row that fails to be written is not tried again.
+
+A database call gives up after 10 s, so admin pages show an error instead of waiting. At startup the
+router waits up to 60 s for its tables to be created, and the same wait covers a second router that
+is creating them. Once the database answers again, everything works without a restart.
 
 ## First steps in the admin page
 
@@ -215,7 +229,9 @@ them.
 
 A change applies at once. If the router saves it and then cannot apply it, for example because the
 database went away in between, it tries again every 5 s until that works. Meanwhile **Activity** says
-that a saved change is not applied yet.
+that a change may not be applied yet. If the database does not answer a change, the router cannot
+tell whether it was saved. The page says so, and the router reloads what the database holds as soon
+as it answers again.
 
 ### 1. The account
 
