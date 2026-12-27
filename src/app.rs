@@ -7,7 +7,9 @@ use std::time::Duration;
 use anyhow::Context;
 use axum::Router;
 use axum::routing::{get, post};
+use axum::serve::ListenerExt;
 use jiff::{SignedDuration, Timestamp};
+use socket2::SockRef;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{Notify, oneshot};
@@ -41,10 +43,24 @@ const WUZAPI_LIMITS: Limits = Limits {
     media: Duration::from_secs(30),
     answer_bytes: 64 * 1024 * 1024,
 };
-const SHUTDOWN_DRAIN_LIMIT: Duration = Duration::from_secs(20);
 const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
 const WEBHOOK_BODY_LIMIT: u32 = 32 * 1024 * 1024;
 const API_BODY_LIMIT: u32 = 64 * 1024 * 1024;
+
+#[derive(Clone, Copy)]
+pub struct ConnectionLimits {
+    pub drain: Duration,
+    pub unread: Duration,
+}
+
+impl Default for ConnectionLimits {
+    fn default() -> Self {
+        Self {
+            drain: Duration::from_secs(20),
+            unread: Duration::from_secs(60),
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct DownloadSettings {
@@ -368,7 +384,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .with_context(|| format!("bind {}", config.listen_addr))?;
     tracing::info!(listen_addr = %config.listen_addr, "listening");
     let app = router(state.clone(), config.admin_password_hash);
-    let served = serve(listener, app, shutdown, SHUTDOWN_DRAIN_LIMIT)
+    let served = serve(listener, app, shutdown, ConnectionLimits::default())
         .await
         .context("serve");
     let store = state.store();
@@ -383,17 +399,22 @@ pub async fn serve(
     listener: TcpListener,
     app: Router,
     shutdown: impl Future<Output = ()> + Send + 'static,
-    drain_limit: Duration,
+    limits: ConnectionLimits,
 ) -> std::io::Result<()> {
     let (stopping, stopped) = oneshot::channel();
     let signalled = async move {
         shutdown.await;
         let _ = stopping.send(());
     };
+    let listener = listener.tap_io(move |stream| {
+        if let Err(error) = SockRef::from(&*stream).set_tcp_user_timeout(Some(limits.unread)) {
+            tracing::warn!(%error, "could not limit how long an answer may stay unread");
+        }
+    });
     let serving = axum::serve(listener, app).with_graceful_shutdown(signalled);
     let overdue = async {
         match stopped.await {
-            Ok(()) => sleep(drain_limit).await,
+            Ok(()) => sleep(limits.drain).await,
             Err(_) => pending().await,
         }
     };

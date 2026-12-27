@@ -24,8 +24,8 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::sync::{Semaphore, oneshot};
-use tokio::time::{Instant, timeout};
-use zaporteiro::app::{DownloadSettings, serve};
+use tokio::time::{Instant, sleep, timeout};
+use zaporteiro::app::{ConnectionLimits, DownloadSettings, serve};
 use zaporteiro::model::{AccountId, BotId};
 use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::rules::{RawOperation, RawPermission};
@@ -41,6 +41,7 @@ const MEDIA_LIMIT: u64 = 48 * 1024 * 1024;
 const DOWNLOAD_BODY_LIMIT: usize = 64 * 1024;
 const LARGE: usize = 16 * 1024 * 1024;
 const IDLE: Duration = Duration::from_secs(1);
+const UNREAD_CONNECTION: Duration = Duration::from_secs(4);
 const NEVER_IN_A_TEST: Duration = Duration::from_secs(600);
 
 fn downloaded(length: usize) -> (StatusCode, String) {
@@ -164,7 +165,11 @@ async fn permit(h: &Harness) {
 async fn listening(app: Router) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(serve(listener, app, std::future::pending(), BOUND));
+    let limits = ConnectionLimits {
+        drain: BOUND,
+        ..ConnectionLimits::default()
+    };
+    tokio::spawn(serve(listener, app, std::future::pending(), limits));
     address
 }
 
@@ -533,7 +538,11 @@ async fn shutting_down_does_not_wait_for_a_client_that_never_reads() {
         let _ = stopped.await;
     };
     let app = downloads.h.app.clone();
-    let served = tokio::spawn(serve(listener, app, shutdown, Duration::from_secs(1)));
+    let limits = ConnectionLimits {
+        drain: Duration::from_secs(1),
+        ..ConnectionLimits::default()
+    };
+    let served = tokio::spawn(serve(listener, app, shutdown, limits));
     let _stalled = unread_download(address).await;
     downloads.called().await;
 
@@ -599,4 +608,66 @@ async fn a_download_body_over_64_kib_is_413() {
         let (status, answer) = sent(server, path, &body).await.answer().await;
         assert_eq!(status, 200, "{answer}");
     }
+}
+
+const SEND_TEXT: &str = "/v1/accounts/main/raw/chat/send/text";
+
+async fn answering_at_length() -> Option<(Downloads, SocketAddr, String)> {
+    let large = |_: &str, _: &str| downloaded(LARGE);
+    let downloads = Downloads::start(large, NEVER_IN_A_TEST).await?;
+    let operations = [RawOperation("POST /chat/send/text".to_owned())];
+    downloads
+        .h
+        .store
+        .set_raw_permission(&RawPermission {
+            bot: BotId("alpha".to_owned()),
+            account: AccountId("main".to_owned()),
+            operations: operations.into_iter().collect(),
+        })
+        .await
+        .unwrap();
+    downloads.h.reload().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let limits = ConnectionLimits {
+        unread: UNREAD_CONNECTION,
+        ..ConnectionLimits::default()
+    };
+    let app = downloads.h.app.clone();
+    tokio::spawn(serve(listener, app, std::future::pending(), limits));
+    let body = json!({"Phone": GROUP, "Body": "hello there"}).to_string();
+    Some((downloads, address, body))
+}
+
+#[tokio::test]
+async fn a_connection_that_leaves_an_answer_unread_is_closed() {
+    let Some((_downloads, address, body)) = answering_at_length().await else {
+        return;
+    };
+    let client = Unread::post(address, SEND_TEXT, &body).await;
+    sleep(3 * UNREAD_CONNECTION).await;
+
+    let answer = client.answer().await;
+
+    assert!(answer.head.starts_with("HTTP/1.1 200 "), "{}", answer.head);
+    assert!(
+        answer.body.len() < answer.declared,
+        "{} of {} bytes",
+        answer.body.len(),
+        answer.declared
+    );
+}
+
+#[tokio::test]
+async fn a_connection_that_reads_slowly_is_kept() {
+    let Some((_downloads, address, body)) = answering_at_length().await else {
+        return;
+    };
+    let client = Unread::post(address, SEND_TEXT, &body).await;
+    let started = Instant::now();
+
+    let answer = client.read_every(Duration::from_millis(250)).await;
+
+    assert!(started.elapsed() > UNREAD_CONNECTION);
+    assert_eq!(answer.body.len(), answer.declared);
 }

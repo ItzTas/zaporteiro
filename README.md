@@ -197,7 +197,8 @@ the first, so a router that stays away longer loses those events for good.
   peak of a test with large bodies, full queues, two bots that never answer and two downloads of 48
   MiB at once. Each further such bot can hold 32 MiB more. The stack file sets `mem_limit: 896m`.
   Downloads are limited to two at once. Other answers from WuzAPI, such as a long contact list, are
-  not limited in number and stay in memory until the bot has read them.
+  not limited in number. Each stays in memory until the bot has read it or the router has closed the
+  connection, which it does when the bot takes nothing for 60 s.
 
 ### Size limits
 
@@ -212,6 +213,7 @@ the first, so a router that stays away longer loses those events for good.
 | Media downloads at once | 2 | Other downloads wait for their turn. |
 | Media in one download | 48 MiB | 422 `COMMAND_ERROR_CODE_INVALID`, and WuzAPI is not called. |
 | A download answer the bot stops reading | 30 s | The connection breaks before the answer is whole. |
+| Any answer the bot stops reading | 60 s | The connection is closed. |
 | Events waiting for one bot | 256 events or 32 MiB of raw bodies | The oldest are dropped. |
 | Delivery log rows and unmatched counts waiting for the database | 4096 | New ones are discarded. |
 
@@ -234,7 +236,8 @@ A bot has to keep reading its download answer. After 30 s in which it takes none
 frees the answer's memory and its turn. A bot that reads 50 KiB a second or more keeps the answer.
 One that reads much more slowly can count as not reading, because the router sees progress only when
 the system's send buffer has drained far enough. A bot that reads again later gets fewer bytes than
-`content-length` says, and then the connection closes.
+`content-length` says, and then the connection closes. A bot that takes nothing for 60 s finds the
+connection closed already, as with any other answer.
 
 ### When Postgres stops answering
 
