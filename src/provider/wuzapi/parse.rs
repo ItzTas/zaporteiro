@@ -692,7 +692,7 @@ mod tests {
     use super::*;
     use crate::crypto;
     use crate::provider::Provider;
-    use crate::provider::wuzapi::{Timeouts, WuzApi};
+    use crate::provider::wuzapi::{Limits, WuzApi};
     use crate::secret::Secret;
 
     const SECRET: &str = "fixture-secret";
@@ -750,11 +750,12 @@ mod tests {
     }
 
     fn wuzapi() -> WuzApi {
-        let timeouts = Timeouts {
+        let limits = Limits {
             command: Duration::from_secs(10),
             media: Duration::from_secs(30),
+            answer_bytes: 64 * 1024 * 1024,
         };
-        WuzApi::new(reqwest::Client::new(), timeouts)
+        WuzApi::new(reqwest::Client::new(), limits)
     }
 
     async fn deliver(headers: &HeaderMap, body: &str) -> Result<Vec<Envelope>, WebhookError> {

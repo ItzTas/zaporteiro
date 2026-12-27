@@ -11,7 +11,7 @@ mod log_capture;
 #[path = "support/raw_client.rs"]
 mod raw_client;
 
-use std::future::pending;
+use std::future::{pending, ready};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,13 +23,13 @@ use tokio::time::timeout;
 use tower::ServiceExt;
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{AccountId, BotId};
-use zaporteiro::provider::wuzapi::Timeouts;
+use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission};
 
 use fixtures::{
     GROUP, LID, OTHER_GROUP, OTHER_PHONE, PHONE, TOKEN, failing, group, refusing, success, wuzapi,
 };
-use harness::{Answer, BOUND, Harness, TIMEOUTS};
+use harness::{Answer, BOUND, Harness, LIMITS};
 use log_capture::{capture_logs, logged};
 use raw_client::{Client, Server};
 
@@ -795,7 +795,16 @@ async fn raw_call_to_a_silent_wuzapi_is_502_after_the_timeout_of_its_operation()
 
     for (command, media, path) in cases {
         let never = |_: &str, _: &str| pending();
-        let Some(mut h) = Harness::serving(never, Timeouts { command, media }).await else {
+        let Some(mut h) = Harness::serving(
+            never,
+            Limits {
+                command,
+                media,
+                ..LIMITS
+            },
+        )
+        .await
+        else {
             return;
         };
         h.grant(GROUP).await;
@@ -929,7 +938,7 @@ async fn a_raw_call_holds_the_budget_until_wuzapi_answers() {
             answer
         }
     };
-    let Some(h) = Harness::serving(respond, TIMEOUTS).await else {
+    let Some(h) = Harness::serving(respond, LIMITS).await else {
         return;
     };
     h.grant(GROUP).await;
@@ -950,4 +959,29 @@ async fn a_raw_call_holds_the_budget_until_wuzapi_answers() {
 
     assert_eq!(first.answer().await.0, 200);
     second.admitted().await;
+}
+
+#[tokio::test]
+async fn raw_answer_over_the_limit_is_502() {
+    let limits = Limits {
+        answer_bytes: 64,
+        ..LIMITS
+    };
+    let long = |_: &str, _: &str| ready(success(json!({"Id": "x".repeat(64)})));
+    let Some(mut h) = Harness::serving(long, limits).await else {
+        return;
+    };
+    h.grant(GROUP).await;
+    h.permit(&[SEND_TEXT]).await;
+    let body = json!({"Phone": GROUP, "Body": "hello there"}).to_string();
+
+    let answer = h.raw_post("/chat/send/text", &body).await;
+
+    assert_eq!(answer.status, StatusCode::BAD_GATEWAY, "{}", answer.body);
+    assert_eq!(answer.json()["code"], "COMMAND_ERROR_CODE_PROVIDER_ERROR");
+    assert_eq!(
+        answer.json()["message"],
+        "the provider call failed: response too large"
+    );
+    h.posted("/chat/send/text");
 }

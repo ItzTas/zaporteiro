@@ -26,7 +26,7 @@ use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
 use zaporteiro::provider::Providers;
-use zaporteiro::provider::wuzapi::Timeouts;
+use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::rules::{ChatMatcher, Conditions};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::{NewRoute, Store};
@@ -38,9 +38,10 @@ use fake_wuzapi::{fixture_body, signed_webhook, webhook};
 use raw_client::{Client, Server};
 
 const BOUND: Duration = Duration::from_secs(10);
-const TIMEOUTS: Timeouts = Timeouts {
+const LIMITS: Limits = Limits {
     command: BOUND,
     media: BOUND,
+    answer_bytes: 64 * 1024 * 1024,
 };
 const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(60);
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
@@ -107,7 +108,7 @@ impl Harness {
         let state = AppState::new(
             store.clone(),
             dispatcher,
-            Providers::new(reqwest::Client::new(), TIMEOUTS),
+            Providers::new(reqwest::Client::new(), LIMITS),
             clock,
         );
         Some(Self {

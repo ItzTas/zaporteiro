@@ -14,7 +14,7 @@ use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
 use crate::rules::RawOperation;
 
-use self::wuzapi::{Timeouts, WuzApi};
+use self::wuzapi::{Limits, WuzApi};
 
 pub use self::wuzapi::RawCall;
 
@@ -38,6 +38,8 @@ pub enum ProviderError {
     Status(u16),
     #[error("invalid response")]
     InvalidResponse,
+    #[error("response too large")]
+    TooLarge,
     #[error("invalid base URL")]
     InvalidBaseUrl,
 }
@@ -351,9 +353,9 @@ pub struct Providers {
 }
 
 impl Providers {
-    pub fn new(client: Client, timeouts: Timeouts) -> Self {
+    pub fn new(client: Client, limits: Limits) -> Self {
         Self {
-            wuzapi: AnyProvider::WuzApi(WuzApi::new(client, timeouts)),
+            wuzapi: AnyProvider::WuzApi(WuzApi::new(client, limits)),
             #[cfg(test)]
             test: AnyProvider::Test(TestProvider::new(Capabilities::default())),
         }
@@ -374,14 +376,15 @@ mod tests {
 
     use super::*;
 
-    const TIMEOUTS: Timeouts = Timeouts {
+    const LIMITS: Limits = Limits {
         command: Duration::from_secs(10),
         media: Duration::from_secs(30),
+        answer_bytes: 64 * 1024 * 1024,
     };
 
     #[test]
     fn for_kind_returns_the_provider_of_that_kind() {
-        let providers = Providers::new(Client::new(), TIMEOUTS);
+        let providers = Providers::new(Client::new(), LIMITS);
         for kind in [ProviderKind::WuzApi, ProviderKind::Test] {
             assert_eq!(providers.for_kind(kind).kind(), kind);
         }
@@ -397,10 +400,10 @@ mod tests {
         let provider = AnyProvider::Test(TestProvider::new(capabilities));
         assert_eq!(provider.capabilities(), capabilities);
         assert_eq!(
-            Providers::new(Client::new(), TIMEOUTS)
+            Providers::new(Client::new(), LIMITS)
                 .for_kind(ProviderKind::WuzApi)
                 .capabilities(),
-            WuzApi::new(Client::new(), TIMEOUTS).capabilities()
+            WuzApi::new(Client::new(), LIMITS).capabilities()
         );
     }
 }

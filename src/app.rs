@@ -23,7 +23,7 @@ use crate::inbound::{self, ConflictLimiter};
 use crate::model::{Account, AccountId, Bot, BotId};
 use crate::outbound;
 use crate::provider::Providers;
-use crate::provider::wuzapi::Timeouts;
+use crate::provider::wuzapi::Limits;
 use crate::rules::RuleSet;
 use crate::secret::Secret;
 use crate::store::{Routing, Store, StoreError};
@@ -31,9 +31,10 @@ use crate::timestamp::{Clock, system_clock};
 
 const LOG_TRIM_INTERVAL: Duration = Duration::from_secs(3600);
 const DELIVERY_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
-const WUZAPI_TIMEOUTS: Timeouts = Timeouts {
+const WUZAPI_LIMITS: Limits = Limits {
     command: Duration::from_secs(10),
     media: Duration::from_secs(30),
+    answer_bytes: 64 * 1024 * 1024,
 };
 const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
 const WEBHOOK_BODY_LIMIT: u32 = 32 * 1024 * 1024;
@@ -257,7 +258,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let state = AppState::new(
         store,
         dispatcher,
-        Providers::new(client, WUZAPI_TIMEOUTS),
+        Providers::new(client, WUZAPI_LIMITS),
         clock,
     );
     state

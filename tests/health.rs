@@ -12,15 +12,16 @@ use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::provider::Providers;
-use zaporteiro::provider::wuzapi::Timeouts;
+use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::secret::Secret;
 use zaporteiro::timestamp::system_clock;
 
 use db::TestDb;
 
-const TIMEOUTS: Timeouts = Timeouts {
+const LIMITS: Limits = Limits {
     command: Duration::from_secs(10),
     media: Duration::from_secs(30),
+    answer_bytes: 64 * 1024 * 1024,
 };
 
 #[tokio::test]
@@ -42,7 +43,7 @@ async fn healthz_answers_ok() {
     let state = AppState::new(
         store,
         dispatcher,
-        Providers::new(reqwest::Client::new(), TIMEOUTS),
+        Providers::new(reqwest::Client::new(), LIMITS),
         clock,
     );
     let request = Request::get("/healthz").body(Body::empty()).unwrap();

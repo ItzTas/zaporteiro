@@ -16,7 +16,7 @@ use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::model::{Account, AccountId, Bot, BotId, ChatId, Format, ProviderKind};
 use zaporteiro::provider::Providers;
-use zaporteiro::provider::wuzapi::Timeouts;
+use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::rules::{ChatMatcher, SendGrant};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::Store;
@@ -26,9 +26,10 @@ use crate::db::TestDb;
 use crate::fake_wuzapi_server::FakeWuzApiServer;
 
 pub const BOUND: Duration = Duration::from_secs(10);
-pub const TIMEOUTS: Timeouts = Timeouts {
+pub const LIMITS: Limits = Limits {
     command: BOUND,
     media: BOUND,
+    answer_bytes: 64 * 1024 * 1024,
 };
 
 pub type Answer = fn(&str, &str) -> (StatusCode, String);
@@ -69,12 +70,12 @@ impl Harness {
         let respond = move |path: &str, body: &str| -> Ready<(StatusCode, String)> {
             ready(answer(path, body))
         };
-        Self::serving(respond, TIMEOUTS).await
+        Self::serving(respond, LIMITS).await
     }
 
     pub async fn serving<A>(
         respond: impl Fn(&str, &str) -> A + Send + Sync + 'static,
-        timeouts: Timeouts,
+        limits: Limits,
     ) -> Option<Self>
     where
         A: Future<Output = (StatusCode, String)> + Send + 'static,
@@ -97,7 +98,7 @@ impl Harness {
         let state = AppState::new(
             store.clone(),
             dispatcher,
-            Providers::new(reqwest::Client::new(), timeouts),
+            Providers::new(reqwest::Client::new(), limits),
             clock,
         );
         let app = router(state.clone(), Secret::new(String::new()));

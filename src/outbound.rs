@@ -265,7 +265,7 @@ mod tests {
     use super::*;
     use crate::model::ProviderKind;
     use crate::provider::AnyProvider;
-    use crate::provider::wuzapi::Timeouts;
+    use crate::provider::wuzapi::Limits;
     use crate::rules::{ChatMatcher, SendGrant};
     use crate::secret::Secret;
 
@@ -273,11 +273,12 @@ mod tests {
     const PERSON: &str = "5500000000000@s.whatsapp.net";
 
     fn providers() -> Providers {
-        let timeouts = Timeouts {
+        let limits = Limits {
             command: Duration::from_secs(10),
             media: Duration::from_secs(30),
+            answer_bytes: 64 * 1024 * 1024,
         };
-        Providers::new(reqwest::Client::new(), timeouts)
+        Providers::new(reqwest::Client::new(), limits)
     }
 
     fn group() -> Option<v1::Chat> {

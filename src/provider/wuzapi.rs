@@ -1,3 +1,4 @@
+mod answer;
 mod commands;
 mod media_ref;
 mod parse;
@@ -30,14 +31,15 @@ const SIGNATURE_HEADER: &str = "x-hmac-signature";
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy)]
-pub struct Timeouts {
+pub struct Limits {
     pub command: Duration,
     pub media: Duration,
+    pub answer_bytes: usize,
 }
 
 pub struct WuzApi {
     client: Client,
-    timeouts: Timeouts,
+    limits: Limits,
 }
 
 #[derive(Deserialize)]
@@ -58,8 +60,8 @@ struct SessionData {
 }
 
 impl WuzApi {
-    pub fn new(client: Client, timeouts: Timeouts) -> Self {
-        Self { client, timeouts }
+    pub fn new(client: Client, limits: Limits) -> Self {
+        Self { client, limits }
     }
 
     async fn send(
@@ -87,7 +89,7 @@ impl WuzApi {
         if !status.is_success() {
             return Err(ProviderError::Status(status.as_u16()));
         }
-        let body = response.bytes().await.map_err(transport_error)?;
+        let body = answer::read(response, self.limits.answer_bytes).await?;
         serde_json::from_slice::<Answer<T>>(&body)
             .map(|answer| answer.data)
             .map_err(|_| ProviderError::InvalidResponse)
@@ -224,7 +226,7 @@ impl Provider for WuzApi {
 
     async fn connection(&self, account: &Account) -> Result<Connection, ProviderError> {
         let request = self.client.get(endpoint(account, &["session", "status"])?);
-        let data: SessionData = self.call(account, request, self.timeouts.command).await?;
+        let data: SessionData = self.call(account, request, self.limits.command).await?;
         Ok(Connection {
             connected: data.connected,
             logged_in: data.logged_in,
@@ -257,13 +259,13 @@ impl Provider for WuzApi {
             request = request.header(CONTENT_TYPE, "application/json").body(body);
         }
         let timeout = match call.is_media() {
-            true => self.timeouts.media,
-            false => self.timeouts.command,
+            true => self.limits.media,
+            false => self.limits.command,
         };
         let response = self.send(account, request, timeout).await?;
         let status = response.status();
         let content_type = response.headers().get(CONTENT_TYPE).cloned();
-        let body = response.bytes().await.map_err(transport_error)?;
+        let body = answer::read(response, self.limits.answer_bytes).await?;
         Ok(RawAnswer {
             status,
             content_type,

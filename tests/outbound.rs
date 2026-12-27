@@ -11,7 +11,7 @@ mod log_capture;
 #[path = "support/raw_client.rs"]
 mod raw_client;
 
-use std::future::pending;
+use std::future::{pending, ready};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,13 +26,13 @@ use tokio::time::{Instant, timeout};
 use tower::ServiceExt;
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{Account, AccountId};
-use zaporteiro::provider::wuzapi::Timeouts;
+use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::rules::ChatMatcher;
 
 use fixtures::{
     GROUP, LID, OTHER_GROUP, OTHER_PHONE, PHONE, TOKEN, failing, refusing, success, wuzapi,
 };
-use harness::{Answer, BOUND, Harness, TIMEOUTS, account, bot};
+use harness::{Answer, BOUND, Harness, LIMITS, account, bot};
 use log_capture::{capture_logs, logged};
 use raw_client::{Client, Server};
 
@@ -1035,9 +1035,13 @@ async fn wuzapi_that_never_answers_is_502_with_the_timeout_class() {
     ];
 
     for (command, media, body, path) in cases {
-        let timeouts = Timeouts { command, media };
+        let limits = Limits {
+            command,
+            media,
+            ..LIMITS
+        };
         let never = |_: &str, _: &str| pending();
-        let Some(mut h) = Harness::serving(never, timeouts).await else {
+        let Some(mut h) = Harness::serving(never, limits).await else {
             return;
         };
         h.grant(GROUP).await;
@@ -1124,7 +1128,7 @@ async fn holding_provider() -> Option<(Harness, Server, Arc<Semaphore>)> {
             answer
         }
     };
-    let h = Harness::serving(respond, TIMEOUTS).await?;
+    let h = Harness::serving(respond, LIMITS).await?;
     h.grant(GROUP).await;
     h.reload().await;
     let server = Server::start(h.app.clone()).await;
@@ -1230,4 +1234,28 @@ async fn stalled_command_body_is_408_with_the_error_and_frees_the_budget() {
     assert_eq!(error["code"], "COMMAND_ERROR_CODE_INVALID");
     assert_eq!(error["message"], "the request body could not be read");
     second.admitted().await;
+}
+
+#[tokio::test]
+async fn command_answer_over_the_limit_is_502() {
+    let limits = Limits {
+        answer_bytes: 64,
+        ..LIMITS
+    };
+    let long = |_: &str, _: &str| ready(success(json!({"Id": "x".repeat(64)})));
+    let Some(mut h) = Harness::serving(long, limits).await else {
+        return;
+    };
+    h.grant(GROUP).await;
+    h.reload().await;
+
+    let (status, answer) = h.send("main", send_text(GROUP)).await;
+
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{answer}");
+    assert_eq!(answer["code"], "COMMAND_ERROR_CODE_PROVIDER_ERROR");
+    assert_eq!(
+        answer["message"],
+        "the provider call failed: response too large"
+    );
+    h.posted("/chat/send/text");
 }

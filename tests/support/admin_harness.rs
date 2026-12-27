@@ -14,7 +14,7 @@ use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::model::DeliveryTarget;
 use zaporteiro::provider::Providers;
-use zaporteiro::provider::wuzapi::Timeouts;
+use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::secret::Secret;
 use zaporteiro::store::Store;
 use zaporteiro::timestamp::Clock;
@@ -23,9 +23,10 @@ use crate::db::TestDb;
 use crate::log_capture::capture_logs;
 
 pub const BOUND: Duration = Duration::from_secs(10);
-const TIMEOUTS: Timeouts = Timeouts {
+const LIMITS: Limits = Limits {
     command: BOUND,
     media: BOUND,
+    answer_bytes: 64 * 1024 * 1024,
 };
 pub const PASSWORD: &str = "example-admin-password";
 const PASSWORD_HASH: &str =
@@ -85,7 +86,7 @@ impl Harness {
         let state = AppState::new(
             store.clone(),
             dispatcher,
-            Providers::new(reqwest::Client::new(), TIMEOUTS),
+            Providers::new(reqwest::Client::new(), LIMITS),
             clock,
         );
         let app = router(state.clone(), Secret::new(PASSWORD_HASH.to_owned()));
