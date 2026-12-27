@@ -4,11 +4,12 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 
 use crate::app::AppState;
-use crate::model::{Account, AccountId, BotId};
+use crate::model::{AccountId, BotId};
 use crate::provider::{Provider, RawAnswer, RawCall, RawTarget};
 use crate::rules::RawOperation;
 
-use super::{Caller, Refusal, read_body};
+use super::caller::Caller;
+use super::{Refusal, read_body};
 
 pub(crate) async fn pass_through(
     caller: Caller,
@@ -17,34 +18,36 @@ pub(crate) async fn pass_through(
 ) -> Result<Response, Refusal> {
     let mut segments = request.uri().path().splitn(6, '/').skip(3);
     let account = AccountId(segments.next().unwrap_or_default().to_owned());
-    let account = caller.account(&account)?;
+    let provider = caller.check_on_arrival(&account, None)?;
     let path = segments.nth(1).unwrap_or_default();
     let call = state
         .providers()
-        .for_kind(account.provider)
+        .for_kind(provider)
         .raw_call(request.method(), path);
     let operation = call.as_ref().map(RawCall::operation);
-    let passed = forward(&state, &caller, account, call, request).await;
-    log_call(&caller.bot, &account.id, operation.as_ref(), &passed);
+    let passed = forward(&state, &caller, &account, call, request).await;
+    log_call(caller.bot(), &account, operation.as_ref(), &passed);
     passed.map(respond)
 }
 
 async fn forward(
     state: &AppState,
     caller: &Caller,
-    account: &Account,
+    account: &AccountId,
     call: Option<RawCall>,
     request: Request,
 ) -> Result<RawAnswer, Refusal> {
-    let (rules, bot) = (caller.snapshot.rules(), &caller.bot);
-    let call = call
-        .filter(|call| rules.may_call_raw(bot, &account.id, &call.operation()))
-        .ok_or(Refusal::NotPermitted)?;
+    let call = call.ok_or(Refusal::NotPermitted)?;
+    let operation = call.operation();
+    caller.check_on_arrival(account, Some(&operation))?;
     let query = request.uri().query().map(str::to_owned);
     let (body, _reservation) = read_body(state.api_bodies(), request).await?;
     let target = call
         .target(query.as_deref(), &body)
         .map_err(Refusal::Invalid)?;
+    let snapshot = state.snapshot();
+    let account = caller.check(&snapshot, account, Some(&operation))?;
+    let (rules, bot) = (snapshot.rules(), caller.bot());
     let granted = match &target {
         RawTarget::Chat(chat) => state.identities().view(&account.id, |lids| {
             rules.may_send(bot, &account.id, chat, lids)

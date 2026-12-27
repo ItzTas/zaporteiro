@@ -12,6 +12,8 @@ mod held_provider;
 mod log_capture;
 #[path = "support/raw_client.rs"]
 mod raw_client;
+#[path = "support/revocations.rs"]
+mod revocations;
 
 use std::future::{pending, ready};
 use std::sync::Arc;
@@ -1128,6 +1130,97 @@ async fn command_client(server: Server, length: Option<usize>) -> Client {
     let authorization = format!("Bearer {TOKEN}");
     let headers = [("authorization", authorization.as_str())];
     server.post(COMMANDS, &headers, length).await
+}
+
+async fn command_waiting_for_its_body() -> Option<(Harness, Client)> {
+    let h = Harness::granted().await?;
+    let server = Server::start(h.app.clone()).await;
+    let mut client = command_client(server, None).await;
+    client.admitted().await;
+    Some((h, client))
+}
+
+async fn refused_once_its_body_arrives(
+    (mut h, mut client): (Harness, Client),
+    status: u16,
+    code: &str,
+) {
+    h.reload().await;
+
+    client.finish(&send_text(GROUP).to_string()).await;
+
+    let (actual, body) = client.answer().await;
+    assert_eq!(actual, status, "{body}");
+    let error: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(error["code"], code);
+    h.saw_nothing();
+}
+
+#[tokio::test]
+async fn a_bot_disabled_while_its_command_arrives_is_401() {
+    let Some((h, client)) = command_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.disable_bot().await;
+
+    let code = "COMMAND_ERROR_CODE_UNAUTHENTICATED";
+    refused_once_its_body_arrives((h, client), 401, code).await;
+}
+
+#[tokio::test]
+async fn a_token_rotated_while_its_command_arrives_is_401() {
+    let Some((h, client)) = command_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.rotate_token().await;
+
+    let code = "COMMAND_ERROR_CODE_UNAUTHENTICATED";
+    refused_once_its_body_arrives((h, client), 401, code).await;
+}
+
+#[tokio::test]
+async fn a_grant_removed_while_its_command_arrives_is_403() {
+    let Some((h, client)) = command_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.remove_grant(GROUP).await;
+
+    let code = "COMMAND_ERROR_CODE_NOT_GRANTED";
+    refused_once_its_body_arrives((h, client), 403, code).await;
+}
+
+#[tokio::test]
+async fn an_account_disabled_while_its_command_arrives_is_404() {
+    let Some((h, client)) = command_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.disable_account().await;
+
+    let code = "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT";
+    refused_once_its_body_arrives((h, client), 404, code).await;
+}
+
+#[tokio::test]
+async fn a_command_logs_the_bot_when_it_is_refused_after_its_body() {
+    capture_logs();
+    let Some((h, client)) = command_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.disable_bot().await;
+    let code = "COMMAND_ERROR_CODE_UNAUTHENTICATED";
+    refused_once_its_body_arrives((h, client), 401, code).await;
+
+    let logs = logged();
+    let line = logs
+        .lines()
+        .find(|line| line.contains("command refused"))
+        .unwrap_or_else(|| panic!("no refusal in {logs}"));
+    assert!(line.contains("bot=alpha"), "{line}");
 }
 
 #[tokio::test]

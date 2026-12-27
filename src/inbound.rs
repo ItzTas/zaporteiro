@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::app::{AppState, Snapshot};
 use crate::envelope::Envelope;
-use crate::model::{Account, AccountId, BotId};
+use crate::model::{AccountId, BotId};
 use crate::provider::{Provider, WebhookError};
 
 const CONFLICT_WARNING_INTERVAL: SignedDuration = SignedDuration::from_hours(1);
@@ -35,7 +35,7 @@ pub(crate) async fn webhook(
     headers: HeaderMap,
     request: Request,
 ) -> StatusCode {
-    if enabled_account(&state.snapshot(), &account_id).is_none() {
+    if state.snapshot().enabled_account(&account_id).is_none() {
         return StatusCode::NOT_FOUND;
     }
     let (body, _reservation) = match state.webhook_bodies().read(request).await {
@@ -47,7 +47,7 @@ pub(crate) async fn webhook(
         }
     };
     let snapshot = state.snapshot();
-    let Some(account) = enabled_account(&snapshot, &account_id) else {
+    let Some(account) = snapshot.enabled_account(&account_id) else {
         return StatusCode::NOT_FOUND;
     };
     let received_at = state.now();
@@ -73,10 +73,6 @@ pub(crate) async fn webhook(
         route(&state, &snapshot, Arc::new(envelope));
     }
     StatusCode::OK
-}
-
-fn enabled_account<'a>(snapshot: &'a Snapshot, id: &AccountId) -> Option<&'a Account> {
-    snapshot.account(id).filter(|account| account.enabled)
 }
 
 fn route(state: &AppState, snapshot: &Snapshot, envelope: Arc<Envelope>) {

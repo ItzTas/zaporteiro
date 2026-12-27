@@ -1,27 +1,25 @@
-use std::sync::Arc;
-
 use axum::body::Bytes;
-use axum::extract::{FromRequestParts, Path, Request, State};
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
-use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{Path, Request, State};
+use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use tokio::sync::OwnedSemaphorePermit;
 
-use crate::app::{AppState, Snapshot};
+use crate::app::AppState;
 use crate::body_budget::BodyBudget;
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
 use crate::contract::v1::{self, CommandErrorCode, MediaKind};
-use crate::crypto;
 use crate::identity::Directory;
 use crate::model::{Account, AccountId, BotId, ChatId};
 use crate::provider::{Capabilities, ExecuteError, Provider, ProviderError, Providers};
 use crate::rules::RuleSet;
 
+use self::caller::Caller;
 use self::validate::Access;
 
+mod caller;
 pub(crate) mod raw;
 mod validate;
 
@@ -86,66 +84,28 @@ impl IntoResponse for Refusal {
     }
 }
 
-pub(crate) struct Caller {
-    bot: BotId,
-    snapshot: Arc<Snapshot>,
-}
-
-impl Caller {
-    fn account(&self, id: &AccountId) -> Result<&Account, Refusal> {
-        self.snapshot
-            .account(id)
-            .filter(|account| account.enabled)
-            .ok_or(Refusal::UnknownAccount)
-    }
-}
-
-impl FromRequestParts<AppState> for Caller {
-    type Rejection = Refusal;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Refusal> {
-        let snapshot = state.snapshot();
-        let bot = authenticate(&snapshot, &parts.headers).ok_or(Refusal::Unauthenticated)?;
-        Ok(Self { bot, snapshot })
-    }
-}
-
-fn authenticate(snapshot: &Snapshot, headers: &HeaderMap) -> Option<BotId> {
-    let token = headers
-        .get(AUTHORIZATION)?
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")?;
-    let hash = crypto::hash_token(token);
-    snapshot
-        .bots()
-        .filter(|bot| bot.enabled)
-        .fold(None, |found, bot| {
-            match crypto::same_hash(&bot.token_hash, &hash) {
-                true => Some(bot.id.clone()),
-                false => found,
-            }
-        })
-}
-
 pub(crate) async fn command(
     caller: Caller,
     Path(account): Path<AccountId>,
     State(state): State<AppState>,
     request: Request,
 ) -> Result<Response, Refusal> {
-    let account = caller.account(&account)?;
-    let (command, _reservation) = read_command(state.api_bodies(), request, &account.id).await?;
-    let performed = perform(
-        state.providers(),
-        caller.snapshot.rules(),
-        state.identities(),
-        &caller.bot,
-        account,
-        &command,
-    )
+    caller.check_on_arrival(&account, None)?;
+    let (command, _reservation) = read_command(state.api_bodies(), request, &account).await?;
+    let performed = async {
+        let snapshot = state.snapshot();
+        perform(
+            state.providers(),
+            snapshot.rules(),
+            state.identities(),
+            caller.bot(),
+            caller.check(&snapshot, &account, None)?,
+            &command,
+        )
+        .await
+    }
     .await;
-    log_command(&caller.bot, &account.id, &command, performed.as_ref().err());
+    log_command(caller.bot(), &account, &command, performed.as_ref().err());
     let result = v1::CommandResult {
         outcome: Some(performed?),
     };

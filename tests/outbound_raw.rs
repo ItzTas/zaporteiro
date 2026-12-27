@@ -12,6 +12,8 @@ mod held_provider;
 mod log_capture;
 #[path = "support/raw_client.rs"]
 mod raw_client;
+#[path = "support/revocations.rs"]
+mod revocations;
 
 use std::future::{pending, ready};
 use std::time::Duration;
@@ -926,6 +928,92 @@ async fn raw_client(server: Server, path: &str, length: Option<usize>) -> Client
     let headers = [("authorization", authorization.as_str())];
     let target = format!("/v1/accounts/main/raw{path}");
     server.post(&target, &headers, length).await
+}
+
+async fn raw_call_waiting_for_its_body() -> Option<(Harness, Client)> {
+    let h = Harness::permitted(&[SEND_TEXT]).await?;
+    let server = Server::start(h.app.clone()).await;
+    let mut client = raw_client(server, "/chat/send/text", None).await;
+    client.admitted().await;
+    Some((h, client))
+}
+
+async fn raw_refused_once_its_body_arrives(
+    (mut h, mut client): (Harness, Client),
+    status: u16,
+    code: &str,
+) {
+    h.reload().await;
+
+    client
+        .finish(&json!({"Phone": GROUP, "Body": "hello there"}).to_string())
+        .await;
+
+    let (actual, body) = client.answer().await;
+    assert_eq!(actual, status, "{body}");
+    let error: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(error["code"], code);
+    h.saw_nothing();
+}
+
+#[tokio::test]
+async fn a_bot_disabled_while_its_raw_call_arrives_is_401() {
+    let Some((h, client)) = raw_call_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.disable_bot().await;
+
+    let code = "COMMAND_ERROR_CODE_UNAUTHENTICATED";
+    raw_refused_once_its_body_arrives((h, client), 401, code).await;
+}
+
+#[tokio::test]
+async fn a_token_rotated_while_its_raw_call_arrives_is_401() {
+    let Some((h, client)) = raw_call_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.rotate_token().await;
+
+    let code = "COMMAND_ERROR_CODE_UNAUTHENTICATED";
+    raw_refused_once_its_body_arrives((h, client), 401, code).await;
+}
+
+#[tokio::test]
+async fn a_grant_removed_while_its_raw_call_arrives_is_403() {
+    let Some((h, client)) = raw_call_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.remove_grant(GROUP).await;
+
+    let code = "COMMAND_ERROR_CODE_NOT_GRANTED";
+    raw_refused_once_its_body_arrives((h, client), 403, code).await;
+}
+
+#[tokio::test]
+async fn a_permission_removed_while_its_raw_call_arrives_is_403() {
+    let Some((h, client)) = raw_call_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.permit(&[]).await;
+
+    let code = "COMMAND_ERROR_CODE_NOT_GRANTED";
+    raw_refused_once_its_body_arrives((h, client), 403, code).await;
+}
+
+#[tokio::test]
+async fn an_account_disabled_while_its_raw_call_arrives_is_404() {
+    let Some((h, client)) = raw_call_waiting_for_its_body().await else {
+        return;
+    };
+
+    h.disable_account().await;
+
+    let code = "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT";
+    raw_refused_once_its_body_arrives((h, client), 404, code).await;
 }
 
 #[tokio::test]

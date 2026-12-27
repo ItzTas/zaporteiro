@@ -63,6 +63,10 @@ impl Snapshot {
         self.accounts.get(id)
     }
 
+    pub(crate) fn enabled_account(&self, id: &AccountId) -> Option<&Account> {
+        self.account(id).filter(|account| account.enabled)
+    }
+
     pub(crate) fn bot(&self, id: &BotId) -> Option<&Bot> {
         self.bots.get(id)
     }

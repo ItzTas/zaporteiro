@@ -471,6 +471,10 @@ The answer has the same key, with WuzAPI's message id and time:
 
 A body may also have `accountId`, which must then match the path. An unknown field is refused.
 
+The router checks the token, the account, the grant and the raw permission again after the body has
+arrived. A bot that lost any of them in the admin page during an upload is refused, and WuzAPI never
+gets the call.
+
 ### Commands
 
 Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare phone numbers.
