@@ -1,14 +1,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use jiff::{SignedDuration, Timestamp};
 
 use crate::app::{AppState, Snapshot};
 use crate::envelope::Envelope;
-use crate::model::{AccountId, BotId};
+use crate::model::{Account, AccountId, BotId};
 use crate::provider::{Provider, WebhookError};
 
 const CONFLICT_WARNING_INTERVAL: SignedDuration = SignedDuration::from_hours(1);
@@ -34,13 +33,21 @@ pub(crate) async fn webhook(
     State(state): State<AppState>,
     Path(account_id): Path<AccountId>,
     headers: HeaderMap,
-    body: Bytes,
+    request: Request,
 ) -> StatusCode {
+    if enabled_account(&state.snapshot(), &account_id).is_none() {
+        return StatusCode::NOT_FOUND;
+    }
+    let (body, _reservation) = match state.webhook_bodies().read(request).await {
+        Ok(read) => read,
+        Err(status) => {
+            let status_code = status.as_u16();
+            tracing::warn!(account = %account_id.0, status_code, "webhook rejected: body not read");
+            return status;
+        }
+    };
     let snapshot = state.snapshot();
-    let Some(account) = snapshot
-        .account(&account_id)
-        .filter(|account| account.enabled)
-    else {
+    let Some(account) = enabled_account(&snapshot, &account_id) else {
         return StatusCode::NOT_FOUND;
     };
     let received_at = state.now();
@@ -66,6 +73,10 @@ pub(crate) async fn webhook(
         route(&state, &snapshot, Arc::new(envelope));
     }
     StatusCode::OK
+}
+
+fn enabled_account<'a>(snapshot: &'a Snapshot, id: &AccountId) -> Option<&'a Account> {
+    snapshot.account(id).filter(|account| account.enabled)
 }
 
 fn route(state: &AppState, snapshot: &Snapshot, envelope: Arc<Envelope>) {

@@ -8,8 +8,11 @@ mod fixtures;
 mod harness;
 #[path = "support/log_capture.rs"]
 mod log_capture;
+#[path = "support/raw_client.rs"]
+mod raw_client;
 
 use std::future::pending;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
@@ -18,7 +21,8 @@ use axum::http::{Method, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
-use tokio::time::timeout;
+use tokio::sync::Semaphore;
+use tokio::time::{Instant, timeout};
 use tower::ServiceExt;
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{Account, AccountId};
@@ -28,8 +32,12 @@ use zaporteiro::rules::ChatMatcher;
 use fixtures::{
     GROUP, LID, OTHER_GROUP, OTHER_PHONE, PHONE, TOKEN, failing, refusing, success, wuzapi,
 };
-use harness::{Answer, BOUND, Harness, account, bot};
+use harness::{Answer, BOUND, Harness, TIMEOUTS, account, bot};
 use log_capture::{capture_logs, logged};
+use raw_client::{Client, Server};
+
+const API_LIMIT: usize = 64 * 1024 * 1024;
+const COMMANDS: &str = "/v1/accounts/main/commands";
 
 impl Harness {
     async fn start() -> Option<Self> {
@@ -1103,5 +1111,99 @@ async fn a_command_logs_one_line_without_ids_text_or_token() {
         for secret in ["120363", "hello there", "alpha-token", "provider-token"] {
             assert!(!line.contains(secret), "{secret}: {line}");
         }
+    }
+}
+
+async fn holding_provider() -> Option<(Harness, Server, Arc<Semaphore>)> {
+    let release = Arc::new(Semaphore::new(0));
+    let held = release.clone();
+    let respond = move |path: &str, body: &str| {
+        let (release, answer) = (held.clone(), wuzapi(path, body));
+        async move {
+            release.acquire().await.unwrap().forget();
+            answer
+        }
+    };
+    let h = Harness::serving(respond, TIMEOUTS).await?;
+    h.grant(GROUP).await;
+    h.reload().await;
+    let server = Server::start(h.app.clone()).await;
+    tokio::time::pause();
+    Some((h, server, release))
+}
+
+async fn command_client(server: Server, length: Option<usize>) -> Client {
+    let authorization = format!("Bearer {TOKEN}");
+    let headers = [("authorization", authorization.as_str())];
+    server.post(COMMANDS, &headers, length).await
+}
+
+#[tokio::test]
+async fn a_command_holds_its_reservation_until_the_provider_answers() {
+    let Some((_h, server, release)) = holding_provider().await else {
+        return;
+    };
+    let mut first = command_client(server, None).await;
+    first.admitted().await;
+    first.finish(&send_text(GROUP).to_string()).await;
+    let mut second = command_client(server, Some(1)).await;
+    second.waiting().await;
+
+    release.add_permits(1);
+
+    assert_eq!(first.answer().await.0, 200);
+    second.admitted().await;
+}
+
+#[tokio::test]
+async fn a_client_that_leaves_during_the_provider_call_gives_its_reservation_back() {
+    let Some((_h, server, _release)) = holding_provider().await else {
+        return;
+    };
+    let mut first = command_client(server, None).await;
+    first.admitted().await;
+    first.finish(&send_text(GROUP).to_string()).await;
+    let mut second = command_client(server, Some(1)).await;
+    second.waiting().await;
+    let start = Instant::now();
+
+    drop(first);
+
+    second.admitted().await;
+    assert_eq!(start.elapsed(), Duration::ZERO);
+}
+
+#[tokio::test]
+async fn command_refusals_do_not_wait_for_the_budget() {
+    let Some(h) = Harness::granted().await else {
+        return;
+    };
+    let server = Server::start(h.app.clone()).await;
+    tokio::time::pause();
+    let mut holder = command_client(server, Some(API_LIMIT)).await;
+    holder.admitted().await;
+    let authorization = format!("Bearer {TOKEN}");
+    let token = [("authorization", authorization.as_str())];
+    let wrong = [("authorization", "Bearer unknown-token")];
+    let cases = [
+        (COMMANDS, wrong, 1, 401, "UNAUTHENTICATED"),
+        (
+            "/v1/accounts/nowhere/commands",
+            token,
+            1,
+            404,
+            "UNKNOWN_ACCOUNT",
+        ),
+        (COMMANDS, token, API_LIMIT + 1, 413, "INVALID"),
+    ];
+
+    for (path, headers, length, status, code) in cases {
+        let mut client = server.post(path, &headers, Some(length)).await;
+
+        let (actual, body) = client.answer().await;
+
+        assert_eq!(actual, status, "{body}");
+        let error: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(error["code"], format!("COMMAND_ERROR_CODE_{code}"));
     }
 }

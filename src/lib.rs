@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod app;
+mod body_budget;
 pub mod config;
 pub mod contract;
 pub mod crypto;

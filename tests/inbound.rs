@@ -4,6 +4,8 @@ mod db;
 mod fake_bot;
 #[path = "support/fake_wuzapi.rs"]
 mod fake_wuzapi;
+#[path = "support/raw_client.rs"]
+mod raw_client;
 
 use std::future::Future;
 use std::sync::Arc;
@@ -16,7 +18,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 use tower::ServiceExt;
 use zaporteiro::app::{AppState, router};
-use zaporteiro::crypto::{hash_token, verify};
+use zaporteiro::crypto::{hash_token, sign, verify};
 use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
@@ -33,6 +35,7 @@ use zaporteiro::timestamp::system_clock;
 use db::TestDb;
 use fake_bot::{FakeBot, ReceivedDelivery};
 use fake_wuzapi::{fixture_body, signed_webhook, webhook};
+use raw_client::{Client, Server};
 
 const BOUND: Duration = Duration::from_secs(10);
 const TIMEOUTS: Timeouts = Timeouts {
@@ -45,6 +48,9 @@ const GROUP_A: &str = "120363000000000006@g.us";
 const GROUP_B: &str = "120363000000002045@g.us";
 const FIXTURE_A: &str = "message-conversation-group-from-other";
 const FIXTURE_B: &str = "message-extended-text-group-from-other";
+const WEBHOOK_LIMIT: usize = 32 * 1024 * 1024;
+const API_LIMIT: usize = 64 * 1024 * 1024;
+const EVENT: &str = r#"{"type":"HistorySync"}"#;
 
 fn webhook_secret() -> Secret {
     Secret::new("fixture-secret".to_owned())
@@ -412,4 +418,121 @@ async fn large_webhook_is_accepted() {
     .await;
 
     assert_eq!(status, StatusCode::OK);
+}
+
+async fn paused_server(h: &Harness) -> Server {
+    let server = Server::start(h.serve().await).await;
+    tokio::time::pause();
+    server
+}
+
+async fn declaring(server: Server, length: Option<usize>) -> Client {
+    server.post("/webhooks/main", &[], length).await
+}
+
+async fn sending_event(server: Server, length: Option<usize>) -> Client {
+    let signature = sign(&webhook_secret(), EVENT.as_bytes());
+    let headers = [("x-hmac-signature", signature.as_str())];
+    server.post("/webhooks/main", &headers, length).await
+}
+
+async fn accepted(client: &mut Client) {
+    client.finish(EVENT).await;
+    assert_eq!(client.answer().await.0, 200);
+}
+
+#[tokio::test]
+async fn webhook_waits_while_the_budget_is_held_and_goes_on_when_the_client_leaves() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let server = paused_server(&h).await;
+    let mut holder = declaring(server, Some(WEBHOOK_LIMIT)).await;
+    holder.admitted().await;
+    let mut second = sending_event(server, Some(EVENT.len())).await;
+    second.waiting().await;
+
+    drop(holder);
+
+    second.admitted().await;
+    accepted(&mut second).await;
+}
+
+#[tokio::test]
+async fn webhook_without_a_length_reserves_the_whole_budget_until_its_answer() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let server = paused_server(&h).await;
+    let mut unsized_request = sending_event(server, None).await;
+    unsized_request.admitted().await;
+    let mut second = declaring(server, Some(1)).await;
+    second.waiting().await;
+
+    accepted(&mut unsized_request).await;
+
+    second.admitted().await;
+}
+
+#[tokio::test]
+async fn webhooks_take_their_turn_in_order_of_arrival() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let server = paused_server(&h).await;
+    let mut large = declaring(server, Some(WEBHOOK_LIMIT - 100)).await;
+    large.admitted().await;
+    let mut beside = sending_event(server, Some(EVENT.len())).await;
+    beside.admitted().await;
+    accepted(&mut beside).await;
+    let mut too_big_for_the_room = declaring(server, Some(200)).await;
+    too_big_for_the_room.waiting().await;
+    let mut behind = declaring(server, Some(1)).await;
+    behind.waiting().await;
+
+    drop(large);
+
+    too_big_for_the_room.admitted().await;
+    behind.admitted().await;
+}
+
+#[tokio::test]
+async fn refusals_do_not_wait_for_the_budget() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let server = paused_server(&h).await;
+    let mut holder = declaring(server, Some(WEBHOOK_LIMIT)).await;
+    holder.admitted().await;
+
+    let mut unknown = server.post("/webhooks/nobody", &[], Some(1)).await;
+    let mut too_large = declaring(server, Some(WEBHOOK_LIMIT + 1)).await;
+
+    assert_eq!(unknown.answer().await.0, 404);
+    assert_eq!(too_large.answer().await.0, 413);
+}
+
+#[tokio::test]
+async fn webhook_passes_while_the_api_budget_is_full() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    h.add_bot("alpha", ok).await;
+    let server = paused_server(&h).await;
+    let authorization = [("authorization", "Bearer alpha-token")];
+    let mut upload = server
+        .post(
+            "/v1/accounts/main/commands",
+            &authorization,
+            Some(API_LIMIT),
+        )
+        .await;
+    upload.admitted().await;
+    let start = tokio::time::Instant::now();
+
+    let mut webhook = sending_event(server, Some(EVENT.len())).await;
+
+    webhook.admitted().await;
+    accepted(&mut webhook).await;
+    assert_eq!(start.elapsed(), Duration::ZERO);
 }

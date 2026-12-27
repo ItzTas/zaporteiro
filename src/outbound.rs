@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{FromRequest, FromRequestParts, Path, Request, State};
+use axum::extract::{FromRequestParts, Path, Request, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use tokio::sync::OwnedSemaphorePermit;
 
 use crate::app::{AppState, Snapshot};
+use crate::body_budget::BodyBudget;
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
 use crate::contract::v1::{self, CommandErrorCode, MediaKind};
@@ -133,7 +135,7 @@ pub(crate) async fn command(
     request: Request,
 ) -> Result<Response, Refusal> {
     let account = caller.account(&account)?;
-    let command = read_command(request, &account.id).await?;
+    let (command, _reservation) = read_command(state.api_bodies(), request, &account.id).await?;
     let performed = perform(
         state.providers(),
         caller.snapshot.rules(),
@@ -150,22 +152,28 @@ pub(crate) async fn command(
     Ok(json_response(StatusCode::OK, &result))
 }
 
-async fn read_body(request: Request) -> Result<Bytes, Refusal> {
-    Bytes::from_request(request, &())
-        .await
-        .map_err(|rejection| Refusal::Unreadable(rejection.status()))
+async fn read_body(
+    budget: &BodyBudget,
+    request: Request,
+) -> Result<(Bytes, OwnedSemaphorePermit), Refusal> {
+    budget.read(request).await.map_err(Refusal::Unreadable)
 }
 
-async fn read_command(request: Request, account: &AccountId) -> Result<Kind, Refusal> {
-    let body = read_body(request).await?;
+async fn read_command(
+    budget: &BodyBudget,
+    request: Request,
+    account: &AccountId,
+) -> Result<(Kind, OwnedSemaphorePermit), Refusal> {
+    let (body, reservation) = read_body(budget, request).await?;
     let command: v1::Command =
         serde_json::from_slice(&body).map_err(|_| Refusal::Invalid("the body is not a command"))?;
     if !command.account_id.is_empty() && command.account_id != account.0 {
         return Err(Refusal::Invalid("the account id does not match the path"));
     }
-    command
+    let kind = command
         .kind
-        .ok_or(Refusal::Invalid("the body has no command"))
+        .ok_or(Refusal::Invalid("the body has no command"))?;
+    Ok((kind, reservation))
 }
 
 async fn perform(

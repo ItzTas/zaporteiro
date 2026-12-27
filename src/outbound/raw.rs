@@ -41,7 +41,7 @@ async fn forward(
         .filter(|call| rules.may_call_raw(bot, &account.id, &call.operation()))
         .ok_or(Refusal::NotPermitted)?;
     let query = request.uri().query().map(str::to_owned);
-    let body = read_body(request).await?;
+    let (body, _reservation) = read_body(state.api_bodies(), request).await?;
     let target = call
         .target(query.as_deref(), &body)
         .map_err(Refusal::Invalid)?;

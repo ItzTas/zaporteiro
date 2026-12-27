@@ -8,13 +8,17 @@ mod fixtures;
 mod harness;
 #[path = "support/log_capture.rs"]
 mod log_capture;
+#[path = "support/raw_client.rs"]
+mod raw_client;
 
 use std::future::pending;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, StatusCode};
 use serde_json::{Value, json};
+use tokio::sync::Semaphore;
 use tokio::time::timeout;
 use tower::ServiceExt;
 use zaporteiro::identity::LidPhone;
@@ -25,8 +29,9 @@ use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission};
 use fixtures::{
     GROUP, LID, OTHER_GROUP, OTHER_PHONE, PHONE, TOKEN, failing, group, refusing, success, wuzapi,
 };
-use harness::{Answer, BOUND, Harness};
+use harness::{Answer, BOUND, Harness, TIMEOUTS};
 use log_capture::{capture_logs, logged};
+use raw_client::{Client, Server};
 
 const SEND_TEXT: &str = "POST /chat/send/text";
 
@@ -904,4 +909,45 @@ async fn a_raw_call_logs_one_line_without_path_query_ids_or_token() {
             assert!(!line.contains(secret), "{secret}: {line}");
         }
     }
+}
+
+async fn raw_client(server: Server, path: &str, length: Option<usize>) -> Client {
+    let authorization = format!("Bearer {TOKEN}");
+    let headers = [("authorization", authorization.as_str())];
+    let target = format!("/v1/accounts/main/raw{path}");
+    server.post(&target, &headers, length).await
+}
+
+#[tokio::test]
+async fn a_raw_call_holds_the_budget_until_wuzapi_answers() {
+    let release = Arc::new(Semaphore::new(0));
+    let held = release.clone();
+    let respond = move |path: &str, body: &str| {
+        let (release, answer) = (held.clone(), wuzapi(path, body));
+        async move {
+            release.acquire().await.unwrap().forget();
+            answer
+        }
+    };
+    let Some(h) = Harness::serving(respond, TIMEOUTS).await else {
+        return;
+    };
+    h.grant(GROUP).await;
+    h.permit(&[SEND_TEXT]).await;
+    let server = Server::start(h.app.clone()).await;
+    tokio::time::pause();
+    let mut first = raw_client(server, "/chat/send/text", None).await;
+    first.admitted().await;
+    first
+        .finish(&json!({"Phone": GROUP, "Body": "hello there"}).to_string())
+        .await;
+    let mut second = raw_client(server, "/chat/send/text", Some(1)).await;
+    second.waiting().await;
+    let mut unpermitted = raw_client(server, "/chat/send/image", Some(1)).await;
+    assert_eq!(unpermitted.answer().await.0, 403);
+
+    release.add_permits(1);
+
+    assert_eq!(first.answer().await.0, 200);
+    second.admitted().await;
 }

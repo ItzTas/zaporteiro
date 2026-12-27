@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use anyhow::Context;
 use axum::Router;
-use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use jiff::{SignedDuration, Timestamp};
 use tokio::net::TcpListener;
@@ -13,6 +12,7 @@ use tokio::sync::Notify;
 use tokio::time::timeout;
 
 use crate::admin;
+use crate::body_budget::BodyBudget;
 use crate::config::Config;
 use crate::crypto::SecretBox;
 use crate::delivery::Deliveries;
@@ -36,8 +36,8 @@ const WUZAPI_TIMEOUTS: Timeouts = Timeouts {
     media: Duration::from_secs(30),
 };
 const SHUTDOWN_SAVE_LIMIT: Duration = Duration::from_secs(5);
-const WEBHOOK_BODY_LIMIT: usize = 32 * 1024 * 1024;
-const API_BODY_LIMIT: usize = 64 * 1024 * 1024;
+const WEBHOOK_BODY_LIMIT: u32 = 32 * 1024 * 1024;
+const API_BODY_LIMIT: u32 = 64 * 1024 * 1024;
 
 pub(crate) struct Snapshot {
     accounts: HashMap<AccountId, Account>,
@@ -85,6 +85,8 @@ struct Inner {
     reloaded: Notify,
     reloading: tokio::sync::Mutex<()>,
     conflicts: ConflictLimiter,
+    webhook_bodies: BodyBudget,
+    api_bodies: BodyBudget,
 }
 
 #[derive(Clone)]
@@ -107,6 +109,8 @@ impl AppState {
             reloaded: Notify::new(),
             reloading: tokio::sync::Mutex::new(()),
             conflicts: ConflictLimiter::default(),
+            webhook_bodies: BodyBudget::new(WEBHOOK_BODY_LIMIT),
+            api_bodies: BodyBudget::new(API_BODY_LIMIT),
         }))
     }
 
@@ -196,13 +200,20 @@ impl AppState {
     pub(crate) fn conflicts(&self) -> &ConflictLimiter {
         &self.0.conflicts
     }
+
+    pub(crate) fn webhook_bodies(&self) -> &BodyBudget {
+        &self.0.webhook_bodies
+    }
+
+    pub(crate) fn api_bodies(&self) -> &BodyBudget {
+        &self.0.api_bodies
+    }
 }
 
 pub fn router(state: AppState, admin_password_hash: Secret) -> Router {
-    let webhooks = Router::new()
+    Router::new()
+        .route("/healthz", get(healthz))
         .route("/webhooks/{account}", post(inbound::webhook))
-        .layer(DefaultBodyLimit::max(WEBHOOK_BODY_LIMIT));
-    let api = Router::new()
         .route("/v1/accounts/{account}/commands", post(outbound::command))
         .route(
             "/v1/accounts/{account}/raw/{*path}",
@@ -211,11 +222,6 @@ pub fn router(state: AppState, admin_password_hash: Secret) -> Router {
                 .put(outbound::raw::pass_through)
                 .delete(outbound::raw::pass_through),
         )
-        .layer(DefaultBodyLimit::max(API_BODY_LIMIT));
-    Router::new()
-        .route("/healthz", get(healthz))
-        .merge(webhooks)
-        .merge(api)
         .with_state(state.clone())
         .merge(admin::router(state, admin_password_hash))
 }
