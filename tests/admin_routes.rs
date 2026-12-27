@@ -1037,6 +1037,27 @@ async fn person_without_a_known_lid_shows_a_notice() {
 }
 
 #[tokio::test]
+async fn people_of_one_list_share_one_notice() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let allowed = format!("{PERSON}\n5500000000001@s.whatsapp.net");
+
+    let fields = group_route(&[("sender_allow", &allowed)]);
+    let path = h.create(&session, &fields).await;
+    let page = h.get(&session, &path).await;
+    let list = h.get(&session, "/").await;
+
+    let notice = "The router does not know the LIDs of +5500000000000, +5500000000001 yet, so messages that WhatsApp sends under them do not match.";
+    for body in [&page.body, &list.body] {
+        let body = unescaped(body);
+        assert!(body.contains(notice), "{body}");
+        assert_eq!(body.matches("does not know").count(), 1, "{body}");
+    }
+}
+
+#[tokio::test]
 async fn person_without_a_known_phone_number_shows_a_notice() {
     let Some(h) = Harness::start().await else {
         return;

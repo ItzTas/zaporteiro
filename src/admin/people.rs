@@ -114,7 +114,7 @@ pub(super) fn unchecked_notice(numbers: &[String]) -> Option<String> {
     ))
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Missing {
     Lid,
     Number,
@@ -127,30 +127,48 @@ fn missing(id: &ChatId, lids: &LidMap) -> Option<Missing> {
     (is_lid(&id.0) && lids.phone_of(id).is_none()).then_some(Missing::Number)
 }
 
-pub(super) fn unmatched_notice(id: &ChatId, lids: &LidMap) -> Option<String> {
-    let name = shown(id, lids);
-    Some(match missing(id, lids)? {
-        Missing::Lid => format!(
-            "The router does not know the LID of {name} yet, so messages that WhatsApp sends \
-             under it do not match."
-        ),
-        Missing::Number => format!(
-            "The router does not know the phone number of {name} yet, so messages that WhatsApp \
-             sends under the number do not match."
-        ),
-    })
+#[derive(Clone, Copy)]
+pub(super) enum List {
+    Matched,
+    Blocked,
 }
 
-pub(super) fn open_block_notice(id: &ChatId, lids: &LidMap) -> Option<String> {
-    let name = shown(id, lids);
-    Some(match missing(id, lids)? {
-        Missing::Lid => format!(
-            "The router does not know the LID of {name} yet. Until it does, messages that \
-             WhatsApp sends under it still get through."
+pub(super) fn notices<'a>(
+    people: impl IntoIterator<Item = &'a ChatId>,
+    lids: &LidMap,
+    list: List,
+) -> Vec<String> {
+    let people: BTreeSet<&ChatId> = people.into_iter().collect();
+    [Missing::Lid, Missing::Number]
+        .into_iter()
+        .filter_map(|wanted| {
+            let names: Vec<String> = people
+                .iter()
+                .filter(|id| missing(id, lids) == Some(wanted))
+                .map(|id| shown(id, lids))
+                .collect();
+            notice(wanted, list, &names)
+        })
+        .collect()
+}
+
+fn notice(missing: Missing, list: List, names: &[String]) -> Option<String> {
+    let (what, under) = match (missing, names.len()) {
+        (_, 0) => return None,
+        (Missing::Lid, 1) => ("the LID", "it"),
+        (Missing::Lid, _) => ("the LIDs", "them"),
+        (Missing::Number, 1) => ("the phone number", "the number"),
+        (Missing::Number, _) => ("the phone numbers", "those numbers"),
+    };
+    let names = names.join(", ");
+    Some(match list {
+        List::Matched => format!(
+            "The router does not know {what} of {names} yet, so messages that WhatsApp sends \
+             under {under} do not match."
         ),
-        Missing::Number => format!(
-            "The router does not know the phone number of {name} yet. Until it does, messages \
-             that WhatsApp sends under the number still get through."
+        List::Blocked => format!(
+            "The router does not know {what} of {names} yet. Until it does, messages that \
+             WhatsApp sends under {under} still get through."
         ),
     })
 }
@@ -199,18 +217,18 @@ mod tests {
         let mut lids = LidMap::default();
         assert_eq!(shown(&id(PHONE), &lids), "+5500000000000");
         assert_eq!(shown(&id(LID), &lids), LID);
-        assert!(unmatched_notice(&id(PHONE), &lids).is_some());
-        let unmatched = unmatched_notice(&id(LID), &lids).unwrap();
-        assert!(unmatched.contains(&format!("phone number of {LID} yet")));
-        let open = open_block_notice(&id(LID), &lids).unwrap();
-        assert!(open.contains("sends under the number still get through"));
+        let unmatched = notices([&id(PHONE), &id(LID)], &lids, List::Matched);
+        assert_eq!(unmatched.len(), 2);
+        assert!(unmatched[0].contains("the LID of +5500000000000 yet"));
+        assert!(unmatched[1].contains(&format!("the phone number of {LID} yet")));
+        let open = notices([&id(LID)], &lids, List::Blocked);
+        assert!(open[0].contains("sends under the number still get through"));
 
         lids.learn(&LidPhone::new(LID, PHONE).unwrap());
 
         assert_eq!(shown(&id(LID), &lids), "+5500000000000");
-        assert!(unmatched_notice(&id(PHONE), &lids).is_none());
-        assert!(open_block_notice(&id(PHONE), &lids).is_none());
-        assert!(unmatched_notice(&id(LID), &lids).is_none());
-        assert!(open_block_notice(&id(LID), &lids).is_none());
+        for list in [List::Matched, List::Blocked] {
+            assert_eq!(notices([&id(PHONE), &id(LID)], &lids, list), [""; 0],);
+        }
     }
 }

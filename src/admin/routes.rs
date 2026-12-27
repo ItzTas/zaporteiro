@@ -14,7 +14,7 @@ use crate::store::NewRoute;
 use super::auth::Session;
 use super::chats::{self, Group, Groups};
 use super::gate::Writer;
-use super::people;
+use super::people::{self, List};
 use super::route_form::{self, ACCOUNT_KINDS, Checked, EVENT_KINDS, Errors, RouteForm, name_of};
 use super::{
     Admin, AdminError, Frame, HX_REDIRECT, SectionPage, full_page, rejected_section, render,
@@ -71,8 +71,8 @@ struct ChatsFragment {
 }
 
 struct Note {
-    number: Option<String>,
-    notice: Option<String>,
+    numbers: Vec<String>,
+    notices: Vec<String>,
 }
 
 struct BotChoice {
@@ -91,9 +91,9 @@ struct RoutePage {
     delete: Option<String>,
     form: RouteForm,
     picker: Picker,
-    chat_notes: Vec<Note>,
-    allow_notes: Vec<Note>,
-    block_notes: Vec<Note>,
+    chat_notes: Note,
+    allow_notes: Note,
+    block_notes: Note,
     bots: Vec<BotChoice>,
     warnings: Vec<String>,
     unchecked: Option<String>,
@@ -467,9 +467,9 @@ fn route_page(
     let names = cached_names(admin, &account.id);
     let (chat_notes, allow_notes, block_notes) = admin.gate().lids(&account.id, |lids| {
         (
-            notes(&form.chat_typed, lids, people::unmatched_notice),
-            notes(&form.sender_allow, lids, people::unmatched_notice),
-            notes(&form.sender_block, lids, people::open_block_notice),
+            notes(&form.chat_typed, lids, List::Matched),
+            notes(&form.sender_allow, lids, List::Matched),
+            notes(&form.sender_block, lids, List::Blocked),
         )
     });
     let mut sorted: Vec<&Bot> = bots.iter().collect();
@@ -527,20 +527,24 @@ fn picker(current: String, names: Option<Groups>) -> Picker {
     }
 }
 
-fn notes(field: &str, lids: &LidMap, notice: fn(&ChatId, &LidMap) -> Option<String>) -> Vec<Note> {
-    field
+fn notes(field: &str, lids: &LidMap, list: List) -> Note {
+    let people: Vec<ChatId> = field
         .lines()
         .map(str::trim)
         .map(|line| ChatId(line.to_owned()))
         .filter(|id| id.kind() == ChatKind::Direct && id.is_canonical())
-        .map(|id| {
-            let shown = people::shown(&id, lids);
-            Note {
-                number: (shown != id.0).then_some(shown),
-                notice: notice(&id, lids),
-            }
+        .collect();
+    let numbers = people
+        .iter()
+        .filter_map(|id| {
+            let shown = people::shown(id, lids);
+            (shown != id.0).then_some(shown)
         })
-        .collect()
+        .collect();
+    Note {
+        numbers,
+        notices: people::notices(&people, lids, list),
+    }
 }
 
 fn cached_names(admin: &Admin, account: &AccountId) -> Option<Groups> {
@@ -680,15 +684,15 @@ fn lid_notices(matcher: &ChatMatcher, conditions: &Conditions, lids: &LidMap) ->
         ChatMatcher::Chat(chat) => Some(chat),
         ChatMatcher::AllGroups | ChatMatcher::AllDirect | ChatMatcher::Account => None,
     };
-    let unmatched = chat
-        .into_iter()
-        .chain(conditions.sender_allow.iter().flatten())
-        .filter_map(|id| people::unmatched_notice(id, lids));
-    let open = conditions
-        .sender_block
-        .iter()
-        .filter_map(|id| people::open_block_notice(id, lids));
-    unmatched.chain(open).collect()
+    let allowed = conditions.sender_allow.iter().flatten();
+    let mut notices = people::notices(chat, lids, List::Matched);
+    notices.extend(people::notices(allowed, lids, List::Matched));
+    notices.extend(people::notices(
+        &conditions.sender_block,
+        lids,
+        List::Blocked,
+    ));
+    notices
 }
 
 fn warnings(route: &Route, account: &Account, bots: &[Bot]) -> Vec<String> {

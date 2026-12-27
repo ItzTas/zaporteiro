@@ -1,8 +1,6 @@
-{% for note in notes %}
-{% if let Some(number) = note.number %}
+{% for number in notes.numbers %}
 <p class="hint">{{ number }}</p>
-{% endif %}
-{% if let Some(notice) = note.notice %}
+{% endfor %}
+{% for notice in notes.notices %}
 <p class="warning">{{ notice }}</p>
-{% endif %}
 {% endfor %}
