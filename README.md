@@ -32,15 +32,16 @@ commands below are for bash or zsh.
 
 ### The image
 
-Publishing the image is off until the repository variable `PUBLISH_IMAGE` is `true`. Until then,
-build it from a checkout:
+Every push to `main` that passes the tests publishes `ghcr.io/itztas/zaporteiro` for amd64 and
+arm64, tagged `latest` and `sha-` plus the short commit id.
+[`deploy/compose.pi.yaml`](deploy/compose.pi.yaml) uses it. A fork publishes nothing until its
+repository variable `PUBLISH_IMAGE` is `true`.
+
+The examples below call the image `zaporteiro`. Build it from a checkout:
 
 ```sh
 docker build -t zaporteiro .
 ```
-
-The published path, which [`deploy/compose.pi.yaml`](deploy/compose.pi.yaml) uses, is
-`ghcr.io/itztas/zaporteiro`.
 
 ### The two secrets
 
@@ -167,12 +168,6 @@ does not wait for Postgres: if the database is not reachable, it exits.
 
 The proxy answers 404 for `/webhooks/*` and `/v1/*`. A bot outside the Docker network needs that
 rule changed.
-
-While publishing is off, build the image on the Pi first, under the name the file expects:
-
-```sh
-docker build -t ghcr.io/itztas/zaporteiro:latest .
-```
 
 Then start it:
 
