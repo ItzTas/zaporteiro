@@ -791,19 +791,20 @@ async fn raw_call_to_a_silent_wuzapi_is_502_after_the_timeout_of_its_operation()
     let long = BOUND * 2;
     let body = json!({"Phone": GROUP}).to_string();
     let cases = [
-        (short, long, "/chat/send/text"),
-        (short, long, "/chat/send/contact"),
-        (long, short, "/chat/send/image"),
-        (long, short, "/chat/downloadimage"),
+        (short, long, Method::POST, "/chat/send/text"),
+        (short, long, Method::POST, "/chat/send/contact"),
+        (long, short, Method::POST, "/chat/send/image"),
+        (long, short, Method::POST, "/chat/downloadimage"),
+        (long, short, Method::GET, "/group/list"),
     ];
 
-    for (command, media, path) in cases {
+    for (command, slow, method, path) in cases {
         let never = |_: &str, _: &str| pending();
         let Some(mut h) = Harness::serving(
             never,
             Limits {
                 command,
-                media,
+                slow,
                 ..LIMITS
             },
         )
@@ -812,16 +813,16 @@ async fn raw_call_to_a_silent_wuzapi_is_502_after_the_timeout_of_its_operation()
             return;
         };
         h.grant(GROUP).await;
-        h.permit(&[&format!("POST {path}")]).await;
+        h.permit(&[&format!("{method} {path}")]).await;
 
-        let answer = h.raw_post(path, &body).await;
+        let answer = h.raw(method.clone(), path, &body).await;
 
         assert_eq!(answer.status, StatusCode::BAD_GATEWAY, "{path}");
         assert_eq!(
             answer.json()["message"],
             "the provider call failed: timeout"
         );
-        h.posted(path);
+        h.received(method, path);
     }
 }
 

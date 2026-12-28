@@ -42,7 +42,7 @@ struct Delivery {
 const BOUND: Duration = Duration::from_secs(10);
 const LIMITS: Limits = Limits {
     command: BOUND,
-    media: BOUND,
+    slow: BOUND,
     answer_bytes: 64 * 1024 * 1024,
 };
 const OTHER_GROUP: &str = "120363000000000009@g.us";

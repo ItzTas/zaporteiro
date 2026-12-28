@@ -159,7 +159,7 @@ impl WuzApi {
     ) -> Result<Outcome, ExecuteError> {
         let (route, body) = media_request(command)?;
         let sent: Sent = self
-            .post(account, &["chat", "send", route], body, self.limits.media)
+            .post(account, &["chat", "send", route], body, self.limits.slow)
             .await?;
         Ok(Outcome::SendMedia(v1::send_media::Result {
             timestamp: Some(sent_at(sent.timestamp)?),
@@ -222,7 +222,10 @@ impl WuzApi {
 
     async fn list_groups(&self, account: &Account) -> Result<Outcome, ExecuteError> {
         let url = endpoint(account, &["group", "list"])?;
-        let answer: Groups = self.get(account, url).await?;
+        // WuzAPI's first list after a start stores the ids of every member, which can take over 10 s.
+        let answer: Groups = self
+            .call(account, self.client.get(url), self.limits.slow)
+            .await?;
         Ok(Outcome::ListGroups(v1::list_groups::Result {
             groups: answer
                 .groups
@@ -306,7 +309,7 @@ impl WuzApi {
         let body =
             serde_json::to_value(&reference.body).expect("serializing strings and numbers works");
         let path = ["chat", reference.kind.download_route()];
-        let download: Download = self.post(account, &path, body, self.limits.media).await?;
+        let download: Download = self.post(account, &path, body, self.limits.slow).await?;
         let data = data_url_bytes(&download.data).ok_or(ProviderError::InvalidResponse)?;
         Ok(Outcome::DownloadMedia(v1::download_media::Result {
             mime_type: download.mimetype,

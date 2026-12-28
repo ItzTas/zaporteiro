@@ -1029,14 +1029,27 @@ async fn wuzapi_that_never_answers_is_502_with_the_timeout_class() {
         "data": "aGVsbG8="
     }});
     let cases = [
-        (short, long, send_text(GROUP), "/chat/send/text"),
-        (long, short, media, "/chat/send/image"),
+        (
+            short,
+            long,
+            send_text(GROUP),
+            Method::POST,
+            "/chat/send/text",
+        ),
+        (long, short, media, Method::POST, "/chat/send/image"),
+        (
+            long,
+            short,
+            json!({"listGroups": {}}),
+            Method::GET,
+            "/group/list",
+        ),
     ];
 
-    for (command, media, body, path) in cases {
+    for (command, slow, body, method, path) in cases {
         let limits = Limits {
             command,
-            media,
+            slow,
             ..LIMITS
         };
         let never = |_: &str, _: &str| pending();
@@ -1050,7 +1063,7 @@ async fn wuzapi_that_never_answers_is_502_with_the_timeout_class() {
 
         assert_eq!(status, StatusCode::BAD_GATEWAY, "{path}");
         assert_eq!(answer["message"], "the provider call failed: timeout");
-        h.posted(path);
+        h.received(method, path);
     }
 }
 

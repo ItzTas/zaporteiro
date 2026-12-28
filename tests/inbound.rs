@@ -42,7 +42,7 @@ use raw_client::{Client, Server};
 const BOUND: Duration = Duration::from_secs(10);
 const LIMITS: Limits = Limits {
     command: BOUND,
-    media: BOUND,
+    slow: BOUND,
     answer_bytes: 64 * 1024 * 1024,
 };
 const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(60);

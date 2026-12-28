@@ -591,10 +591,11 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI lacks none of them. |
 | 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 65 MiB. |
 
-The router waits 10 s for WuzAPI, or 30 s for `sendMedia`, `downloadMedia` and the raw operations
-that send or download media. A download's wait for its turn is not part of those 30 s, so give the
-bot's HTTP client a generous timeout. After a 502 the message may have been sent all the same, so do
-not resend blindly.
+The router waits 10 s for WuzAPI. It waits 30 s for `listGroups`, `sendMedia`, `downloadMedia` and
+the raw operations that do the same, because WuzAPI's first group list after a start can take longer
+than 10 s on an account with many groups. A download's wait for its turn is not part of those 30 s,
+so give the bot's HTTP client a generous timeout. After a 502 the message may have been sent all the
+same, so do not resend blindly.
 
 ### Raw operations
 

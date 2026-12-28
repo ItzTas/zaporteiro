@@ -35,7 +35,7 @@ const MEDIA_TOO_LARGE: &str = "the media is larger than the 48 MiB limit";
 #[derive(Clone, Copy)]
 pub struct Limits {
     pub command: Duration,
-    pub media: Duration,
+    pub slow: Duration,
     pub answer_bytes: usize,
 }
 
@@ -43,7 +43,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             command: Duration::from_secs(10),
-            media: Duration::from_secs(30),
+            slow: Duration::from_secs(30),
             answer_bytes: 65 * 1024 * 1024,
         }
     }
@@ -270,8 +270,8 @@ impl Provider for WuzApi {
         if !body.is_empty() {
             request = request.header(CONTENT_TYPE, "application/json").body(body);
         }
-        let timeout = match call.is_media() {
-            true => self.limits.media,
+        let timeout = match call.is_slow() {
+            true => self.limits.slow,
             false => self.limits.command,
         };
         let response = self.send(account, request, timeout).await?;

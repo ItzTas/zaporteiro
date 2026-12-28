@@ -29,7 +29,7 @@ use crate::fake_wuzapi_server::FakeWuzApiServer;
 pub const BOUND: Duration = Duration::from_secs(10);
 pub const LIMITS: Limits = Limits {
     command: BOUND,
-    media: BOUND,
+    slow: BOUND,
     answer_bytes: 64 * 1024 * 1024,
 };
 

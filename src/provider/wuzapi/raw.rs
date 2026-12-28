@@ -37,7 +37,7 @@ struct Operation {
     name: &'static str,
     chat: ChatSource,
     answer: AnswerRule,
-    media: bool,
+    slow: bool,
     download: bool,
 }
 
@@ -46,20 +46,20 @@ const fn operation(name: &'static str, chat: ChatSource) -> Operation {
         name,
         chat,
         answer: AnswerRule::Unchanged,
-        media: false,
+        slow: false,
         download: false,
     }
 }
 
 impl Operation {
-    const fn media(mut self) -> Self {
-        self.media = true;
+    const fn slow(mut self) -> Self {
+        self.slow = true;
         self
     }
 
     const fn download(mut self) -> Self {
         self.download = true;
-        self.media()
+        self.slow()
     }
 
     const fn answering(mut self, answer: AnswerRule) -> Self {
@@ -83,11 +83,11 @@ const PHONE: ChatSource = ChatSource::Body("Phone");
 const OPERATIONS: [Operation; 27] = [
     operation("POST /chat/send/raw", PHONE),
     operation("POST /chat/send/text", PHONE),
-    operation("POST /chat/send/image", PHONE).media(),
-    operation("POST /chat/send/audio", PHONE).media(),
-    operation("POST /chat/send/video", PHONE).media(),
-    operation("POST /chat/send/document", PHONE).media(),
-    operation("POST /chat/send/sticker", PHONE).media(),
+    operation("POST /chat/send/image", PHONE).slow(),
+    operation("POST /chat/send/audio", PHONE).slow(),
+    operation("POST /chat/send/video", PHONE).slow(),
+    operation("POST /chat/send/document", PHONE).slow(),
+    operation("POST /chat/send/sticker", PHONE).slow(),
     operation("POST /chat/send/contact", PHONE),
     operation("POST /chat/send/edit", PHONE),
     operation("POST /chat/react", PHONE),
@@ -100,7 +100,9 @@ const OPERATIONS: [Operation; 27] = [
         ChatSource::Body("GroupJID"),
     ),
     operation("GET /group/info", ChatSource::Query("groupJID")),
-    operation("GET /group/list", ChatSource::Nowhere).answering(AnswerRule::GrantedGroups),
+    operation("GET /group/list", ChatSource::Nowhere)
+        .slow()
+        .answering(AnswerRule::GrantedGroups),
     operation("POST /user/info", ChatSource::Nowhere),
     operation("POST /user/avatar", ChatSource::Nowhere),
     operation("POST /chat/downloadimage", ChatSource::Nowhere).download(),
@@ -222,8 +224,8 @@ impl RawCall {
             .collect()
     }
 
-    pub(super) fn is_media(&self) -> bool {
-        self.operation.media
+    pub(super) fn is_slow(&self) -> bool {
+        self.operation.slow
     }
 }
 

@@ -192,7 +192,7 @@ async fn held() -> Option<(Downloads, Arc<Semaphore>)> {
         }
     };
     let limits = Limits {
-        media: NEVER_IN_A_TEST,
+        slow: NEVER_IN_A_TEST,
         ..LIMITS
     };
     let downloads = Downloads::limited(respond, limits, NEVER_IN_A_TEST).await?;

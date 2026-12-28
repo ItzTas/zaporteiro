@@ -790,7 +790,7 @@ mod tests {
     fn wuzapi() -> WuzApi {
         let limits = Limits {
             command: Duration::from_secs(10),
-            media: Duration::from_secs(30),
+            slow: Duration::from_secs(30),
             answer_bytes: 64 * 1024 * 1024,
         };
         WuzApi::new(reqwest::Client::new(), limits)

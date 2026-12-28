@@ -525,7 +525,7 @@ mod tests {
         };
         let limits = Limits {
             command: std::time::Duration::from_secs(10),
-            media: std::time::Duration::from_secs(30),
+            slow: std::time::Duration::from_secs(30),
             answer_bytes: 1024,
         };
         let wuzapi = WuzApi::new(reqwest::Client::new(), limits);

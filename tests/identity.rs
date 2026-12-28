@@ -48,7 +48,7 @@ use log_capture::{capture_logs, logged};
 const BOUND: Duration = Duration::from_secs(10);
 const LIMITS: Limits = Limits {
     command: BOUND,
-    media: BOUND,
+    slow: BOUND,
     answer_bytes: 64 * 1024 * 1024,
 };
 const PHONE: &str = "5500000000000@s.whatsapp.net";
