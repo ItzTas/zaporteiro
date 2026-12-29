@@ -575,7 +575,11 @@ async fn chat_picker_lists_group_names() {
     assert_eq!(calls.to("/api/group/list").len(), 1);
 
     let base_url = h.store.accounts().await.unwrap()[0].base_url.to_string();
-    let account = [("base_url", base_url.as_str()), ("enabled", "on")];
+    let account = [
+        ("provider", "wuzapi"),
+        ("base_url", base_url.as_str()),
+        ("enabled", "on"),
+    ];
     h.post(&session, "/accounts/main", &account).await;
     h.get(&session, picker).await;
     assert_eq!(calls.to("/api/group/list").len(), 1);

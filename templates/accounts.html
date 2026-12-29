@@ -6,8 +6,9 @@
   {% if form.creating %}
   {{ field::id_field(form.prefix, form.id, form.errors.id) }}
   {% endif %}
-  {% call field::text_field(form.prefix, "base_url", "WuzAPI base URL", form.base_url, "", form.errors.base_url) %}type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
-  {% call field::text_field(form.prefix, "token", "WuzAPI token", "", (!form.creating).then_some("Leave empty to keep the current token.").unwrap_or_default(), form.errors.token) %}type="password" autocomplete="new-password"{% endcall %}
+  {{ field::select_field(form.prefix, "provider", "Gateway", form.provider, form.gateways(), form.errors.provider) }}
+  {% call field::text_field(form.prefix, "base_url", "Base URL", form.base_url, "", form.errors.base_url) %}type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"{% endcall %}
+  {% call field::text_field(form.prefix, "token", "Token", "", form.creating.then_some("For WuzAPI, the token of its user. For GOWA, its user name and password as user:password.").unwrap_or("Leave empty to keep the current token."), form.errors.token) %}type="password" autocomplete="new-password"{% endcall %}
   {% call field::text_field(form.prefix, "webhook_secret", "Webhook secret", "", (!form.creating).then_some("Leave empty to keep the current secret.").unwrap_or_default(), form.errors.webhook_secret) %}type="password" autocomplete="new-password"{% endcall %}
   {{ field::checkbox("enabled", "Enabled", form.enabled) }}
 {% endmacro %}
@@ -20,6 +21,8 @@
   <section class="card" aria-labelledby="account-{{ account.id }}">
     <h2 id="account-{{ account.id }}">{{ account.id }}</h2>
     <dl>
+      <dt>Gateway</dt>
+      <dd>{{ account.gateway }}</dd>
       <dt>State</dt>
       <dd>{% if account.enabled %}Enabled{% else %}Disabled{% endif %}</dd>
       <dt>Status</dt>

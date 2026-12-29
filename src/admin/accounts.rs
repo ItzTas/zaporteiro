@@ -17,10 +17,13 @@ use super::{
     saved_section,
 };
 
+const GATEWAYS: [(&str, &str); 2] = [("wuzapi", "WuzAPI"), ("gowa", "GOWA")];
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub(super) struct Fields {
     id: String,
+    provider: String,
     base_url: String,
     token: String,
     webhook_secret: String,
@@ -30,6 +33,7 @@ pub(super) struct Fields {
 #[derive(Default, PartialEq)]
 struct Errors {
     id: Option<&'static str>,
+    provider: Option<&'static str>,
     base_url: Option<&'static str>,
     token: Option<&'static str>,
     webhook_secret: Option<&'static str>,
@@ -39,13 +43,21 @@ struct AccountForm {
     prefix: String,
     creating: bool,
     id: String,
+    provider: String,
     base_url: String,
     enabled: bool,
     errors: Errors,
 }
 
+impl AccountForm {
+    fn gateways(&self) -> [(&'static str, &'static str); 2] {
+        GATEWAYS
+    }
+}
+
 struct Row {
     id: String,
+    gateway: String,
     enabled: bool,
     capabilities: String,
     open: bool,
@@ -222,6 +234,7 @@ fn page_of<'a>(admin: &Admin, accounts: impl Iterator<Item = &'a Account>) -> Ac
             prefix: "new".to_owned(),
             creating: true,
             id: String::new(),
+            provider: ProviderKind::WuzApi.to_string(),
             base_url: String::new(),
             enabled: true,
             errors: Errors::default(),
@@ -233,6 +246,7 @@ fn row(admin: &Admin, account: &Account) -> Row {
     let provider = admin.gate().provider(account.provider);
     let id = account.id.0.clone();
     Row {
+        gateway: gateway_name(account.provider),
         enabled: account.enabled,
         capabilities: capability_names(provider.capabilities()),
         open: false,
@@ -240,12 +254,19 @@ fn row(admin: &Admin, account: &Account) -> Row {
             prefix: format!("edit-{id}_form"),
             creating: false,
             id: id.clone(),
+            provider: account.provider.to_string(),
             base_url: account.base_url.to_string(),
             enabled: account.enabled,
             errors: Errors::default(),
         },
         id,
     }
+}
+
+fn gateway_name(provider: ProviderKind) -> String {
+    let value = provider.to_string();
+    let named = GATEWAYS.iter().find(|(known, _)| *known == value);
+    named.map_or(value, |(_, name)| (*name).to_owned())
 }
 
 fn capability_names(capabilities: Capabilities) -> String {
@@ -255,6 +276,7 @@ fn capability_names(capabilities: Capabilities) -> String {
         (capabilities.polls, "polls"),
         (capabilities.participants, "participants"),
         (capabilities.presence, "presence"),
+        (capabilities.presence_recording, "recording presence"),
         (capabilities.media_image, "images"),
         (capabilities.media_audio, "audio"),
         (capabilities.media_video, "video"),
@@ -274,6 +296,7 @@ fn typed(fields: Fields, prefix: String, errors: Errors) -> AccountForm {
         prefix,
         creating: false,
         id: fields.id,
+        provider: fields.provider,
         base_url: fields.base_url,
         enabled: fields.enabled.is_some(),
         errors,
@@ -287,20 +310,24 @@ fn saved(admin: &Admin, applied: &Snapshot, flash: &'static str) -> Result<Respo
 fn checked_new(fields: &Fields, taken: bool) -> Result<Account, Errors> {
     let exists = "An account with this id already exists. Choose another id.";
     let id_error = input::id_error(&fields.id, taken, exists);
+    let provider = gateway(&fields.provider);
     let base_url = input::http_url(&fields.base_url);
-    let token = secret(&fields.token, None, "Enter the WuzAPI token.");
+    let token = token(fields, provider, None, "Enter the token.");
     let webhook_secret = secret(&fields.webhook_secret, None, "Enter the webhook secret.");
-    match (base_url, token, webhook_secret) {
-        (Ok(base_url), Ok(token), Ok(webhook_secret)) if id_error.is_none() => Ok(Account {
-            id: AccountId(fields.id.clone()),
-            provider: ProviderKind::WuzApi,
-            base_url,
-            token,
-            webhook_secret,
-            enabled: fields.enabled.is_some(),
-        }),
-        (base_url, token, webhook_secret) => Err(Errors {
+    match (provider, base_url, token, webhook_secret) {
+        (Ok(provider), Ok(base_url), Ok(token), Ok(webhook_secret)) if id_error.is_none() => {
+            Ok(Account {
+                id: AccountId(fields.id.clone()),
+                provider,
+                base_url,
+                token,
+                webhook_secret,
+                enabled: fields.enabled.is_some(),
+            })
+        }
+        (provider, base_url, token, webhook_secret) => Err(Errors {
             id: id_error,
+            provider: provider.err(),
             base_url: base_url.err(),
             token: token.err(),
             webhook_secret: webhook_secret.err(),
@@ -309,35 +336,56 @@ fn checked_new(fields: &Fields, taken: bool) -> Result<Account, Errors> {
 }
 
 fn checked(fields: &Fields, current: &Account) -> Result<Account, Errors> {
+    let provider = gateway(&fields.provider);
     let base_url = input::http_url(&fields.base_url);
     let moved = base_url.as_ref().is_ok_and(|url| *url != current.base_url);
-    let kept_token = (!moved).then_some(&current.token);
-    let token = secret(
-        &fields.token,
+    let replaced = provider.is_ok_and(|provider| provider != current.provider);
+    let kept_token = (!moved && !replaced).then_some(&current.token);
+    let token = token(
+        fields,
+        provider,
         kept_token,
-        "Type the token again to change the base URL.",
+        "Type the token again to change the gateway or the base URL.",
     );
     let webhook_secret = secret(
         &fields.webhook_secret,
         Some(&current.webhook_secret),
         "Enter the webhook secret.",
     );
-    match (base_url, token, webhook_secret) {
-        (Ok(base_url), Ok(token), Ok(webhook_secret)) => Ok(Account {
+    match (provider, base_url, token, webhook_secret) {
+        (Ok(provider), Ok(base_url), Ok(token), Ok(webhook_secret)) => Ok(Account {
             id: current.id.clone(),
-            provider: current.provider,
+            provider,
             base_url,
             token,
             webhook_secret,
             enabled: fields.enabled.is_some(),
         }),
-        (base_url, token, webhook_secret) => Err(Errors {
+        (provider, base_url, token, webhook_secret) => Err(Errors {
             id: None,
+            provider: provider.err(),
             base_url: base_url.err(),
             token: token.err(),
             webhook_secret: webhook_secret.err(),
         }),
     }
+}
+
+fn gateway(typed: &str) -> Result<ProviderKind, &'static str> {
+    typed.parse().map_err(|_| "Choose a gateway from the list.")
+}
+
+fn token(
+    fields: &Fields,
+    gateway: Result<ProviderKind, &'static str>,
+    kept: Option<&Secret>,
+    missing: &'static str,
+) -> Result<Secret, &'static str> {
+    let token = secret(&fields.token, kept, missing)?;
+    if gateway == Ok(ProviderKind::Gowa) && !token.expose().contains(':') {
+        return Err("Enter the user name and password of GOWA as user:password.");
+    }
+    Ok(token)
 }
 
 fn secret(

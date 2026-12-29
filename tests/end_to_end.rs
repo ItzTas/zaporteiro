@@ -103,6 +103,7 @@ async fn message_flows_from_webhook_to_bot_and_reply_back() {
         "/accounts",
         &[
             ("id", "main"),
+            ("provider", "wuzapi"),
             ("base_url", provider_url.as_str()),
             ("token", PROVIDER_TOKEN),
             ("webhook_secret", WEBHOOK_SECRET),

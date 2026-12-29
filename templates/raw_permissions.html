@@ -7,7 +7,10 @@
 <section class="card" id="raw-permissions" aria-labelledby="raw-permissions-title">
   <h2 id="raw-permissions-title">Raw operations</h2>
   {% include "frame.html" %}
-  <p class="hint">The bot can call only the checked operations through the router's raw WuzAPI path.</p>
+  {% if raw.limited.is_empty() && raw.open.is_empty() %}
+  <p>The gateway of this account has no raw operations. The bot sends with commands.</p>
+  {% else %}
+  <p class="hint">The bot can call only the checked operations through the router's raw path.</p>
   <form id="raw-form" method="post" action="/accounts/{{ raw.account }}/grants/{{ raw.bot }}/raw" hx-post="/accounts/{{ raw.account }}/grants/{{ raw.bot }}/raw" hx-target="#raw-permissions" hx-swap="outerHTML" hx-sync="closest section:drop" hx-disabled-elt="#raw-permissions button">
     {{ field::rejected(raw) }}
     <fieldset id="raw-operation"{{ field::invalid("raw", "operation", raw.errors) }}>
@@ -29,4 +32,5 @@
     {% endfor %}
     <button type="submit">Save raw operations</button>
   </form>
+  {% endif %}
 </section>

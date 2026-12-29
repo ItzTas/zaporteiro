@@ -345,7 +345,7 @@ async fn invalid_forms_are_422_and_change_nothing() {
     let session = h.log_in().await;
     let before = h.stored().await;
     let slug = "Use 1 to 40 lowercase letters, digits or hyphens.";
-    let address = "Enter an http or https URL, such as http://wuzapi:8080.";
+    let address = "Enter an http or https URL, such as http://my-service:8080.";
     let credentials = "Remove the user name and password from the URL.";
 
     let long_name = "a".repeat(81);

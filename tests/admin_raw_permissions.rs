@@ -15,7 +15,7 @@ use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
 use serde_json::json;
-use zaporteiro::model::{AccountId, BotId, ChatId};
+use zaporteiro::model::{AccountId, BotId, ChatId, ProviderKind};
 use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission, SendGrant};
 
 use admin_harness::{Answer, Harness};
@@ -290,4 +290,23 @@ async fn a_rejected_save_warns_of_what_is_stored() {
     assert!(!checkbox(&unchecked, CONTACTS).contains("checked"));
     let body = unescaped(&unchecked.body);
     assert!(body.contains(WARNING), "{body}");
+}
+
+#[tokio::test]
+async fn an_account_whose_gateway_has_no_raw_operations_says_so() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let mut gowa = account("http://example.invalid/".parse().unwrap());
+    gowa.provider = ProviderKind::Gowa;
+    h.store.upsert_account(&gowa).await.unwrap();
+    h.reload().await;
+
+    let page = h.get(&session, "/accounts/main/grants/alpha").await;
+
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    let said = "The gateway of this account has no raw operations.";
+    assert!(page.body.contains(said), "{}", page.body);
+    assert!(!page.body.contains(r#"id="raw-form""#), "{}", page.body);
 }

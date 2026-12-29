@@ -36,10 +36,12 @@ struct Errors {
     format: Option<&'static str>,
 }
 
-const FORMATS: [(&str, &str); 3] = [
+const FORMATS: [(&str, &str); 5] = [
     ("canonical", "Canonical events"),
     ("raw:wuzapi", "Raw WuzAPI events"),
     ("canonical+raw:wuzapi", "Canonical and raw WuzAPI events"),
+    ("raw:gowa", "Raw GOWA events"),
+    ("canonical+raw:gowa", "Canonical and raw GOWA events"),
 ];
 
 struct BotForm {
@@ -54,7 +56,7 @@ struct BotForm {
 }
 
 impl BotForm {
-    fn choices(&self) -> [(&'static str, &'static str); 3] {
+    fn choices(&self) -> [(&'static str, &'static str); 5] {
         FORMATS
     }
 }

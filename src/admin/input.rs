@@ -18,7 +18,7 @@ pub(super) fn http_url(typed: &str) -> Result<Url, &'static str> {
     let url = Url::parse(typed)
         .ok()
         .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
-        .ok_or("Enter an http or https URL, such as http://wuzapi:8080.")?;
+        .ok_or("Enter an http or https URL, such as http://my-service:8080.")?;
     if !url.username().is_empty() || url.password().is_some() {
         return Err("Remove the user name and password from the URL.");
     }

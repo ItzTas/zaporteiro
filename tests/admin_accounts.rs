@@ -22,7 +22,7 @@ mod log_capture;
 use axum::http::{Method, StatusCode};
 use reqwest::Url;
 use tokio::net::TcpSocket;
-use zaporteiro::model::Account;
+use zaporteiro::model::{Account, ProviderKind};
 
 use admin_disabling::assert_writers_disable_themselves;
 use admin_fields::assert_field_error;
@@ -62,14 +62,23 @@ fn account_fields<'a>(
     base_url: &'a str,
     token: &'a str,
     webhook_secret: &'a str,
-) -> [(&'a str, &'a str); 5] {
+) -> [(&'a str, &'a str); 6] {
     [
         ("id", id),
+        ("provider", "wuzapi"),
         ("base_url", base_url),
         ("token", token),
         ("webhook_secret", webhook_secret),
         ("enabled", "on"),
     ]
+}
+
+fn on_gateway<'a>(
+    gateway: &'a str,
+    mut fields: [(&'a str, &'a str); 6],
+) -> [(&'a str, &'a str); 6] {
+    fields[1] = ("provider", gateway);
+    fields
 }
 
 #[tokio::test]
@@ -130,7 +139,11 @@ async fn editing_an_account_without_secrets_keeps_them() {
     let url = wuzapi_url(&h).await;
 
     let answer = h
-        .post(&session, "/accounts/main", &[("base_url", &url)])
+        .post(
+            &session,
+            "/accounts/main",
+            &[("provider", "wuzapi"), ("base_url", &url)],
+        )
         .await;
 
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
@@ -180,6 +193,40 @@ async fn a_new_base_url_needs_the_token_again() {
 
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
     assert_eq!(h.account("main").await.base_url.as_str(), moved);
+}
+
+#[tokio::test]
+async fn a_new_gateway_needs_a_token_that_fits_it() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let session = h.log_in().await;
+    let before = h.stored().await;
+    let url = wuzapi_url(&h).await;
+    let to_gowa = |token| on_gateway("gowa", account_fields("", &url, token, ""));
+
+    for (token, message) in [
+        ("", "Type the token again"),
+        ("typed-token", "as user:password"),
+    ] {
+        let refused = h.post(&session, "/accounts/main", &to_gowa(token)).await;
+
+        assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(refused.body.contains(message), "{}", refused.body);
+        assert!(refused.body.contains(r#"value="gowa" selected"#));
+        assert_eq!(h.stored().await, before);
+    }
+
+    let saved = h
+        .post(&session, "/accounts/main", &to_gowa("user:typed-token"))
+        .await;
+
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    let row = "<dt>Gateway</dt>\n      <dd>GOWA</dd>";
+    assert!(saved.body.contains(row), "{}", saved.body);
+    let account = h.account("main").await;
+    assert_eq!(account.provider, ProviderKind::Gowa);
+    assert_eq!(account.token.expose(), "user:typed-token");
 }
 
 #[tokio::test]
@@ -312,7 +359,7 @@ async fn invalid_forms_are_422_and_change_nothing() {
     let token = "typed-token";
     let secret = "typed-secret";
     let slug = "Use 1 to 40 lowercase letters, digits or hyphens.";
-    let address = "Enter an http or https URL, such as http://wuzapi:8080.";
+    let address = "Enter an http or https URL, such as http://my-service:8080.";
     let credentials = "Remove the user name and password from the URL.";
     let spaces = "Remove the spaces at the start or end.";
 
@@ -349,6 +396,18 @@ async fn invalid_forms_are_422_and_change_nothing() {
         ),
         (
             "/accounts",
+            on_gateway("other", account_fields("second", url, token, secret)),
+            "provider",
+            "Choose a gateway from the list.",
+        ),
+        (
+            "/accounts",
+            on_gateway("gowa", account_fields("second", url, token, secret)),
+            "token",
+            "Enter the user name and password of GOWA as user:password.",
+        ),
+        (
+            "/accounts",
             account_fields("second", "", token, secret),
             "base_url",
             address,
@@ -375,7 +434,7 @@ async fn invalid_forms_are_422_and_change_nothing() {
             "/accounts",
             account_fields("second", url, "", secret),
             "token",
-            "Enter the WuzAPI token.",
+            "Enter the token.",
         ),
         (
             "/accounts",
@@ -477,7 +536,11 @@ async fn the_account_list_says_which_accounts_are_disabled() {
         .post(&session, "/accounts/main", &[("base_url", "nope")])
         .await;
     let disabled = h
-        .post(&session, "/accounts/main", &[("base_url", &url)])
+        .post(
+            &session,
+            "/accounts/main",
+            &[("provider", "wuzapi"), ("base_url", &url)],
+        )
         .await;
 
     for (answer, state) in [
