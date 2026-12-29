@@ -269,7 +269,8 @@ form:not(:has(input[name="matcher"][value="account"]:checked)) .account-part {
   border-top: 1px solid var(--line);
 }
 
-.entry h3 {
+.entry h3,
+.entry h4 {
   font-size: 1.05rem;
 }
 
@@ -296,7 +297,8 @@ main > .hint {
   margin-bottom: 1rem;
 }
 
-#grant-list {
+#grant-list,
+#direct-list {
   margin-top: 1rem;
 }
 
@@ -314,7 +316,8 @@ label.check code {
   list-style: none;
 }
 
-.hint:has(+ .rows) {
+.hint:has(+ .rows),
+.hint:has(+ .entry) {
   margin-bottom: 0.5rem;
 }
 

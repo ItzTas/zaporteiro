@@ -1,0 +1,41 @@
+{% import "names.html" as names %}
+{% import "moment.html" as moments %}
+<div id="direct-shown">
+  {% include "frame.html" %}
+  <div id="direct-list">
+  {{ names::lines(direct.loading, direct.failed, "/accounts/" ~ direct.account ~ "/grants/" ~ direct.bot ~ "/direct", "#direct-list", true, true) }}
+  {% for group in direct.permitted %}
+  <article class="entry" aria-labelledby="direct-{{ loop.index }}-title">
+    <h3 id="direct-{{ loop.index }}-title">{{ group.title }}</h3>
+    <p><code id="direct-{{ loop.index }}-id">{{ group.group }}</code></p>
+    <p>Sessions of up to {{ group.minutes }} min</p>
+    <form class="actions" method="post" action="/accounts/{{ direct.account }}/grants/{{ direct.bot }}/direct/remove" hx-post="/accounts/{{ direct.account }}/grants/{{ direct.bot }}/direct/remove" hx-target="#direct-shown" hx-swap="outerHTML" hx-sync="closest section:drop" hx-disabled-elt="#direct-access button">
+      <input type="hidden" name="group" value="{{ group.group }}">
+      <button type="submit" class="quiet" aria-describedby="direct-{{ loop.index }}-title direct-{{ loop.index }}-id">Remove</button>
+    </form>
+  </article>
+  {% else %}
+  <p>No groups, so this bot can't open private chats on this account.</p>
+  {% endfor %}
+  {% if !direct.open.is_empty() %}
+  <h3>Open sessions</h3>
+  <p class="hint">After you end a session, the bot can open another one. To prevent that, remove the group.</p>
+  {% for session in direct.open %}
+  <article class="entry" aria-labelledby="direct-open-{{ loop.index }}-title">
+    <h4 id="direct-open-{{ loop.index }}-title">{{ session.name }}</h4>
+    <p>{{ session.title }} <code>{{ session.group }}</code></p>
+    <p>Ends {{ moments::time(session.end) }}</p>
+    <ul>
+      {% for person in session.people %}
+      <li>{{ person }}</li>
+      {% endfor %}
+    </ul>
+    <form class="actions" method="post" action="/accounts/{{ direct.account }}/grants/{{ direct.bot }}/direct/end" hx-post="/accounts/{{ direct.account }}/grants/{{ direct.bot }}/direct/end" hx-target="#direct-shown" hx-swap="outerHTML" hx-sync="closest section:drop" hx-disabled-elt="#direct-access button">
+      <input type="hidden" name="session" value="{{ session.name }}">
+      <button type="submit" class="quiet" aria-describedby="direct-open-{{ loop.index }}-title">End now</button>
+    </form>
+  </article>
+  {% endfor %}
+  {% endif %}
+  </div>
+</div>

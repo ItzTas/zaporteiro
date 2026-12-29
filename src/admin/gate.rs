@@ -8,8 +8,9 @@ use tokio::task::spawn;
 
 use crate::app::{AppState, Snapshot};
 use crate::delivery::queue::QueueStats;
+use crate::direct::{DirectPermission, DirectSession};
 use crate::identity::LidMap;
-use crate::model::{Account, AccountId, Bot, BotId, ProviderKind, RouteId};
+use crate::model::{Account, AccountId, Bot, BotId, ChatId, ProviderKind, RouteId};
 use crate::provider::AnyProvider;
 use crate::rules::{RawPermission, Route, SendGrant};
 use crate::store::{DeliveryLogRow, NewRoute, StoreError, UnmatchedRow};
@@ -64,6 +65,14 @@ impl Gate {
 
     pub(super) async fn raw_permissions(&self) -> Result<Vec<RawPermission>, StoreError> {
         self.state.store().raw_permissions().await
+    }
+
+    pub(super) async fn direct_permissions(&self) -> Result<Vec<DirectPermission>, StoreError> {
+        self.state.store().direct_permissions().await
+    }
+
+    pub(super) async fn direct_sessions(&self) -> Result<Vec<DirectSession>, StoreError> {
+        self.state.store().direct_sessions().await
     }
 
     pub(super) async fn deliveries(
@@ -183,6 +192,36 @@ impl Writer {
         permission: &RawPermission,
     ) -> Result<(), AdminError> {
         let written = self.state.store().set_raw_permission(permission).await;
+        self.outcome(written).await
+    }
+
+    pub(super) async fn set_direct_permission(
+        &self,
+        permission: &DirectPermission,
+    ) -> Result<(), AdminError> {
+        let written = self.state.store().set_direct_permission(permission).await;
+        self.outcome(written).await
+    }
+
+    pub(super) async fn delete_direct_permission(
+        &self,
+        bot: &BotId,
+        account: &AccountId,
+        group: &ChatId,
+    ) -> Result<(), AdminError> {
+        let store = self.state.store();
+        let written = store.delete_direct_permission(bot, account, group).await;
+        self.outcome(written).await
+    }
+
+    pub(super) async fn close_direct_session(
+        &self,
+        bot: &BotId,
+        account: &AccountId,
+        name: &str,
+    ) -> Result<bool, AdminError> {
+        let store = self.state.store();
+        let written = store.close_direct_session(bot, account, name).await;
         self.outcome(written).await
     }
 

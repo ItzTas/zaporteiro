@@ -4,6 +4,7 @@ mod auth;
 mod bots;
 mod chat_choice;
 mod chats;
+mod direct;
 mod gate;
 mod grant_list;
 mod grants;
@@ -196,6 +197,10 @@ pub fn routes() -> Vec<AdminRoute> {
         page("/accounts/{id}/grants/{bot}/list", grants::names),
         action("/accounts/{id}/grants/{bot}/remove", grants::remove),
         action("/accounts/{id}/grants/{bot}/raw", raw_permissions::save),
+        page("/accounts/{id}/grants/{bot}/direct", direct::names),
+        action("/accounts/{id}/grants/{bot}/direct", direct::save),
+        action("/accounts/{id}/grants/{bot}/direct/remove", direct::remove),
+        action("/accounts/{id}/grants/{bot}/direct/end", direct::end),
         page("/bots", bots::list),
         action("/bots", bots::create),
         page("/bots/{id}", bots::show),

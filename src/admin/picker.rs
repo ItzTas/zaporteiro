@@ -12,7 +12,7 @@ use super::chat_choice::ChatChoice;
 use super::chats::{Group, Groups, listed, load_names};
 use super::{Admin, AdminError, error_page, render};
 
-const PREFIXES: [&str; 2] = ["route", "grant"];
+const PREFIXES: [&str; 3] = ["route", "grant", "direct"];
 
 pub(super) struct Picker {
     pub(super) current: String,

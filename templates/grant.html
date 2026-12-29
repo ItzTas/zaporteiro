@@ -16,7 +16,7 @@
 {% block section %}
 <section class="card" id="send-grants" aria-labelledby="send-grants-title">
   <h2 id="send-grants-title">Send grants</h2>
-  <p class="hint">The bot can send only to the chats listed here.</p>
+  <p class="hint">The bot can send only to the chats listed here, and to the private chats that are open under Private chats during a game.</p>
   <p class="hint">In a granted group, the bot can also read the group's details and add, remove, promote or demote members.</p>
   <p class="hint">With at least one grant on this account, the standard commands also let the bot look up any person, get the picture of any person or group and download media, even outside the chats listed here.</p>
   {% block shown %}
@@ -39,7 +39,7 @@
     </form>
   </article>
   {% else %}
-  <p>No grants, so this bot can send nowhere on this account.</p>
+  <p>This bot has no grants on this account.</p>
   {% endfor %}
   {% for warning in granted.warnings %}
   <p class="warning">{{ warning }}</p>
@@ -60,6 +60,9 @@
   </form>
 </section>
 {% endblock %}
+{% if let Some(direct) = direct %}
+{% include "direct.html" %}
+{% endif %}
 {% if let Some(raw) = raw %}
 {% include "raw_permissions.html" %}
 {% endif %}

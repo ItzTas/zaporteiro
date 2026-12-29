@@ -3,7 +3,7 @@ use jiff::Timestamp;
 pub(super) struct Moment {
     pub(super) machine: String,
     pub(super) exact: String,
-    pub(super) age: String,
+    pub(super) distance: String,
 }
 
 impl Moment {
@@ -11,7 +11,14 @@ impl Moment {
         Self {
             machine: at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
             exact: at.strftime("%Y-%m-%d %H:%M:%S UTC").to_string(),
-            age: age(at, now),
+            distance: age(at, now),
+        }
+    }
+
+    pub(super) fn ahead(at: Timestamp, now: Timestamp) -> Self {
+        Self {
+            distance: time_left(at, now),
+            ..Self::of(at, now)
         }
     }
 }
@@ -28,6 +35,11 @@ fn age(at: Timestamp, now: Timestamp) -> String {
         .find(|(size, _)| seconds >= *size)
         .unwrap_or((1, "s"));
     format!("{} {unit} ago", seconds / size)
+}
+
+fn time_left(at: Timestamp, now: Timestamp) -> String {
+    let millis = at.duration_since(now).as_millis().max(0);
+    format!("in {} min", (millis + 59_999) / 60_000)
 }
 
 #[cfg(test)]
@@ -55,6 +67,22 @@ mod tests {
             let now = at + SignedDuration::from_millis(millis);
 
             assert_eq!(age(at, now), shown, "{millis}");
+        }
+    }
+
+    #[test]
+    fn the_time_left_is_in_minutes_rounded_up() {
+        let now = Timestamp::UNIX_EPOCH;
+
+        for (millis, shown) in [
+            (1, "in 1 min"),
+            (60_000, "in 1 min"),
+            (60_001, "in 2 min"),
+            (7_199_999, "in 120 min"),
+        ] {
+            let at = now + SignedDuration::from_millis(millis);
+
+            assert_eq!(time_left(at, now), shown, "{millis}");
         }
     }
 }

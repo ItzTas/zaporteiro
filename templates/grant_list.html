@@ -13,7 +13,7 @@
     <p class="hint">This bot is disabled, so it can't send or call anything.</p>
     {% endif %}
     {% if bot.granted.items.is_empty() %}
-    <p>No grants, so this bot can send nowhere on this account.</p>
+    <p>This bot has no grants on this account.</p>
     {% else %}
     <p>Can send to:</p>
     <ul>
@@ -23,6 +23,7 @@
     </ul>
     {% endif %}
     <p>Raw operations: {% if bot.raw_count == 0 %}none{% else %}{{ bot.raw_count }}{% endif %}</p>
+    <p>Private chats during a game: {% if bot.direct_count == 0 %}none{% else %}players of {{ bot.direct_count }} {% if bot.direct_count == 1 %}group{% else %}groups{% endif %}{% endif %}</p>
     {% for warning in bot.granted.warnings %}
     <p class="warning">{{ warning }}</p>
     {% endfor %}

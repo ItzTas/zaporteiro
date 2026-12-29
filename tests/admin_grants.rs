@@ -462,10 +462,7 @@ async fn grants_page_lists_every_bot_of_every_account() {
     for (text, times) in [
         ("Alpha bot", 2),
         ("Beta bot (disabled)", 2),
-        (
-            "No grants, so this bot can send nowhere on this account.",
-            4,
-        ),
+        ("This bot has no grants on this account.", 4),
         (
             "This bot is disabled, so it can't send or call anything.",
             2,
@@ -819,7 +816,7 @@ async fn removing_a_grant_leaves_the_add_form_alone() {
     let body = removed.body.trim_start();
     assert!(body.starts_with(r#"<div id="grant-shown">"#), "{body}");
     assert_says(&removed, "Grant removed.");
-    assert_says(&removed, "No grants, so this bot can send nowhere");
+    assert_says(&removed, "This bot has no grants on this account.");
     assert!(body.contains(&format!(r#"hx-get="{LIST}""#)), "{body}");
     assert!(!body.contains(r#"id="grant-form""#), "{body}");
 }

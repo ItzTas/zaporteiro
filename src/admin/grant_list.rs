@@ -1,5 +1,6 @@
 use askama::Template;
 
+use crate::direct::DirectPermission;
 use crate::identity::LidMap;
 use crate::model::{Account, Bot, ChatId, ChatKind};
 use crate::provider::Provider;
@@ -9,6 +10,7 @@ use super::Admin;
 use super::bots::named;
 use super::chat_choice::named as named_matcher;
 use super::chats::{Group, Groups, chat_title, listed};
+use super::direct;
 use super::people::{self, List};
 use super::raw_permissions;
 
@@ -31,11 +33,13 @@ pub(super) struct Entry {
     pub(super) granted: Granted,
     pub(super) raw_count: usize,
     pub(super) raw_warnings: Vec<&'static str>,
+    pub(super) direct_count: usize,
 }
 
 pub(super) struct Rules {
     pub(super) grants: Vec<SendGrant>,
     pub(super) raw_permissions: Vec<RawPermission>,
+    pub(super) direct_permissions: Vec<DirectPermission>,
 }
 
 pub(super) struct Section {
@@ -78,6 +82,8 @@ pub(super) fn section(
                     granted: granted(account, bot, &rules.grants, groups, lids),
                     raw_count: operations.clone().count(),
                     raw_warnings: raw_permissions::warnings(operations),
+                    direct_count: direct::permitted(account, bot, &rules.direct_permissions)
+                        .count(),
                 }
             })
             .collect()

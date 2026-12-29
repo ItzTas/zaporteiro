@@ -344,13 +344,18 @@ Then **Create route**. Of the events without a chat, only account events can be 
 On **Grants**, under the account, press **Edit** on the bot. Under **Add a grant**, choose the chats
 and press **Add grant**. What a grant opens:
 
-- The bot can send only to the granted chats.
+- The bot can send only to the granted chats, and to the private chats it has open during a game.
 - In a granted group, it can also read the group's details and add, remove, promote or demote
   members.
 - With at least one grant on an account, the standard commands also let it look up any person, get
   the picture of any person or group and download media there, even outside the granted chats.
 - It calls only the raw operations checked for it under **Raw operations**, saved with **Save raw
   operations**.
+
+A bot that runs a game in a group may need the players' private chats while it runs. For that, choose
+the group under **Private chats during a game**, set the longest session in minutes and press **Save
+group**. The open sessions are listed there, each with an **End now** button. The bot's side is in
+[Private chats for a limited time](#private-chats-for-a-limited-time).
 
 **Activity** shows each bot's queue, the last deliveries and the chats whose events no bot received.
 The router removes a delivery from the log after `DELIVERY_LOG_RETENTION_DAYS`, and a chat once it
@@ -642,8 +647,8 @@ The router accepts `GET`, `POST`, `PUT` and `DELETE` on this path. No operation 
 ### Private chats for a limited time
 
 A bot that runs a game in a group may need the players' private chats, but only while the game
-runs. For that it opens a direct session. The account's owner first allows it for the group, with a
-time limit in minutes. The bot then names the players:
+runs. For that it opens a direct session. You first allow it for the group on the bot's grant page,
+under **Private chats during a game**, with a time limit in minutes. The bot then names the players:
 
 ```sh
 curl -sS -X PUT http://localhost:8080/v1/accounts/personal/direct-sessions/game-1 \
@@ -655,7 +660,7 @@ curl -sS -X PUT http://localhost:8080/v1/accounts/personal/direct-sessions/game-
 {"expiresAt":"2026-01-15T13:00:00+00:00"}
 ```
 
-Until then, the messages those people write in private reach the bot, poll votes included, and the
+Until then, what those people write to the account in private reaches the bot, poll votes included, and the
 bot can send to them with commands and raw operations. No route or grant for the private chats is
 needed. Edits, deletions and what the account's owner writes to a player do not reach the bot. If
 the owner plays too, their chat with themself counts as their private chat.
@@ -671,8 +676,8 @@ the owner plays too, their chat with themself counts as their private chat.
 - `DELETE` on the same path ends the session and answers 204, also when there was none.
 
 The end takes effect at once: the router drops a message that is still waiting for delivery. Open
-sessions are in the database, so a restart of the router keeps them. The owner can also end a
-session or take the permission back, so expect a 403 during a game.
+sessions are in the database, so a restart of the router keeps them. You can also end a session or
+remove the group in the admin page, so a bot can get a 403 in the middle of a game.
 
 ## Go bots
 

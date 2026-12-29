@@ -14,6 +14,7 @@ use super::auth::Session;
 use super::bots::named;
 use super::chat_choice::{ChatChoice, ChoiceErrors, matcher_of};
 use super::chats::{Groups, cached_names, listed, load_names};
+use super::direct::{self, DirectForm, DirectSection};
 use super::gate::Writer;
 use super::grant_list::{self, Granted, Rules, Section, SectionFragment};
 use super::people::{self, Note};
@@ -56,6 +57,7 @@ struct GrantPage {
     notes: Note,
     unchecked: Option<String>,
     raw: Option<RawSection>,
+    direct: Option<DirectSection>,
     removed: bool,
 }
 
@@ -142,14 +144,13 @@ pub(super) async fn show(
 ) -> Result<Response, AdminError> {
     let key = Key::of(path);
     let place = place(&admin, &key).await?;
-    let rules = rules(&admin).await?;
+    let gate = admin.gate();
+    let (grants, raw) = tokio::try_join!(gate.grants(), gate.raw_permissions())?;
     let names = cached_names(&admin, &key.account);
-    let mut page = grant_page(&admin, &place, &rules.grants, names, GrantForm::new());
-    page.raw = Some(raw_permissions::section(
-        &admin,
-        &place,
-        &rules.raw_permissions,
-    ));
+    let direct = direct::section(&admin, &place, names.clone(), DirectForm::new()).await?;
+    let mut page = grant_page(&admin, &place, &grants, names, GrantForm::new());
+    page.raw = Some(raw_permissions::section(&admin, &place, &raw));
+    page.direct = Some(direct);
     full_page(page, &session)
 }
 
@@ -300,10 +301,15 @@ pub(super) async fn place(admin: &Admin, key: &Key) -> Result<Place, AdminError>
 
 async fn rules(admin: &Admin) -> Result<Rules, StoreError> {
     let gate = admin.gate();
-    let (grants, raw_permissions) = tokio::try_join!(gate.grants(), gate.raw_permissions())?;
+    let (grants, raw_permissions, direct_permissions) = tokio::try_join!(
+        gate.grants(),
+        gate.raw_permissions(),
+        gate.direct_permissions()
+    )?;
     Ok(Rules {
         grants,
         raw_permissions,
+        direct_permissions,
     })
 }
 
@@ -347,6 +353,7 @@ fn grant_page(
         notes: Note::default(),
         unchecked: None,
         raw: None,
+        direct: None,
         removed: false,
         form,
     }

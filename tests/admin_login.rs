@@ -20,12 +20,14 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Method, Request, StatusCode};
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 use zaporteiro::admin::routes;
+use zaporteiro::direct::DirectPermission;
 use zaporteiro::envelope::EventKind;
 use zaporteiro::model::{AccountId, BotId, ChatId};
 use zaporteiro::rules::{ChatMatcher, Conditions, RawOperation, RawPermission, SendGrant};
 use zaporteiro::store::NewRoute;
+use zaporteiro::store::direct::SessionRequest;
 
 use admin_harness::{Answer, Harness, PASSWORD, request};
 use form_reader::{attribute, forms};
@@ -421,11 +423,31 @@ async fn every_form_posts_to_an_admin_route() {
     };
     h.store.insert_grant(&grant).await.unwrap();
     let permission = RawPermission {
-        bot,
-        account,
+        bot: bot.clone(),
+        account: account.clone(),
         operations: [RawOperation("GET /user/contacts".to_owned())].into(),
     };
     h.store.set_raw_permission(&permission).await.unwrap();
+    let group = ChatId("120363000000000000@g.us".to_owned());
+    let permission = DirectPermission {
+        bot: bot.clone(),
+        account: account.clone(),
+        group: group.clone(),
+        minutes: 60,
+    };
+    h.store.set_direct_permission(&permission).await.unwrap();
+    let game = SessionRequest {
+        bot,
+        account,
+        name: "game".to_owned(),
+        group,
+        people: vec![ChatId("5500000000000@s.whatsapp.net".to_owned())],
+        wanted: None,
+    };
+    h.store
+        .open_direct_session(&game, Timestamp::now())
+        .await
+        .unwrap();
     h.reload().await;
     let session = h.log_in().await;
     let posts: BTreeSet<String> = every_route()
