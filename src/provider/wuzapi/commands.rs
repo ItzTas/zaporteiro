@@ -28,6 +28,12 @@ struct Sent {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct PollSent {
+    id: String,
+}
+
+#[derive(Deserialize)]
 struct Group {
     #[serde(rename = "JID")]
     jid: String,
@@ -94,6 +100,10 @@ impl WuzApi {
             Kind::SendText(command) => self.send_text(account, command).await,
             Kind::SendMedia(command) => self.send_media(account, command).await,
             Kind::SendReaction(command) => self.send_reaction(account, command).await,
+            Kind::SendPoll(command) => self.send_poll(account, command).await,
+            Kind::EditMessage(command) => self.edit_message(account, command).await,
+            Kind::DeleteMessage(command) => self.delete_message(account, command).await,
+            Kind::PinMessage(command) => self.pin_message(account, command).await,
             Kind::SetPresence(command) => self.set_presence(account, command).await,
             Kind::GetGroupInfo(command) => self.group_info(account, command).await,
             Kind::ListGroups(_) => self.list_groups(account).await,
@@ -183,14 +193,94 @@ impl WuzApi {
         if command.target_from_me {
             body["Id"] = format!("me:{target}").into();
         }
-        let to = ChatId(chat_id(&command.chat).to_owned());
-        let names_author = to.kind() == ChatKind::Group && !command.target_from_me;
-        if names_author {
+        if names_author(chat_id(&command.chat), command.target_from_me) {
             body["Participant"] = command.target_sender_id.as_str().into();
         }
         self.post::<IgnoredAny>(account, &["chat", "react"], body, self.limits.command)
             .await?;
         Ok(Outcome::SendReaction(v1::send_reaction::Result {}))
+    }
+
+    async fn send_poll(
+        &self,
+        account: &Account,
+        command: &v1::SendPoll,
+    ) -> Result<Outcome, ExecuteError> {
+        let body = json!({
+            "group": chat_id(&command.chat),
+            "header": command.question,
+            "options": command.options,
+            "selectableCount": command.max_answers
+        });
+        let path = ["chat", "send", "poll"];
+        let sent: PollSent = self.post(account, &path, body, self.limits.command).await?;
+        Ok(Outcome::SendPoll(v1::send_poll::Result {
+            message_id: sent.id,
+        }))
+    }
+
+    async fn edit_message(
+        &self,
+        account: &Account,
+        command: &v1::EditMessage,
+    ) -> Result<Outcome, ExecuteError> {
+        let mut body = json!({
+            "Phone": chat_id(&command.chat),
+            "Id": command.target_message_id,
+            "Body": command.text
+        });
+        add_context_info(&mut body, "", "", &command.mentions);
+        let path = ["chat", "send", "edit"];
+        self.post::<IgnoredAny>(account, &path, body, self.limits.command)
+            .await?;
+        Ok(Outcome::EditMessage(v1::edit_message::Result {}))
+    }
+
+    async fn delete_message(
+        &self,
+        account: &Account,
+        command: &v1::DeleteMessage,
+    ) -> Result<Outcome, ExecuteError> {
+        let mut body = json!({
+            "Phone": chat_id(&command.chat),
+            "Id": command.target_message_id
+        });
+        if !command.target_from_me {
+            body["SenderJID"] = command.target_sender_id.as_str().into();
+        }
+        self.post::<IgnoredAny>(account, &["chat", "delete"], body, self.limits.command)
+            .await?;
+        Ok(Outcome::DeleteMessage(v1::delete_message::Result {}))
+    }
+
+    async fn pin_message(
+        &self,
+        account: &Account,
+        command: &v1::PinMessage,
+    ) -> Result<Outcome, ExecuteError> {
+        let chat = chat_id(&command.chat);
+        let mut key = json!({
+            "remoteJID": chat,
+            "fromMe": command.target_from_me,
+            "ID": command.target_message_id
+        });
+        if names_author(chat, command.target_from_me) {
+            key["participant"] = command.target_sender_id.as_str().into();
+        }
+        let mut message = json!({"pinInChatMessage": {
+            "key": key,
+            "type": "UNPIN_FOR_ALL",
+            "senderTimestampMS": Timestamp::now().as_millisecond()
+        }});
+        if command.seconds > 0 {
+            message["pinInChatMessage"]["type"] = "PIN_FOR_ALL".into();
+            message["messageContextInfo"] = json!({"messageAddOnDurationInSecs": command.seconds});
+        }
+        let body = json!({"Phone": chat, "Message": message});
+        let path = ["chat", "send", "raw"];
+        self.post::<IgnoredAny>(account, &path, body, self.limits.command)
+            .await?;
+        Ok(Outcome::PinMessage(v1::pin_message::Result {}))
     }
 
     async fn set_presence(
@@ -272,7 +362,7 @@ impl WuzApi {
         self.post::<IgnoredAny>(account, &path, body, self.limits.command)
             .await?;
         Ok(Outcome::UpdateParticipants(
-            v1::update_participants::Result {},
+            v1::update_participants::Result::default(),
         ))
     }
 
@@ -392,6 +482,10 @@ fn chat_id(chat: &Option<v1::Chat>) -> &str {
     chat.as_ref().map_or("", |chat| &chat.id)
 }
 
+fn names_author(chat: &str, from_me: bool) -> bool {
+    !from_me && ChatId(chat.to_owned()).kind() == ChatKind::Group
+}
+
 fn add_context_info(body: &mut Value, quoted_id: &str, quoted_sender: &str, mentions: &[String]) {
     let mut context = Map::new();
     if !quoted_id.is_empty() {
@@ -441,7 +535,7 @@ fn media_request(command: &v1::SendMedia) -> Result<(&'static str, Value), Execu
         &mut body,
         &command.quoted_message_id,
         &command.quoted_sender_id,
-        &[],
+        &command.mentions,
     );
     Ok((route, body))
 }

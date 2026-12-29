@@ -53,6 +53,50 @@ message SendMedia {
   bytes data = 6;
   string quoted_message_id = 7;
   string quoted_sender_id = 8;
+  repeated string mentions = 9;
+  // Plays by itself, in a loop and without sound. Only a video can be one.
+  bool gif = 10;
+}
+
+message SendPoll {
+  message Result {
+    string message_id = 1;
+  }
+
+  Chat chat = 1;
+  string question = 2;
+  repeated string options = 3;
+  // How many options a person may pick. Zero is any number of them.
+  uint32 max_answers = 4;
+}
+
+message EditMessage {
+  message Result {}
+
+  Chat chat = 1;
+  string target_message_id = 2;
+  string text = 3;
+  repeated string mentions = 4;
+}
+
+message DeleteMessage {
+  message Result {}
+
+  Chat chat = 1;
+  string target_message_id = 2;
+  string target_sender_id = 3;
+  bool target_from_me = 4;
+}
+
+message PinMessage {
+  message Result {}
+
+  Chat chat = 1;
+  string target_message_id = 2;
+  string target_sender_id = 3;
+  bool target_from_me = 4;
+  // One of the durations WhatsApp has: 86400, 604800 or 2592000. Zero unpins.
+  uint32 seconds = 5;
 }
 
 message SendReaction {
@@ -91,7 +135,15 @@ message ListGroups {
 }
 
 message UpdateParticipants {
-  message Result {}
+  message Participant {
+    string id = 1;
+    bool refused = 2;
+  }
+
+  message Result {
+    // Empty when the provider does not say what happened to each person.
+    repeated Participant participants = 1;
+  }
 
   Chat chat = 1;
   ParticipantAction action = 2;
@@ -137,6 +189,10 @@ message Command {
     GetUserInfo get_user_info = 17;
     GetAvatar get_avatar = 18;
     DownloadMedia download_media = 19;
+    SendPoll send_poll = 20;
+    EditMessage edit_message = 21;
+    DeleteMessage delete_message = 22;
+    PinMessage pin_message = 23;
   }
 }
 
@@ -157,5 +213,9 @@ message CommandResult {
     GetUserInfo.Result get_user_info = 17;
     GetAvatar.Result get_avatar = 18;
     DownloadMedia.Result download_media = 19;
+    SendPoll.Result send_poll = 20;
+    EditMessage.Result edit_message = 21;
+    DeleteMessage.Result delete_message = 22;
+    PinMessage.Result pin_message = 23;
   }
 }

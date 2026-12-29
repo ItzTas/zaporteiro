@@ -196,6 +196,7 @@ async fn perform(
 
 fn supports(capabilities: Capabilities, command: &Kind) -> bool {
     match command {
+        Kind::SendMedia(command) if command.gif && !capabilities.media_gif => false,
         Kind::SendMedia(command) => match MediaKind::try_from(command.kind).unwrap_or_default() {
             MediaKind::Image => capabilities.media_image,
             MediaKind::Video => capabilities.media_video,
@@ -205,12 +206,17 @@ fn supports(capabilities: Capabilities, command: &Kind) -> bool {
             MediaKind::Unspecified => false,
         },
         Kind::SendReaction(_) => capabilities.reactions,
+        Kind::SendPoll(_) => capabilities.polls,
         Kind::SetPresence(_) => capabilities.presence,
         Kind::GetGroupInfo(_) | Kind::ListGroups(_) => capabilities.groups,
         Kind::UpdateParticipants(_) => capabilities.groups && capabilities.participants,
-        Kind::SendText(_) | Kind::GetUserInfo(_) | Kind::GetAvatar(_) | Kind::DownloadMedia(_) => {
-            true
-        }
+        Kind::SendText(_)
+        | Kind::EditMessage(_)
+        | Kind::DeleteMessage(_)
+        | Kind::PinMessage(_)
+        | Kind::GetUserInfo(_)
+        | Kind::GetAvatar(_)
+        | Kind::DownloadMedia(_) => true,
     }
 }
 
@@ -219,6 +225,10 @@ fn command_name(command: &Kind) -> &'static str {
         Kind::SendText(_) => "send_text",
         Kind::SendMedia(_) => "send_media",
         Kind::SendReaction(_) => "send_reaction",
+        Kind::SendPoll(_) => "send_poll",
+        Kind::EditMessage(_) => "edit_message",
+        Kind::DeleteMessage(_) => "delete_message",
+        Kind::PinMessage(_) => "pin_message",
         Kind::SetPresence(_) => "set_presence",
         Kind::GetGroupInfo(_) => "get_group_info",
         Kind::ListGroups(_) => "list_groups",

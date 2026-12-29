@@ -166,6 +166,7 @@ impl Provider for WuzApi {
             media_video: true,
             media_document: true,
             media_sticker: true,
+            media_gif: false,
         }
     }
 

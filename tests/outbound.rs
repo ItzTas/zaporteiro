@@ -351,6 +351,26 @@ async fn every_command_on_a_chat_needs_a_grant_for_it() {
             "targetFromMe": true,
             "emoji": "+1"
         }}),
+        json!({"sendPoll": {
+            "chat": chat(OTHER_GROUP),
+            "question": "Pizza?",
+            "options": ["yes", "no"]
+        }}),
+        json!({"editMessage": {
+            "chat": chat(OTHER_GROUP),
+            "targetMessageId": "3EB0",
+            "text": "hello"
+        }}),
+        json!({"deleteMessage": {
+            "chat": chat(OTHER_GROUP),
+            "targetMessageId": "3EB0",
+            "targetFromMe": true
+        }}),
+        json!({"pinMessage": {
+            "chat": chat(OTHER_GROUP),
+            "targetMessageId": "3EB0",
+            "targetFromMe": true
+        }}),
         json!({"setPresence": {"chat": chat(OTHER_GROUP), "state": "PRESENCE_STATE_COMPOSING"}}),
         json!({"getGroupInfo": {"chat": chat(OTHER_GROUP)}}),
         json!({"updateParticipants": {
@@ -461,6 +481,14 @@ async fn incomplete_commands_are_invalid() {
             "fileName": file_name
         }})
     };
+    let poll = |question: &str, options: &[&str], max_answers: u32| {
+        json!({"sendPoll": {
+            "chat": chat(GROUP),
+            "question": question,
+            "options": options,
+            "maxAnswers": max_answers
+        }})
+    };
     let commands = [
         json!({}),
         json!({"sendText": {"text": "a"}}),
@@ -480,6 +508,28 @@ async fn incomplete_commands_are_invalid() {
         media("MEDIA_KIND_DOCUMENT", "application/pdf", "aGk=", ""),
         json!({"sendReaction": {"chat": chat(PHONE), "emoji": "+1"}}),
         json!({"sendReaction": {"chat": chat(GROUP), "targetMessageId": "3EB0", "emoji": "+1"}}),
+        poll("", &["yes", "no"], 1),
+        poll("Pizza?", &["yes"], 1),
+        poll("Pizza?", &["yes", ""], 1),
+        poll("Pizza?", &["yes", "yes"], 1),
+        poll("Pizza?", &["yes", "no"], 3),
+        json!({"editMessage": {"chat": chat(GROUP), "text": "a"}}),
+        json!({"editMessage": {"chat": chat(GROUP), "targetMessageId": "3EB0"}}),
+        json!({"deleteMessage": {"chat": chat(GROUP), "targetFromMe": true}}),
+        json!({"deleteMessage": {"chat": chat(GROUP), "targetMessageId": "3EB0"}}),
+        json!({"deleteMessage": {
+            "chat": chat(PHONE),
+            "targetMessageId": "3EB0",
+            "targetSenderId": PHONE
+        }}),
+        json!({"pinMessage": {"chat": chat(GROUP), "targetFromMe": true, "seconds": 86400}}),
+        json!({"pinMessage": {"chat": chat(GROUP), "targetMessageId": "3EB0", "seconds": 86400}}),
+        json!({"pinMessage": {
+            "chat": chat(GROUP),
+            "targetMessageId": "3EB0",
+            "targetFromMe": true,
+            "seconds": 3600
+        }}),
         json!({"setPresence": {"chat": chat(GROUP)}}),
         json!({"setPresence": {"chat": chat(GROUP), "state": "PRESENCE_STATE_AVAILABLE"}}),
         json!({"setPresence": {"chat": chat(GROUP), "state": "PRESENCE_STATE_UNAVAILABLE"}}),
@@ -502,7 +552,7 @@ async fn incomplete_commands_are_invalid() {
 }
 
 #[tokio::test]
-async fn caption_or_file_name_on_a_kind_without_one_is_invalid() {
+async fn a_field_the_media_kind_does_not_have_is_invalid() {
     let Some(mut h) = Harness::granted().await else {
         return;
     };
@@ -515,7 +565,15 @@ async fn caption_or_file_name_on_a_kind_without_one_is_invalid() {
         ("MEDIA_KIND_AUDIO", "audio/mpeg", "fileName"),
         ("MEDIA_KIND_VOICE_NOTE", "audio/ogg", "fileName"),
         ("MEDIA_KIND_STICKER", "image/webp", "fileName"),
+        ("MEDIA_KIND_STICKER", "image/webp", "mentions"),
+        ("MEDIA_KIND_IMAGE", "image/gif", "gif"),
     ];
+    let values = json!({
+        "caption": "extra",
+        "fileName": "extra",
+        "mentions": [PHONE],
+        "gif": true
+    });
 
     for (kind, mime_type, field) in cases {
         let mut media = json!({
@@ -524,7 +582,7 @@ async fn caption_or_file_name_on_a_kind_without_one_is_invalid() {
             "mimeType": mime_type,
             "data": "aGVsbG8="
         });
-        media[field] = "extra".into();
+        media[field] = values[field].clone();
 
         h.invalid(json!({"sendMedia": media})).await;
     }
@@ -658,7 +716,7 @@ async fn send_media_maps_each_kind() {
 }
 
 #[tokio::test]
-async fn send_media_carries_the_quote() {
+async fn send_media_carries_the_quote_and_the_mentions() {
     let Some(mut h) = Harness::granted().await else {
         return;
     };
@@ -669,14 +727,35 @@ async fn send_media_carries_the_quote() {
         "mimeType": "image/png",
         "data": "aGVsbG8=",
         "quotedMessageId": "3EB0QUOTED",
-        "quotedSenderId": PHONE
+        "quotedSenderId": PHONE,
+        "mentions": [LID]
     }}))
     .await;
 
     assert_eq!(
         h.posted("/chat/send/image")["ContextInfo"],
-        json!({"StanzaID": "3EB0QUOTED", "Participant": PHONE})
+        json!({"StanzaID": "3EB0QUOTED", "Participant": PHONE, "MentionedJID": [LID]})
     );
+}
+
+#[tokio::test]
+async fn a_video_wuzapi_cannot_send_as_a_gif_is_unsupported() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    h.refused(
+        json!({"sendMedia": {
+            "chat": chat(GROUP),
+            "kind": "MEDIA_KIND_VIDEO",
+            "mimeType": "video/mp4",
+            "data": "aGVsbG8=",
+            "gif": true
+        }}),
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -724,6 +803,144 @@ async fn send_reaction_names_the_author_of_the_target() {
 
         assert_eq!(answer, json!({"sendReaction": {}}));
         assert_eq!(h.posted("/chat/react"), expected);
+    }
+}
+
+#[tokio::test]
+async fn send_poll_carries_the_options_and_how_many_a_person_may_pick() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    for max_answers in [0, 1, 2] {
+        let answer = h
+            .succeeds(json!({"sendPoll": {
+                "chat": chat(GROUP),
+                "question": "Pizza?",
+                "options": ["yes", "no"],
+                "maxAnswers": max_answers
+            }}))
+            .await;
+
+        assert_eq!(answer, json!({"sendPoll": {"messageId": "3EB0SENT"}}));
+        assert_eq!(
+            h.posted("/chat/send/poll"),
+            json!({
+                "group": GROUP,
+                "header": "Pizza?",
+                "options": ["yes", "no"],
+                "selectableCount": max_answers
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn edit_message_replaces_the_text_and_the_mentions() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+
+    let answer = h
+        .succeeds(json!({"editMessage": {
+            "chat": chat(GROUP),
+            "targetMessageId": "3EB0",
+            "text": "hello",
+            "mentions": [LID]
+        }}))
+        .await;
+
+    assert_eq!(answer, json!({"editMessage": {}}));
+    assert_eq!(
+        h.posted("/chat/send/edit"),
+        json!({
+            "Phone": GROUP,
+            "Id": "3EB0",
+            "Body": "hello",
+            "ContextInfo": {"MentionedJID": [LID]}
+        })
+    );
+}
+
+#[tokio::test]
+async fn delete_message_names_the_author_unless_it_is_the_account() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let cases = [
+        (
+            json!({"chat": chat(GROUP), "targetMessageId": "3EB0", "targetSenderId": LID}),
+            json!({"Phone": GROUP, "Id": "3EB0", "SenderJID": LID}),
+        ),
+        (
+            json!({"chat": chat(GROUP), "targetMessageId": "3EB0", "targetFromMe": true}),
+            json!({"Phone": GROUP, "Id": "3EB0"}),
+        ),
+        (
+            json!({"chat": chat(PHONE), "targetMessageId": "3EB0", "targetFromMe": true}),
+            json!({"Phone": PHONE, "Id": "3EB0"}),
+        ),
+    ];
+
+    for (deletion, expected) in cases {
+        let answer = h.succeeds(json!({"deleteMessage": deletion})).await;
+
+        assert_eq!(answer, json!({"deleteMessage": {}}));
+        assert_eq!(h.posted("/chat/delete"), expected);
+    }
+}
+
+#[tokio::test]
+async fn pin_message_pins_for_a_time_and_unpins_without_one() {
+    let Some(mut h) = Harness::granted().await else {
+        return;
+    };
+    let cases = [
+        (
+            json!({
+                "chat": chat(GROUP),
+                "targetMessageId": "3EB0",
+                "targetSenderId": LID,
+                "seconds": 604800
+            }),
+            json!({
+                "pinInChatMessage": {
+                    "key": {"remoteJID": GROUP, "fromMe": false, "ID": "3EB0", "participant": LID},
+                    "type": "PIN_FOR_ALL"
+                },
+                "messageContextInfo": {"messageAddOnDurationInSecs": 604800}
+            }),
+        ),
+        (
+            json!({"chat": chat(GROUP), "targetMessageId": "3EB0", "targetFromMe": true}),
+            json!({"pinInChatMessage": {
+                "key": {"remoteJID": GROUP, "fromMe": true, "ID": "3EB0"},
+                "type": "UNPIN_FOR_ALL"
+            }}),
+        ),
+        (
+            json!({"chat": chat(PHONE), "targetMessageId": "3EB0", "targetSenderId": PHONE}),
+            json!({"pinInChatMessage": {
+                "key": {"remoteJID": PHONE, "fromMe": false, "ID": "3EB0"},
+                "type": "UNPIN_FOR_ALL"
+            }}),
+        ),
+    ];
+
+    for (pin, expected) in cases {
+        let answer = h.succeeds(json!({"pinMessage": &pin})).await;
+
+        assert_eq!(answer, json!({"pinMessage": {}}));
+        let mut sent = h.posted("/chat/send/raw");
+        let sent_at = sent["Message"]["pinInChatMessage"]
+            .as_object_mut()
+            .unwrap()
+            .remove("senderTimestampMS");
+        assert!(sent_at.is_some_and(|at| at.as_i64().is_some_and(|at| at > 0)));
+        assert_eq!(
+            sent,
+            json!({"Phone": pin["chat"]["id"], "Message": expected})
+        );
     }
 }
 

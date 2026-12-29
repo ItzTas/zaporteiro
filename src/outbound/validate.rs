@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::{self, MediaKind, ParticipantAction, PresenceState};
 use crate::model::{ChatId, ChatKind, mime_essence};
@@ -14,6 +16,10 @@ pub(super) fn access(command: &Kind) -> Checked<Access> {
         Kind::SendText(command) => send_text(command),
         Kind::SendMedia(command) => send_media(command),
         Kind::SendReaction(command) => send_reaction(command),
+        Kind::SendPoll(command) => send_poll(command),
+        Kind::EditMessage(command) => edit_message(command),
+        Kind::DeleteMessage(command) => delete_message(command),
+        Kind::PinMessage(command) => pin_message(command),
         Kind::SetPresence(command) => set_presence(command),
         Kind::GetGroupInfo(command) => group(&command.chat).map(Access::Chat),
         Kind::ListGroups(_) => Ok(Access::Account),
@@ -67,15 +73,30 @@ fn quote(message_id: &str, sender_id: &str) -> Checked {
     person(sender_id)
 }
 
+fn people(ids: &[String]) -> Checked {
+    ids.iter().try_for_each(|id| person(id))
+}
+
+fn target(to: &ChatId, message_id: &str, sender_id: &str, from_me: bool) -> Checked {
+    if message_id.is_empty() {
+        return Err("a target message is required");
+    }
+    if !sender_id.is_empty() {
+        return person(sender_id);
+    }
+    if !from_me && to.kind() == ChatKind::Group {
+        return Err("a target message in a group needs its sender");
+    }
+    Ok(())
+}
+
 fn send_text(command: &v1::SendText) -> Checked<Access> {
     let to = chat(&command.chat)?;
     if command.text.is_empty() {
         return Err("the text is empty");
     }
     quote(&command.quoted_message_id, &command.quoted_sender_id)?;
-    for mention in &command.mentions {
-        person(mention)?;
-    }
+    people(&command.mentions)?;
     Ok(Access::Chat(to))
 }
 
@@ -104,6 +125,13 @@ fn send_media(command: &v1::SendMedia) -> Checked<Access> {
     if !captioned && !command.caption.is_empty() {
         return Err("this media kind has no caption");
     }
+    if !captioned && !command.mentions.is_empty() {
+        return Err("only a media kind with a caption has mentions");
+    }
+    if kind != MediaKind::Video && command.gif {
+        return Err("only a video plays as a gif");
+    }
+    people(&command.mentions)?;
     quote(&command.quoted_message_id, &command.quoted_sender_id)?;
     Ok(Access::Chat(to))
 }
@@ -133,18 +161,76 @@ fn mime_type_fits(kind: MediaKind, mime_type: &str) -> bool {
 
 fn send_reaction(command: &v1::SendReaction) -> Checked<Access> {
     let to = chat(&command.chat)?;
-    if command.target_message_id.is_empty() {
-        return Err("a target message is required");
-    }
+    target(
+        &to,
+        &command.target_message_id,
+        &command.target_sender_id,
+        command.target_from_me,
+    )?;
     if command.target_message_id.starts_with("me:") || command.emoji == "remove" {
         return Err("a reaction carries a marker reserved by the router");
     }
-    if !command.target_sender_id.is_empty() {
-        person(&command.target_sender_id)?;
+    Ok(Access::Chat(to))
+}
+
+fn send_poll(command: &v1::SendPoll) -> Checked<Access> {
+    let to = chat(&command.chat)?;
+    if command.question.is_empty() {
+        return Err("the question is empty");
     }
-    let author_unknown = command.target_sender_id.is_empty() && !command.target_from_me;
-    if author_unknown && to.kind() == ChatKind::Group {
-        return Err("a reaction in a group needs the sender of the target");
+    if command.options.len() < 2 {
+        return Err("a poll needs at least two options");
+    }
+    if command.options.iter().any(String::is_empty) {
+        return Err("a poll option is empty");
+    }
+    let distinct: HashSet<&String> = command.options.iter().collect();
+    if distinct.len() < command.options.len() {
+        return Err("two poll options are the same");
+    }
+    if command.max_answers as usize > command.options.len() {
+        return Err("a poll cannot take more answers than it has options");
+    }
+    Ok(Access::Chat(to))
+}
+
+fn edit_message(command: &v1::EditMessage) -> Checked<Access> {
+    let to = chat(&command.chat)?;
+    if command.target_message_id.is_empty() {
+        return Err("a target message is required");
+    }
+    if command.text.is_empty() {
+        return Err("the text is empty");
+    }
+    people(&command.mentions)?;
+    Ok(Access::Chat(to))
+}
+
+fn delete_message(command: &v1::DeleteMessage) -> Checked<Access> {
+    let to = chat(&command.chat)?;
+    target(
+        &to,
+        &command.target_message_id,
+        &command.target_sender_id,
+        command.target_from_me,
+    )?;
+    if !command.target_from_me && to.kind() != ChatKind::Group {
+        return Err("only a group lets a message of somebody else be deleted");
+    }
+    Ok(Access::Chat(to))
+}
+
+fn pin_message(command: &v1::PinMessage) -> Checked<Access> {
+    const DAY: u32 = 24 * 60 * 60;
+    let to = chat(&command.chat)?;
+    target(
+        &to,
+        &command.target_message_id,
+        &command.target_sender_id,
+        command.target_from_me,
+    )?;
+    if ![0, DAY, 7 * DAY, 30 * DAY].contains(&command.seconds) {
+        return Err("a message is pinned for 1, 7 or 30 days, or unpinned with 0");
     }
     Ok(Access::Chat(to))
 }
@@ -168,9 +254,7 @@ fn update_participants(command: &v1::UpdateParticipants) -> Checked<Access> {
     if command.participant_ids.is_empty() {
         return Err("no participant was named");
     }
-    for participant in &command.participant_ids {
-        person(participant)?;
-    }
+    people(&command.participant_ids)?;
     Ok(Access::Chat(to))
 }
 

@@ -260,6 +260,7 @@ fn capability_names(capabilities: Capabilities) -> String {
         (capabilities.media_video, "video"),
         (capabilities.media_document, "documents"),
         (capabilities.media_sticker, "stickers"),
+        (capabilities.media_gif, "gifs"),
     ];
     let supported: Vec<&str> = names
         .into_iter()

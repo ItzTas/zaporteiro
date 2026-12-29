@@ -563,22 +563,34 @@ Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare pho
 | Command | Fields | Answer | Grant needed |
 |---|---|---|---|
 | `sendText` | `chat`, `text`, `quotedMessageId`, `quotedSenderId`, `mentions` | `messageId`, `timestamp` | on the chat |
-| `sendMedia` | `chat`, `kind`, `mimeType`, `data` (base64), `caption`, `fileName`, `quotedMessageId`, `quotedSenderId` | `messageId`, `timestamp` | on the chat |
+| `sendMedia` | `chat`, `kind`, `mimeType`, `data` (base64), `caption`, `fileName`, `quotedMessageId`, `quotedSenderId`, `mentions`, `gif` | `messageId`, `timestamp` | on the chat |
+| `sendPoll` | `chat`, `question`, `options`, `maxAnswers` (0 is any number) | `messageId` | on the chat |
+| `editMessage` | `chat`, `targetMessageId`, `text`, `mentions` | nothing | on the chat |
+| `deleteMessage` | `chat`, `targetMessageId`, `targetSenderId`, `targetFromMe` | nothing | on the chat |
+| `pinMessage` | `chat`, `targetMessageId`, `targetSenderId`, `targetFromMe`, `seconds` (0 unpins) | nothing | on the chat |
 | `sendReaction` | `chat`, `targetMessageId`, `targetSenderId`, `targetFromMe`, `emoji` (empty removes) | nothing | on the chat |
 | `setPresence` | `chat`, `state` | nothing | on the chat |
 | `getGroupInfo` | `chat` | `chat`, `subject`, `description`, `participants`, `adminIds` | on the group |
-| `updateParticipants` | `chat`, `action`, `participantIds` | nothing | on the group |
+| `updateParticipants` | `chat`, `action`, `participantIds` | `participants` | on the group |
 | `listGroups` | none | `groups`, the granted ones only | any on the account |
 | `getUserInfo` | `chat` (a person) | `sender`, `status` | any on the account |
 | `getAvatar` | `chat` | `url` | any on the account |
 | `downloadMedia` | `mediaRef` from an event | `mimeType`, `data` | any on the account |
 
 - `kind` is one of the `MEDIA_KIND_` values above. The MIME type must fit it. A document needs
-  `fileName` and only a document has one. Only images, videos and documents have a `caption`.
+  `fileName` and only a document has one. Only images, videos and documents have a `caption`
+  and `mentions`.
+- `gif` is for a video that plays by itself, in a loop and without sound. WuzAPI cannot send one.
 - A quote needs both `quotedMessageId` and `quotedSenderId`.
-- A reaction in a group needs `targetSenderId`, unless `targetFromMe` is `true`.
+- A reaction, a deletion or a pin in a group needs `targetSenderId`, unless `targetFromMe` is `true`.
+- A poll needs at least two different `options`.
+- WhatsApp only lets the account edit its own messages. It can delete other people's messages in a
+  group where it is an admin, and nobody else's in a private chat.
+- `seconds` is 86400, 604800 or 2592000 (1, 7 or 30 days), or 0 to unpin.
 - `state` is `PRESENCE_STATE_COMPOSING`, `PRESENCE_STATE_RECORDING` or `PRESENCE_STATE_PAUSED`.
 - `action` is `PARTICIPANT_ACTION_ADD`, `_REMOVE`, `_PROMOTE` or `_DEMOTE`.
+- `participants` has the `id` of each person and whether WhatsApp `refused` the change. WuzAPI does
+  not say, so with it the list is empty.
 
 ### Errors
 
@@ -593,7 +605,7 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 408 | `COMMAND_ERROR_CODE_INVALID` | The body was still arriving after 30 s. |
 | 413 | `COMMAND_ERROR_CODE_INVALID` | The body is over 64 MiB, or over 64 KiB for a download or a direct session. |
 | 422 | `COMMAND_ERROR_CODE_INVALID` | The command is not valid. `message` says why. |
-| 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI lacks none of them. |
+| 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI only lacks `gif`. |
 | 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 65 MiB. |
 | 503 | `COMMAND_ERROR_CODE_UNAVAILABLE` | The database failed while a direct session changed. Call again. |
 

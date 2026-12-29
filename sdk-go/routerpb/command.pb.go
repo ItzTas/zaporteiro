@@ -227,8 +227,11 @@ type SendMedia struct {
 	Data            []byte                 `protobuf:"bytes,6,opt,name=data,proto3" json:"data,omitempty"`
 	QuotedMessageId string                 `protobuf:"bytes,7,opt,name=quoted_message_id,json=quotedMessageId,proto3" json:"quoted_message_id,omitempty"`
 	QuotedSenderId  string                 `protobuf:"bytes,8,opt,name=quoted_sender_id,json=quotedSenderId,proto3" json:"quoted_sender_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	Mentions        []string               `protobuf:"bytes,9,rep,name=mentions,proto3" json:"mentions,omitempty"`
+	// Plays by itself, in a loop and without sound. Only a video can be one.
+	Gif           bool `protobuf:"varint,10,opt,name=gif,proto3" json:"gif,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SendMedia) Reset() {
@@ -317,6 +320,302 @@ func (x *SendMedia) GetQuotedSenderId() string {
 	return ""
 }
 
+func (x *SendMedia) GetMentions() []string {
+	if x != nil {
+		return x.Mentions
+	}
+	return nil
+}
+
+func (x *SendMedia) GetGif() bool {
+	if x != nil {
+		return x.Gif
+	}
+	return false
+}
+
+type SendPoll struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Chat     *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
+	Question string                 `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
+	Options  []string               `protobuf:"bytes,3,rep,name=options,proto3" json:"options,omitempty"`
+	// How many options a person may pick. Zero is any number of them.
+	MaxAnswers    uint32 `protobuf:"varint,4,opt,name=max_answers,json=maxAnswers,proto3" json:"max_answers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendPoll) Reset() {
+	*x = SendPoll{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendPoll) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendPoll) ProtoMessage() {}
+
+func (x *SendPoll) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendPoll.ProtoReflect.Descriptor instead.
+func (*SendPoll) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *SendPoll) GetChat() *Chat {
+	if x != nil {
+		return x.Chat
+	}
+	return nil
+}
+
+func (x *SendPoll) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+func (x *SendPoll) GetOptions() []string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *SendPoll) GetMaxAnswers() uint32 {
+	if x != nil {
+		return x.MaxAnswers
+	}
+	return 0
+}
+
+type EditMessage struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Chat            *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
+	TargetMessageId string                 `protobuf:"bytes,2,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"`
+	Text            string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	Mentions        []string               `protobuf:"bytes,4,rep,name=mentions,proto3" json:"mentions,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *EditMessage) Reset() {
+	*x = EditMessage{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditMessage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditMessage) ProtoMessage() {}
+
+func (x *EditMessage) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditMessage.ProtoReflect.Descriptor instead.
+func (*EditMessage) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *EditMessage) GetChat() *Chat {
+	if x != nil {
+		return x.Chat
+	}
+	return nil
+}
+
+func (x *EditMessage) GetTargetMessageId() string {
+	if x != nil {
+		return x.TargetMessageId
+	}
+	return ""
+}
+
+func (x *EditMessage) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *EditMessage) GetMentions() []string {
+	if x != nil {
+		return x.Mentions
+	}
+	return nil
+}
+
+type DeleteMessage struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Chat            *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
+	TargetMessageId string                 `protobuf:"bytes,2,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"`
+	TargetSenderId  string                 `protobuf:"bytes,3,opt,name=target_sender_id,json=targetSenderId,proto3" json:"target_sender_id,omitempty"`
+	TargetFromMe    bool                   `protobuf:"varint,4,opt,name=target_from_me,json=targetFromMe,proto3" json:"target_from_me,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *DeleteMessage) Reset() {
+	*x = DeleteMessage{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMessage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMessage) ProtoMessage() {}
+
+func (x *DeleteMessage) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMessage.ProtoReflect.Descriptor instead.
+func (*DeleteMessage) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DeleteMessage) GetChat() *Chat {
+	if x != nil {
+		return x.Chat
+	}
+	return nil
+}
+
+func (x *DeleteMessage) GetTargetMessageId() string {
+	if x != nil {
+		return x.TargetMessageId
+	}
+	return ""
+}
+
+func (x *DeleteMessage) GetTargetSenderId() string {
+	if x != nil {
+		return x.TargetSenderId
+	}
+	return ""
+}
+
+func (x *DeleteMessage) GetTargetFromMe() bool {
+	if x != nil {
+		return x.TargetFromMe
+	}
+	return false
+}
+
+type PinMessage struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Chat            *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
+	TargetMessageId string                 `protobuf:"bytes,2,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"`
+	TargetSenderId  string                 `protobuf:"bytes,3,opt,name=target_sender_id,json=targetSenderId,proto3" json:"target_sender_id,omitempty"`
+	TargetFromMe    bool                   `protobuf:"varint,4,opt,name=target_from_me,json=targetFromMe,proto3" json:"target_from_me,omitempty"`
+	// One of the durations WhatsApp has: 86400, 604800 or 2592000. Zero unpins.
+	Seconds       uint32 `protobuf:"varint,5,opt,name=seconds,proto3" json:"seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PinMessage) Reset() {
+	*x = PinMessage{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PinMessage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PinMessage) ProtoMessage() {}
+
+func (x *PinMessage) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PinMessage.ProtoReflect.Descriptor instead.
+func (*PinMessage) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *PinMessage) GetChat() *Chat {
+	if x != nil {
+		return x.Chat
+	}
+	return nil
+}
+
+func (x *PinMessage) GetTargetMessageId() string {
+	if x != nil {
+		return x.TargetMessageId
+	}
+	return ""
+}
+
+func (x *PinMessage) GetTargetSenderId() string {
+	if x != nil {
+		return x.TargetSenderId
+	}
+	return ""
+}
+
+func (x *PinMessage) GetTargetFromMe() bool {
+	if x != nil {
+		return x.TargetFromMe
+	}
+	return false
+}
+
+func (x *PinMessage) GetSeconds() uint32 {
+	if x != nil {
+		return x.Seconds
+	}
+	return 0
+}
+
 type SendReaction struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Chat            *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
@@ -330,7 +629,7 @@ type SendReaction struct {
 
 func (x *SendReaction) Reset() {
 	*x = SendReaction{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[2]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -342,7 +641,7 @@ func (x *SendReaction) String() string {
 func (*SendReaction) ProtoMessage() {}
 
 func (x *SendReaction) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[2]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -355,7 +654,7 @@ func (x *SendReaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendReaction.ProtoReflect.Descriptor instead.
 func (*SendReaction) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{2}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SendReaction) GetChat() *Chat {
@@ -403,7 +702,7 @@ type SetPresence struct {
 
 func (x *SetPresence) Reset() {
 	*x = SetPresence{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[3]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -415,7 +714,7 @@ func (x *SetPresence) String() string {
 func (*SetPresence) ProtoMessage() {}
 
 func (x *SetPresence) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[3]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -428,7 +727,7 @@ func (x *SetPresence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPresence.ProtoReflect.Descriptor instead.
 func (*SetPresence) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{3}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SetPresence) GetChat() *Chat {
@@ -454,7 +753,7 @@ type GetGroupInfo struct {
 
 func (x *GetGroupInfo) Reset() {
 	*x = GetGroupInfo{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[4]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -466,7 +765,7 @@ func (x *GetGroupInfo) String() string {
 func (*GetGroupInfo) ProtoMessage() {}
 
 func (x *GetGroupInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[4]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -479,7 +778,7 @@ func (x *GetGroupInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupInfo.ProtoReflect.Descriptor instead.
 func (*GetGroupInfo) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{4}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetGroupInfo) GetChat() *Chat {
@@ -497,7 +796,7 @@ type ListGroups struct {
 
 func (x *ListGroups) Reset() {
 	*x = ListGroups{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[5]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -509,7 +808,7 @@ func (x *ListGroups) String() string {
 func (*ListGroups) ProtoMessage() {}
 
 func (x *ListGroups) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[5]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -522,7 +821,7 @@ func (x *ListGroups) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGroups.ProtoReflect.Descriptor instead.
 func (*ListGroups) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{5}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{9}
 }
 
 type UpdateParticipants struct {
@@ -536,7 +835,7 @@ type UpdateParticipants struct {
 
 func (x *UpdateParticipants) Reset() {
 	*x = UpdateParticipants{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[6]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -548,7 +847,7 @@ func (x *UpdateParticipants) String() string {
 func (*UpdateParticipants) ProtoMessage() {}
 
 func (x *UpdateParticipants) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[6]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -561,7 +860,7 @@ func (x *UpdateParticipants) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateParticipants.ProtoReflect.Descriptor instead.
 func (*UpdateParticipants) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{6}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *UpdateParticipants) GetChat() *Chat {
@@ -594,7 +893,7 @@ type GetUserInfo struct {
 
 func (x *GetUserInfo) Reset() {
 	*x = GetUserInfo{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[7]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -606,7 +905,7 @@ func (x *GetUserInfo) String() string {
 func (*GetUserInfo) ProtoMessage() {}
 
 func (x *GetUserInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[7]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -619,7 +918,7 @@ func (x *GetUserInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserInfo.ProtoReflect.Descriptor instead.
 func (*GetUserInfo) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{7}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetUserInfo) GetChat() *Chat {
@@ -638,7 +937,7 @@ type GetAvatar struct {
 
 func (x *GetAvatar) Reset() {
 	*x = GetAvatar{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[8]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -650,7 +949,7 @@ func (x *GetAvatar) String() string {
 func (*GetAvatar) ProtoMessage() {}
 
 func (x *GetAvatar) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[8]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -663,7 +962,7 @@ func (x *GetAvatar) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAvatar.ProtoReflect.Descriptor instead.
 func (*GetAvatar) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{8}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetAvatar) GetChat() *Chat {
@@ -682,7 +981,7 @@ type DownloadMedia struct {
 
 func (x *DownloadMedia) Reset() {
 	*x = DownloadMedia{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[9]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -694,7 +993,7 @@ func (x *DownloadMedia) String() string {
 func (*DownloadMedia) ProtoMessage() {}
 
 func (x *DownloadMedia) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[9]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -707,7 +1006,7 @@ func (x *DownloadMedia) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadMedia.ProtoReflect.Descriptor instead.
 func (*DownloadMedia) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{9}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DownloadMedia) GetMediaRef() string {
@@ -732,6 +1031,10 @@ type Command struct {
 	//	*Command_GetUserInfo
 	//	*Command_GetAvatar
 	//	*Command_DownloadMedia
+	//	*Command_SendPoll
+	//	*Command_EditMessage
+	//	*Command_DeleteMessage
+	//	*Command_PinMessage
 	Kind          isCommand_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -739,7 +1042,7 @@ type Command struct {
 
 func (x *Command) Reset() {
 	*x = Command{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[10]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -751,7 +1054,7 @@ func (x *Command) String() string {
 func (*Command) ProtoMessage() {}
 
 func (x *Command) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[10]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -764,7 +1067,7 @@ func (x *Command) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Command.ProtoReflect.Descriptor instead.
 func (*Command) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{10}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Command) GetAccountId() string {
@@ -871,6 +1174,42 @@ func (x *Command) GetDownloadMedia() *DownloadMedia {
 	return nil
 }
 
+func (x *Command) GetSendPoll() *SendPoll {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_SendPoll); ok {
+			return x.SendPoll
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetEditMessage() *EditMessage {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_EditMessage); ok {
+			return x.EditMessage
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetDeleteMessage() *DeleteMessage {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_DeleteMessage); ok {
+			return x.DeleteMessage
+		}
+	}
+	return nil
+}
+
+func (x *Command) GetPinMessage() *PinMessage {
+	if x != nil {
+		if x, ok := x.Kind.(*Command_PinMessage); ok {
+			return x.PinMessage
+		}
+	}
+	return nil
+}
+
 type isCommand_Kind interface {
 	isCommand_Kind()
 }
@@ -915,6 +1254,22 @@ type Command_DownloadMedia struct {
 	DownloadMedia *DownloadMedia `protobuf:"bytes,19,opt,name=download_media,json=downloadMedia,proto3,oneof"`
 }
 
+type Command_SendPoll struct {
+	SendPoll *SendPoll `protobuf:"bytes,20,opt,name=send_poll,json=sendPoll,proto3,oneof"`
+}
+
+type Command_EditMessage struct {
+	EditMessage *EditMessage `protobuf:"bytes,21,opt,name=edit_message,json=editMessage,proto3,oneof"`
+}
+
+type Command_DeleteMessage struct {
+	DeleteMessage *DeleteMessage `protobuf:"bytes,22,opt,name=delete_message,json=deleteMessage,proto3,oneof"`
+}
+
+type Command_PinMessage struct {
+	PinMessage *PinMessage `protobuf:"bytes,23,opt,name=pin_message,json=pinMessage,proto3,oneof"`
+}
+
 func (*Command_SendText) isCommand_Kind() {}
 
 func (*Command_SendMedia) isCommand_Kind() {}
@@ -935,6 +1290,14 @@ func (*Command_GetAvatar) isCommand_Kind() {}
 
 func (*Command_DownloadMedia) isCommand_Kind() {}
 
+func (*Command_SendPoll) isCommand_Kind() {}
+
+func (*Command_EditMessage) isCommand_Kind() {}
+
+func (*Command_DeleteMessage) isCommand_Kind() {}
+
+func (*Command_PinMessage) isCommand_Kind() {}
+
 type CommandError struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          CommandErrorCode       `protobuf:"varint,1,opt,name=code,proto3,enum=zaporteiro.v1.CommandErrorCode" json:"code,omitempty"`
@@ -945,7 +1308,7 @@ type CommandError struct {
 
 func (x *CommandError) Reset() {
 	*x = CommandError{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[11]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -957,7 +1320,7 @@ func (x *CommandError) String() string {
 func (*CommandError) ProtoMessage() {}
 
 func (x *CommandError) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[11]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -970,7 +1333,7 @@ func (x *CommandError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandError.ProtoReflect.Descriptor instead.
 func (*CommandError) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{11}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CommandError) GetCode() CommandErrorCode {
@@ -1001,6 +1364,10 @@ type CommandResult struct {
 	//	*CommandResult_GetUserInfo
 	//	*CommandResult_GetAvatar
 	//	*CommandResult_DownloadMedia
+	//	*CommandResult_SendPoll
+	//	*CommandResult_EditMessage
+	//	*CommandResult_DeleteMessage
+	//	*CommandResult_PinMessage
 	Outcome       isCommandResult_Outcome `protobuf_oneof:"outcome"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1008,7 +1375,7 @@ type CommandResult struct {
 
 func (x *CommandResult) Reset() {
 	*x = CommandResult{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[12]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1020,7 +1387,7 @@ func (x *CommandResult) String() string {
 func (*CommandResult) ProtoMessage() {}
 
 func (x *CommandResult) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[12]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1033,7 +1400,7 @@ func (x *CommandResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandResult.ProtoReflect.Descriptor instead.
 func (*CommandResult) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{12}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CommandResult) GetOutcome() isCommandResult_Outcome {
@@ -1133,6 +1500,42 @@ func (x *CommandResult) GetDownloadMedia() *DownloadMedia_Result {
 	return nil
 }
 
+func (x *CommandResult) GetSendPoll() *SendPoll_Result {
+	if x != nil {
+		if x, ok := x.Outcome.(*CommandResult_SendPoll); ok {
+			return x.SendPoll
+		}
+	}
+	return nil
+}
+
+func (x *CommandResult) GetEditMessage() *EditMessage_Result {
+	if x != nil {
+		if x, ok := x.Outcome.(*CommandResult_EditMessage); ok {
+			return x.EditMessage
+		}
+	}
+	return nil
+}
+
+func (x *CommandResult) GetDeleteMessage() *DeleteMessage_Result {
+	if x != nil {
+		if x, ok := x.Outcome.(*CommandResult_DeleteMessage); ok {
+			return x.DeleteMessage
+		}
+	}
+	return nil
+}
+
+func (x *CommandResult) GetPinMessage() *PinMessage_Result {
+	if x != nil {
+		if x, ok := x.Outcome.(*CommandResult_PinMessage); ok {
+			return x.PinMessage
+		}
+	}
+	return nil
+}
+
 type isCommandResult_Outcome interface {
 	isCommandResult_Outcome()
 }
@@ -1177,6 +1580,22 @@ type CommandResult_DownloadMedia struct {
 	DownloadMedia *DownloadMedia_Result `protobuf:"bytes,19,opt,name=download_media,json=downloadMedia,proto3,oneof"`
 }
 
+type CommandResult_SendPoll struct {
+	SendPoll *SendPoll_Result `protobuf:"bytes,20,opt,name=send_poll,json=sendPoll,proto3,oneof"`
+}
+
+type CommandResult_EditMessage struct {
+	EditMessage *EditMessage_Result `protobuf:"bytes,21,opt,name=edit_message,json=editMessage,proto3,oneof"`
+}
+
+type CommandResult_DeleteMessage struct {
+	DeleteMessage *DeleteMessage_Result `protobuf:"bytes,22,opt,name=delete_message,json=deleteMessage,proto3,oneof"`
+}
+
+type CommandResult_PinMessage struct {
+	PinMessage *PinMessage_Result `protobuf:"bytes,23,opt,name=pin_message,json=pinMessage,proto3,oneof"`
+}
+
 func (*CommandResult_SendText) isCommandResult_Outcome() {}
 
 func (*CommandResult_SendMedia) isCommandResult_Outcome() {}
@@ -1197,6 +1616,14 @@ func (*CommandResult_GetAvatar) isCommandResult_Outcome() {}
 
 func (*CommandResult_DownloadMedia) isCommandResult_Outcome() {}
 
+func (*CommandResult_SendPoll) isCommandResult_Outcome() {}
+
+func (*CommandResult_EditMessage) isCommandResult_Outcome() {}
+
+func (*CommandResult_DeleteMessage) isCommandResult_Outcome() {}
+
+func (*CommandResult_PinMessage) isCommandResult_Outcome() {}
+
 type SendText_Result struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
@@ -1207,7 +1634,7 @@ type SendText_Result struct {
 
 func (x *SendText_Result) Reset() {
 	*x = SendText_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[13]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1219,7 +1646,7 @@ func (x *SendText_Result) String() string {
 func (*SendText_Result) ProtoMessage() {}
 
 func (x *SendText_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[13]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1259,7 +1686,7 @@ type SendMedia_Result struct {
 
 func (x *SendMedia_Result) Reset() {
 	*x = SendMedia_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[14]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1271,7 +1698,7 @@ func (x *SendMedia_Result) String() string {
 func (*SendMedia_Result) ProtoMessage() {}
 
 func (x *SendMedia_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[14]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1301,6 +1728,158 @@ func (x *SendMedia_Result) GetTimestamp() *timestamppb.Timestamp {
 	return nil
 }
 
+type SendPoll_Result struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendPoll_Result) Reset() {
+	*x = SendPoll_Result{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendPoll_Result) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendPoll_Result) ProtoMessage() {}
+
+func (x *SendPoll_Result) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendPoll_Result.ProtoReflect.Descriptor instead.
+func (*SendPoll_Result) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{2, 0}
+}
+
+func (x *SendPoll_Result) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+type EditMessage_Result struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EditMessage_Result) Reset() {
+	*x = EditMessage_Result{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditMessage_Result) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditMessage_Result) ProtoMessage() {}
+
+func (x *EditMessage_Result) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditMessage_Result.ProtoReflect.Descriptor instead.
+func (*EditMessage_Result) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{3, 0}
+}
+
+type DeleteMessage_Result struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteMessage_Result) Reset() {
+	*x = DeleteMessage_Result{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMessage_Result) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMessage_Result) ProtoMessage() {}
+
+func (x *DeleteMessage_Result) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMessage_Result.ProtoReflect.Descriptor instead.
+func (*DeleteMessage_Result) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{4, 0}
+}
+
+type PinMessage_Result struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PinMessage_Result) Reset() {
+	*x = PinMessage_Result{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PinMessage_Result) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PinMessage_Result) ProtoMessage() {}
+
+func (x *PinMessage_Result) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PinMessage_Result.ProtoReflect.Descriptor instead.
+func (*PinMessage_Result) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{5, 0}
+}
+
 type SendReaction_Result struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1309,7 +1888,7 @@ type SendReaction_Result struct {
 
 func (x *SendReaction_Result) Reset() {
 	*x = SendReaction_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[15]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1321,7 +1900,7 @@ func (x *SendReaction_Result) String() string {
 func (*SendReaction_Result) ProtoMessage() {}
 
 func (x *SendReaction_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[15]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1334,7 +1913,7 @@ func (x *SendReaction_Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendReaction_Result.ProtoReflect.Descriptor instead.
 func (*SendReaction_Result) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{2, 0}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{6, 0}
 }
 
 type SetPresence_Result struct {
@@ -1345,7 +1924,7 @@ type SetPresence_Result struct {
 
 func (x *SetPresence_Result) Reset() {
 	*x = SetPresence_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[16]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1357,7 +1936,7 @@ func (x *SetPresence_Result) String() string {
 func (*SetPresence_Result) ProtoMessage() {}
 
 func (x *SetPresence_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[16]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1370,7 +1949,7 @@ func (x *SetPresence_Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPresence_Result.ProtoReflect.Descriptor instead.
 func (*SetPresence_Result) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{3, 0}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{7, 0}
 }
 
 type GetGroupInfo_Result struct {
@@ -1386,7 +1965,7 @@ type GetGroupInfo_Result struct {
 
 func (x *GetGroupInfo_Result) Reset() {
 	*x = GetGroupInfo_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[17]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1398,7 +1977,7 @@ func (x *GetGroupInfo_Result) String() string {
 func (*GetGroupInfo_Result) ProtoMessage() {}
 
 func (x *GetGroupInfo_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[17]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1411,7 +1990,7 @@ func (x *GetGroupInfo_Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupInfo_Result.ProtoReflect.Descriptor instead.
 func (*GetGroupInfo_Result) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{4, 0}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{8, 0}
 }
 
 func (x *GetGroupInfo_Result) GetChat() *Chat {
@@ -1458,7 +2037,7 @@ type ListGroups_Result struct {
 
 func (x *ListGroups_Result) Reset() {
 	*x = ListGroups_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[18]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1470,7 +2049,7 @@ func (x *ListGroups_Result) String() string {
 func (*ListGroups_Result) ProtoMessage() {}
 
 func (x *ListGroups_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[18]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1483,7 +2062,7 @@ func (x *ListGroups_Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGroups_Result.ProtoReflect.Descriptor instead.
 func (*ListGroups_Result) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{5, 0}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{9, 0}
 }
 
 func (x *ListGroups_Result) GetGroups() []*GetGroupInfo_Result {
@@ -1493,15 +2072,69 @@ func (x *ListGroups_Result) GetGroups() []*GetGroupInfo_Result {
 	return nil
 }
 
-type UpdateParticipants_Result struct {
+type UpdateParticipants_Participant struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Refused       bool                   `protobuf:"varint,2,opt,name=refused,proto3" json:"refused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateParticipants_Participant) Reset() {
+	*x = UpdateParticipants_Participant{}
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateParticipants_Participant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateParticipants_Participant) ProtoMessage() {}
+
+func (x *UpdateParticipants_Participant) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateParticipants_Participant.ProtoReflect.Descriptor instead.
+func (*UpdateParticipants_Participant) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{10, 0}
+}
+
+func (x *UpdateParticipants_Participant) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UpdateParticipants_Participant) GetRefused() bool {
+	if x != nil {
+		return x.Refused
+	}
+	return false
+}
+
+type UpdateParticipants_Result struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty when the provider does not say what happened to each person.
+	Participants  []*UpdateParticipants_Participant `protobuf:"bytes,1,rep,name=participants,proto3" json:"participants,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateParticipants_Result) Reset() {
 	*x = UpdateParticipants_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[19]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1513,7 +2146,7 @@ func (x *UpdateParticipants_Result) String() string {
 func (*UpdateParticipants_Result) ProtoMessage() {}
 
 func (x *UpdateParticipants_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[19]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1526,7 +2159,14 @@ func (x *UpdateParticipants_Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateParticipants_Result.ProtoReflect.Descriptor instead.
 func (*UpdateParticipants_Result) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{6, 0}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{10, 1}
+}
+
+func (x *UpdateParticipants_Result) GetParticipants() []*UpdateParticipants_Participant {
+	if x != nil {
+		return x.Participants
+	}
+	return nil
 }
 
 type GetUserInfo_Result struct {
@@ -1539,7 +2179,7 @@ type GetUserInfo_Result struct {
 
 func (x *GetUserInfo_Result) Reset() {
 	*x = GetUserInfo_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[20]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1551,7 +2191,7 @@ func (x *GetUserInfo_Result) String() string {
 func (*GetUserInfo_Result) ProtoMessage() {}
 
 func (x *GetUserInfo_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[20]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1564,7 +2204,7 @@ func (x *GetUserInfo_Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserInfo_Result.ProtoReflect.Descriptor instead.
 func (*GetUserInfo_Result) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{7, 0}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{11, 0}
 }
 
 func (x *GetUserInfo_Result) GetSender() *Sender {
@@ -1590,7 +2230,7 @@ type GetAvatar_Result struct {
 
 func (x *GetAvatar_Result) Reset() {
 	*x = GetAvatar_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[21]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1602,7 +2242,7 @@ func (x *GetAvatar_Result) String() string {
 func (*GetAvatar_Result) ProtoMessage() {}
 
 func (x *GetAvatar_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[21]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1615,7 +2255,7 @@ func (x *GetAvatar_Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAvatar_Result.ProtoReflect.Descriptor instead.
 func (*GetAvatar_Result) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{8, 0}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{12, 0}
 }
 
 func (x *GetAvatar_Result) GetUrl() string {
@@ -1635,7 +2275,7 @@ type DownloadMedia_Result struct {
 
 func (x *DownloadMedia_Result) Reset() {
 	*x = DownloadMedia_Result{}
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[22]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1647,7 +2287,7 @@ func (x *DownloadMedia_Result) String() string {
 func (*DownloadMedia_Result) ProtoMessage() {}
 
 func (x *DownloadMedia_Result) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_command_proto_msgTypes[22]
+	mi := &file_zaporteiro_v1_command_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1660,7 +2300,7 @@ func (x *DownloadMedia_Result) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadMedia_Result.ProtoReflect.Descriptor instead.
 func (*DownloadMedia_Result) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{9, 0}
+	return file_zaporteiro_v1_command_proto_rawDescGZIP(), []int{13, 0}
 }
 
 func (x *DownloadMedia_Result) GetMimeType() string {
@@ -1691,7 +2331,7 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x128\n" +
-	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\x83\x03\n" +
+	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xb1\x03\n" +
 	"\tSendMedia\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12,\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x18.zaporteiro.v1.MediaKindR\x04kind\x12\x1b\n" +
@@ -1700,11 +2340,43 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\tfile_name\x18\x05 \x01(\tR\bfileName\x12\x12\n" +
 	"\x04data\x18\x06 \x01(\fR\x04data\x12*\n" +
 	"\x11quoted_message_id\x18\a \x01(\tR\x0fquotedMessageId\x12(\n" +
-	"\x10quoted_sender_id\x18\b \x01(\tR\x0equotedSenderId\x1aa\n" +
+	"\x10quoted_sender_id\x18\b \x01(\tR\x0equotedSenderId\x12\x1a\n" +
+	"\bmentions\x18\t \x03(\tR\bmentions\x12\x10\n" +
+	"\x03gif\x18\n" +
+	" \x01(\bR\x03gif\x1aa\n" +
 	"\x06Result\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x128\n" +
-	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xd3\x01\n" +
+	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xb3\x01\n" +
+	"\bSendPoll\x12'\n" +
+	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12\x1a\n" +
+	"\bquestion\x18\x02 \x01(\tR\bquestion\x12\x18\n" +
+	"\aoptions\x18\x03 \x03(\tR\aoptions\x12\x1f\n" +
+	"\vmax_answers\x18\x04 \x01(\rR\n" +
+	"maxAnswers\x1a'\n" +
+	"\x06Result\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\tR\tmessageId\"\x9c\x01\n" +
+	"\vEditMessage\x12'\n" +
+	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12*\n" +
+	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x1a\n" +
+	"\bmentions\x18\x04 \x03(\tR\bmentions\x1a\b\n" +
+	"\x06Result\"\xbe\x01\n" +
+	"\rDeleteMessage\x12'\n" +
+	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12*\n" +
+	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12(\n" +
+	"\x10target_sender_id\x18\x03 \x01(\tR\x0etargetSenderId\x12$\n" +
+	"\x0etarget_from_me\x18\x04 \x01(\bR\ftargetFromMe\x1a\b\n" +
+	"\x06Result\"\xd5\x01\n" +
+	"\n" +
+	"PinMessage\x12'\n" +
+	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12*\n" +
+	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12(\n" +
+	"\x10target_sender_id\x18\x03 \x01(\tR\x0etargetSenderId\x12$\n" +
+	"\x0etarget_from_me\x18\x04 \x01(\bR\ftargetFromMe\x12\x18\n" +
+	"\aseconds\x18\x05 \x01(\rR\aseconds\x1a\b\n" +
+	"\x06Result\"\xd3\x01\n" +
 	"\fSendReaction\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12*\n" +
 	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12(\n" +
@@ -1727,12 +2399,16 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\n" +
 	"ListGroups\x1aD\n" +
 	"\x06Result\x12:\n" +
-	"\x06groups\x18\x01 \x03(\v2\".zaporteiro.v1.GetGroupInfo.ResultR\x06groups\"\xaa\x01\n" +
+	"\x06groups\x18\x01 \x03(\v2\".zaporteiro.v1.GetGroupInfo.ResultR\x06groups\"\xb6\x02\n" +
 	"\x12UpdateParticipants\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x128\n" +
 	"\x06action\x18\x02 \x01(\x0e2 .zaporteiro.v1.ParticipantActionR\x06action\x12'\n" +
-	"\x0fparticipant_ids\x18\x03 \x03(\tR\x0eparticipantIds\x1a\b\n" +
-	"\x06Result\"\x87\x01\n" +
+	"\x0fparticipant_ids\x18\x03 \x03(\tR\x0eparticipantIds\x1a7\n" +
+	"\vParticipant\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\arefused\x18\x02 \x01(\bR\arefused\x1a[\n" +
+	"\x06Result\x12Q\n" +
+	"\fparticipants\x18\x01 \x03(\v2-.zaporteiro.v1.UpdateParticipants.ParticipantR\fparticipants\"\x87\x01\n" +
 	"\vGetUserInfo\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x1aO\n" +
 	"\x06Result\x12-\n" +
@@ -1746,7 +2422,7 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\tmedia_ref\x18\x01 \x01(\tR\bmediaRef\x1a9\n" +
 	"\x06Result\x12\x1b\n" +
 	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"\xc5\x05\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"\xc3\a\n" +
 	"\aCommand\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x126\n" +
@@ -1763,11 +2439,16 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\rget_user_info\x18\x11 \x01(\v2\x1a.zaporteiro.v1.GetUserInfoH\x00R\vgetUserInfo\x129\n" +
 	"\n" +
 	"get_avatar\x18\x12 \x01(\v2\x18.zaporteiro.v1.GetAvatarH\x00R\tgetAvatar\x12E\n" +
-	"\x0edownload_media\x18\x13 \x01(\v2\x1c.zaporteiro.v1.DownloadMediaH\x00R\rdownloadMediaB\x06\n" +
+	"\x0edownload_media\x18\x13 \x01(\v2\x1c.zaporteiro.v1.DownloadMediaH\x00R\rdownloadMedia\x126\n" +
+	"\tsend_poll\x18\x14 \x01(\v2\x17.zaporteiro.v1.SendPollH\x00R\bsendPoll\x12?\n" +
+	"\fedit_message\x18\x15 \x01(\v2\x1a.zaporteiro.v1.EditMessageH\x00R\veditMessage\x12E\n" +
+	"\x0edelete_message\x18\x16 \x01(\v2\x1c.zaporteiro.v1.DeleteMessageH\x00R\rdeleteMessage\x12<\n" +
+	"\vpin_message\x18\x17 \x01(\v2\x19.zaporteiro.v1.PinMessageH\x00R\n" +
+	"pinMessageB\x06\n" +
 	"\x04kind\"]\n" +
 	"\fCommandError\x123\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x1f.zaporteiro.v1.CommandErrorCodeR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\xf5\x05\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x8f\b\n" +
 	"\rCommandResult\x12=\n" +
 	"\tsend_text\x18\n" +
 	" \x01(\v2\x1e.zaporteiro.v1.SendText.ResultH\x00R\bsendText\x12@\n" +
@@ -1782,7 +2463,12 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\rget_user_info\x18\x11 \x01(\v2!.zaporteiro.v1.GetUserInfo.ResultH\x00R\vgetUserInfo\x12@\n" +
 	"\n" +
 	"get_avatar\x18\x12 \x01(\v2\x1f.zaporteiro.v1.GetAvatar.ResultH\x00R\tgetAvatar\x12L\n" +
-	"\x0edownload_media\x18\x13 \x01(\v2#.zaporteiro.v1.DownloadMedia.ResultH\x00R\rdownloadMediaB\t\n" +
+	"\x0edownload_media\x18\x13 \x01(\v2#.zaporteiro.v1.DownloadMedia.ResultH\x00R\rdownloadMedia\x12=\n" +
+	"\tsend_poll\x18\x14 \x01(\v2\x1e.zaporteiro.v1.SendPoll.ResultH\x00R\bsendPoll\x12F\n" +
+	"\fedit_message\x18\x15 \x01(\v2!.zaporteiro.v1.EditMessage.ResultH\x00R\veditMessage\x12L\n" +
+	"\x0edelete_message\x18\x16 \x01(\v2#.zaporteiro.v1.DeleteMessage.ResultH\x00R\rdeleteMessage\x12C\n" +
+	"\vpin_message\x18\x17 \x01(\v2 .zaporteiro.v1.PinMessage.ResultH\x00R\n" +
+	"pinMessageB\t\n" +
 	"\aoutcome*\xc5\x02\n" +
 	"\x10CommandErrorCode\x12\"\n" +
 	"\x1eCOMMAND_ERROR_CODE_UNSPECIFIED\x10\x00\x12\"\n" +
@@ -1813,83 +2499,105 @@ func file_zaporteiro_v1_command_proto_rawDescGZIP() []byte {
 }
 
 var file_zaporteiro_v1_command_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_zaporteiro_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_zaporteiro_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_zaporteiro_v1_command_proto_goTypes = []any{
-	(CommandErrorCode)(0),             // 0: zaporteiro.v1.CommandErrorCode
-	(ParticipantAction)(0),            // 1: zaporteiro.v1.ParticipantAction
-	(*SendText)(nil),                  // 2: zaporteiro.v1.SendText
-	(*SendMedia)(nil),                 // 3: zaporteiro.v1.SendMedia
-	(*SendReaction)(nil),              // 4: zaporteiro.v1.SendReaction
-	(*SetPresence)(nil),               // 5: zaporteiro.v1.SetPresence
-	(*GetGroupInfo)(nil),              // 6: zaporteiro.v1.GetGroupInfo
-	(*ListGroups)(nil),                // 7: zaporteiro.v1.ListGroups
-	(*UpdateParticipants)(nil),        // 8: zaporteiro.v1.UpdateParticipants
-	(*GetUserInfo)(nil),               // 9: zaporteiro.v1.GetUserInfo
-	(*GetAvatar)(nil),                 // 10: zaporteiro.v1.GetAvatar
-	(*DownloadMedia)(nil),             // 11: zaporteiro.v1.DownloadMedia
-	(*Command)(nil),                   // 12: zaporteiro.v1.Command
-	(*CommandError)(nil),              // 13: zaporteiro.v1.CommandError
-	(*CommandResult)(nil),             // 14: zaporteiro.v1.CommandResult
-	(*SendText_Result)(nil),           // 15: zaporteiro.v1.SendText.Result
-	(*SendMedia_Result)(nil),          // 16: zaporteiro.v1.SendMedia.Result
-	(*SendReaction_Result)(nil),       // 17: zaporteiro.v1.SendReaction.Result
-	(*SetPresence_Result)(nil),        // 18: zaporteiro.v1.SetPresence.Result
-	(*GetGroupInfo_Result)(nil),       // 19: zaporteiro.v1.GetGroupInfo.Result
-	(*ListGroups_Result)(nil),         // 20: zaporteiro.v1.ListGroups.Result
-	(*UpdateParticipants_Result)(nil), // 21: zaporteiro.v1.UpdateParticipants.Result
-	(*GetUserInfo_Result)(nil),        // 22: zaporteiro.v1.GetUserInfo.Result
-	(*GetAvatar_Result)(nil),          // 23: zaporteiro.v1.GetAvatar.Result
-	(*DownloadMedia_Result)(nil),      // 24: zaporteiro.v1.DownloadMedia.Result
-	(*Chat)(nil),                      // 25: zaporteiro.v1.Chat
-	(MediaKind)(0),                    // 26: zaporteiro.v1.MediaKind
-	(PresenceState)(0),                // 27: zaporteiro.v1.PresenceState
-	(*timestamppb.Timestamp)(nil),     // 28: google.protobuf.Timestamp
-	(*Sender)(nil),                    // 29: zaporteiro.v1.Sender
+	(CommandErrorCode)(0),                  // 0: zaporteiro.v1.CommandErrorCode
+	(ParticipantAction)(0),                 // 1: zaporteiro.v1.ParticipantAction
+	(*SendText)(nil),                       // 2: zaporteiro.v1.SendText
+	(*SendMedia)(nil),                      // 3: zaporteiro.v1.SendMedia
+	(*SendPoll)(nil),                       // 4: zaporteiro.v1.SendPoll
+	(*EditMessage)(nil),                    // 5: zaporteiro.v1.EditMessage
+	(*DeleteMessage)(nil),                  // 6: zaporteiro.v1.DeleteMessage
+	(*PinMessage)(nil),                     // 7: zaporteiro.v1.PinMessage
+	(*SendReaction)(nil),                   // 8: zaporteiro.v1.SendReaction
+	(*SetPresence)(nil),                    // 9: zaporteiro.v1.SetPresence
+	(*GetGroupInfo)(nil),                   // 10: zaporteiro.v1.GetGroupInfo
+	(*ListGroups)(nil),                     // 11: zaporteiro.v1.ListGroups
+	(*UpdateParticipants)(nil),             // 12: zaporteiro.v1.UpdateParticipants
+	(*GetUserInfo)(nil),                    // 13: zaporteiro.v1.GetUserInfo
+	(*GetAvatar)(nil),                      // 14: zaporteiro.v1.GetAvatar
+	(*DownloadMedia)(nil),                  // 15: zaporteiro.v1.DownloadMedia
+	(*Command)(nil),                        // 16: zaporteiro.v1.Command
+	(*CommandError)(nil),                   // 17: zaporteiro.v1.CommandError
+	(*CommandResult)(nil),                  // 18: zaporteiro.v1.CommandResult
+	(*SendText_Result)(nil),                // 19: zaporteiro.v1.SendText.Result
+	(*SendMedia_Result)(nil),               // 20: zaporteiro.v1.SendMedia.Result
+	(*SendPoll_Result)(nil),                // 21: zaporteiro.v1.SendPoll.Result
+	(*EditMessage_Result)(nil),             // 22: zaporteiro.v1.EditMessage.Result
+	(*DeleteMessage_Result)(nil),           // 23: zaporteiro.v1.DeleteMessage.Result
+	(*PinMessage_Result)(nil),              // 24: zaporteiro.v1.PinMessage.Result
+	(*SendReaction_Result)(nil),            // 25: zaporteiro.v1.SendReaction.Result
+	(*SetPresence_Result)(nil),             // 26: zaporteiro.v1.SetPresence.Result
+	(*GetGroupInfo_Result)(nil),            // 27: zaporteiro.v1.GetGroupInfo.Result
+	(*ListGroups_Result)(nil),              // 28: zaporteiro.v1.ListGroups.Result
+	(*UpdateParticipants_Participant)(nil), // 29: zaporteiro.v1.UpdateParticipants.Participant
+	(*UpdateParticipants_Result)(nil),      // 30: zaporteiro.v1.UpdateParticipants.Result
+	(*GetUserInfo_Result)(nil),             // 31: zaporteiro.v1.GetUserInfo.Result
+	(*GetAvatar_Result)(nil),               // 32: zaporteiro.v1.GetAvatar.Result
+	(*DownloadMedia_Result)(nil),           // 33: zaporteiro.v1.DownloadMedia.Result
+	(*Chat)(nil),                           // 34: zaporteiro.v1.Chat
+	(MediaKind)(0),                         // 35: zaporteiro.v1.MediaKind
+	(PresenceState)(0),                     // 36: zaporteiro.v1.PresenceState
+	(*timestamppb.Timestamp)(nil),          // 37: google.protobuf.Timestamp
+	(*Sender)(nil),                         // 38: zaporteiro.v1.Sender
 }
 var file_zaporteiro_v1_command_proto_depIdxs = []int32{
-	25, // 0: zaporteiro.v1.SendText.chat:type_name -> zaporteiro.v1.Chat
-	25, // 1: zaporteiro.v1.SendMedia.chat:type_name -> zaporteiro.v1.Chat
-	26, // 2: zaporteiro.v1.SendMedia.kind:type_name -> zaporteiro.v1.MediaKind
-	25, // 3: zaporteiro.v1.SendReaction.chat:type_name -> zaporteiro.v1.Chat
-	25, // 4: zaporteiro.v1.SetPresence.chat:type_name -> zaporteiro.v1.Chat
-	27, // 5: zaporteiro.v1.SetPresence.state:type_name -> zaporteiro.v1.PresenceState
-	25, // 6: zaporteiro.v1.GetGroupInfo.chat:type_name -> zaporteiro.v1.Chat
-	25, // 7: zaporteiro.v1.UpdateParticipants.chat:type_name -> zaporteiro.v1.Chat
-	1,  // 8: zaporteiro.v1.UpdateParticipants.action:type_name -> zaporteiro.v1.ParticipantAction
-	25, // 9: zaporteiro.v1.GetUserInfo.chat:type_name -> zaporteiro.v1.Chat
-	25, // 10: zaporteiro.v1.GetAvatar.chat:type_name -> zaporteiro.v1.Chat
-	2,  // 11: zaporteiro.v1.Command.send_text:type_name -> zaporteiro.v1.SendText
-	3,  // 12: zaporteiro.v1.Command.send_media:type_name -> zaporteiro.v1.SendMedia
-	4,  // 13: zaporteiro.v1.Command.send_reaction:type_name -> zaporteiro.v1.SendReaction
-	5,  // 14: zaporteiro.v1.Command.set_presence:type_name -> zaporteiro.v1.SetPresence
-	6,  // 15: zaporteiro.v1.Command.get_group_info:type_name -> zaporteiro.v1.GetGroupInfo
-	7,  // 16: zaporteiro.v1.Command.list_groups:type_name -> zaporteiro.v1.ListGroups
-	8,  // 17: zaporteiro.v1.Command.update_participants:type_name -> zaporteiro.v1.UpdateParticipants
-	9,  // 18: zaporteiro.v1.Command.get_user_info:type_name -> zaporteiro.v1.GetUserInfo
-	10, // 19: zaporteiro.v1.Command.get_avatar:type_name -> zaporteiro.v1.GetAvatar
-	11, // 20: zaporteiro.v1.Command.download_media:type_name -> zaporteiro.v1.DownloadMedia
-	0,  // 21: zaporteiro.v1.CommandError.code:type_name -> zaporteiro.v1.CommandErrorCode
-	15, // 22: zaporteiro.v1.CommandResult.send_text:type_name -> zaporteiro.v1.SendText.Result
-	16, // 23: zaporteiro.v1.CommandResult.send_media:type_name -> zaporteiro.v1.SendMedia.Result
-	17, // 24: zaporteiro.v1.CommandResult.send_reaction:type_name -> zaporteiro.v1.SendReaction.Result
-	18, // 25: zaporteiro.v1.CommandResult.set_presence:type_name -> zaporteiro.v1.SetPresence.Result
-	19, // 26: zaporteiro.v1.CommandResult.get_group_info:type_name -> zaporteiro.v1.GetGroupInfo.Result
-	20, // 27: zaporteiro.v1.CommandResult.list_groups:type_name -> zaporteiro.v1.ListGroups.Result
-	21, // 28: zaporteiro.v1.CommandResult.update_participants:type_name -> zaporteiro.v1.UpdateParticipants.Result
-	22, // 29: zaporteiro.v1.CommandResult.get_user_info:type_name -> zaporteiro.v1.GetUserInfo.Result
-	23, // 30: zaporteiro.v1.CommandResult.get_avatar:type_name -> zaporteiro.v1.GetAvatar.Result
-	24, // 31: zaporteiro.v1.CommandResult.download_media:type_name -> zaporteiro.v1.DownloadMedia.Result
-	28, // 32: zaporteiro.v1.SendText.Result.timestamp:type_name -> google.protobuf.Timestamp
-	28, // 33: zaporteiro.v1.SendMedia.Result.timestamp:type_name -> google.protobuf.Timestamp
-	25, // 34: zaporteiro.v1.GetGroupInfo.Result.chat:type_name -> zaporteiro.v1.Chat
-	29, // 35: zaporteiro.v1.GetGroupInfo.Result.participants:type_name -> zaporteiro.v1.Sender
-	19, // 36: zaporteiro.v1.ListGroups.Result.groups:type_name -> zaporteiro.v1.GetGroupInfo.Result
-	29, // 37: zaporteiro.v1.GetUserInfo.Result.sender:type_name -> zaporteiro.v1.Sender
-	38, // [38:38] is the sub-list for method output_type
-	38, // [38:38] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	34, // 0: zaporteiro.v1.SendText.chat:type_name -> zaporteiro.v1.Chat
+	34, // 1: zaporteiro.v1.SendMedia.chat:type_name -> zaporteiro.v1.Chat
+	35, // 2: zaporteiro.v1.SendMedia.kind:type_name -> zaporteiro.v1.MediaKind
+	34, // 3: zaporteiro.v1.SendPoll.chat:type_name -> zaporteiro.v1.Chat
+	34, // 4: zaporteiro.v1.EditMessage.chat:type_name -> zaporteiro.v1.Chat
+	34, // 5: zaporteiro.v1.DeleteMessage.chat:type_name -> zaporteiro.v1.Chat
+	34, // 6: zaporteiro.v1.PinMessage.chat:type_name -> zaporteiro.v1.Chat
+	34, // 7: zaporteiro.v1.SendReaction.chat:type_name -> zaporteiro.v1.Chat
+	34, // 8: zaporteiro.v1.SetPresence.chat:type_name -> zaporteiro.v1.Chat
+	36, // 9: zaporteiro.v1.SetPresence.state:type_name -> zaporteiro.v1.PresenceState
+	34, // 10: zaporteiro.v1.GetGroupInfo.chat:type_name -> zaporteiro.v1.Chat
+	34, // 11: zaporteiro.v1.UpdateParticipants.chat:type_name -> zaporteiro.v1.Chat
+	1,  // 12: zaporteiro.v1.UpdateParticipants.action:type_name -> zaporteiro.v1.ParticipantAction
+	34, // 13: zaporteiro.v1.GetUserInfo.chat:type_name -> zaporteiro.v1.Chat
+	34, // 14: zaporteiro.v1.GetAvatar.chat:type_name -> zaporteiro.v1.Chat
+	2,  // 15: zaporteiro.v1.Command.send_text:type_name -> zaporteiro.v1.SendText
+	3,  // 16: zaporteiro.v1.Command.send_media:type_name -> zaporteiro.v1.SendMedia
+	8,  // 17: zaporteiro.v1.Command.send_reaction:type_name -> zaporteiro.v1.SendReaction
+	9,  // 18: zaporteiro.v1.Command.set_presence:type_name -> zaporteiro.v1.SetPresence
+	10, // 19: zaporteiro.v1.Command.get_group_info:type_name -> zaporteiro.v1.GetGroupInfo
+	11, // 20: zaporteiro.v1.Command.list_groups:type_name -> zaporteiro.v1.ListGroups
+	12, // 21: zaporteiro.v1.Command.update_participants:type_name -> zaporteiro.v1.UpdateParticipants
+	13, // 22: zaporteiro.v1.Command.get_user_info:type_name -> zaporteiro.v1.GetUserInfo
+	14, // 23: zaporteiro.v1.Command.get_avatar:type_name -> zaporteiro.v1.GetAvatar
+	15, // 24: zaporteiro.v1.Command.download_media:type_name -> zaporteiro.v1.DownloadMedia
+	4,  // 25: zaporteiro.v1.Command.send_poll:type_name -> zaporteiro.v1.SendPoll
+	5,  // 26: zaporteiro.v1.Command.edit_message:type_name -> zaporteiro.v1.EditMessage
+	6,  // 27: zaporteiro.v1.Command.delete_message:type_name -> zaporteiro.v1.DeleteMessage
+	7,  // 28: zaporteiro.v1.Command.pin_message:type_name -> zaporteiro.v1.PinMessage
+	0,  // 29: zaporteiro.v1.CommandError.code:type_name -> zaporteiro.v1.CommandErrorCode
+	19, // 30: zaporteiro.v1.CommandResult.send_text:type_name -> zaporteiro.v1.SendText.Result
+	20, // 31: zaporteiro.v1.CommandResult.send_media:type_name -> zaporteiro.v1.SendMedia.Result
+	25, // 32: zaporteiro.v1.CommandResult.send_reaction:type_name -> zaporteiro.v1.SendReaction.Result
+	26, // 33: zaporteiro.v1.CommandResult.set_presence:type_name -> zaporteiro.v1.SetPresence.Result
+	27, // 34: zaporteiro.v1.CommandResult.get_group_info:type_name -> zaporteiro.v1.GetGroupInfo.Result
+	28, // 35: zaporteiro.v1.CommandResult.list_groups:type_name -> zaporteiro.v1.ListGroups.Result
+	30, // 36: zaporteiro.v1.CommandResult.update_participants:type_name -> zaporteiro.v1.UpdateParticipants.Result
+	31, // 37: zaporteiro.v1.CommandResult.get_user_info:type_name -> zaporteiro.v1.GetUserInfo.Result
+	32, // 38: zaporteiro.v1.CommandResult.get_avatar:type_name -> zaporteiro.v1.GetAvatar.Result
+	33, // 39: zaporteiro.v1.CommandResult.download_media:type_name -> zaporteiro.v1.DownloadMedia.Result
+	21, // 40: zaporteiro.v1.CommandResult.send_poll:type_name -> zaporteiro.v1.SendPoll.Result
+	22, // 41: zaporteiro.v1.CommandResult.edit_message:type_name -> zaporteiro.v1.EditMessage.Result
+	23, // 42: zaporteiro.v1.CommandResult.delete_message:type_name -> zaporteiro.v1.DeleteMessage.Result
+	24, // 43: zaporteiro.v1.CommandResult.pin_message:type_name -> zaporteiro.v1.PinMessage.Result
+	37, // 44: zaporteiro.v1.SendText.Result.timestamp:type_name -> google.protobuf.Timestamp
+	37, // 45: zaporteiro.v1.SendMedia.Result.timestamp:type_name -> google.protobuf.Timestamp
+	34, // 46: zaporteiro.v1.GetGroupInfo.Result.chat:type_name -> zaporteiro.v1.Chat
+	38, // 47: zaporteiro.v1.GetGroupInfo.Result.participants:type_name -> zaporteiro.v1.Sender
+	27, // 48: zaporteiro.v1.ListGroups.Result.groups:type_name -> zaporteiro.v1.GetGroupInfo.Result
+	29, // 49: zaporteiro.v1.UpdateParticipants.Result.participants:type_name -> zaporteiro.v1.UpdateParticipants.Participant
+	38, // 50: zaporteiro.v1.GetUserInfo.Result.sender:type_name -> zaporteiro.v1.Sender
+	51, // [51:51] is the sub-list for method output_type
+	51, // [51:51] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_zaporteiro_v1_command_proto_init() }
@@ -1898,7 +2606,7 @@ func file_zaporteiro_v1_command_proto_init() {
 		return
 	}
 	file_zaporteiro_v1_event_proto_init()
-	file_zaporteiro_v1_command_proto_msgTypes[10].OneofWrappers = []any{
+	file_zaporteiro_v1_command_proto_msgTypes[14].OneofWrappers = []any{
 		(*Command_SendText)(nil),
 		(*Command_SendMedia)(nil),
 		(*Command_SendReaction)(nil),
@@ -1909,8 +2617,12 @@ func file_zaporteiro_v1_command_proto_init() {
 		(*Command_GetUserInfo)(nil),
 		(*Command_GetAvatar)(nil),
 		(*Command_DownloadMedia)(nil),
+		(*Command_SendPoll)(nil),
+		(*Command_EditMessage)(nil),
+		(*Command_DeleteMessage)(nil),
+		(*Command_PinMessage)(nil),
 	}
-	file_zaporteiro_v1_command_proto_msgTypes[12].OneofWrappers = []any{
+	file_zaporteiro_v1_command_proto_msgTypes[16].OneofWrappers = []any{
 		(*CommandResult_SendText)(nil),
 		(*CommandResult_SendMedia)(nil),
 		(*CommandResult_SendReaction)(nil),
@@ -1921,6 +2633,10 @@ func file_zaporteiro_v1_command_proto_init() {
 		(*CommandResult_GetUserInfo)(nil),
 		(*CommandResult_GetAvatar)(nil),
 		(*CommandResult_DownloadMedia)(nil),
+		(*CommandResult_SendPoll)(nil),
+		(*CommandResult_EditMessage)(nil),
+		(*CommandResult_DeleteMessage)(nil),
+		(*CommandResult_PinMessage)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1928,7 +2644,7 @@ func file_zaporteiro_v1_command_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zaporteiro_v1_command_proto_rawDesc), len(file_zaporteiro_v1_command_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   23,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

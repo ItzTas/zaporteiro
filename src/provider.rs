@@ -83,6 +83,7 @@ pub struct Capabilities {
     pub media_video: bool,
     pub media_document: bool,
     pub media_sticker: bool,
+    pub media_gif: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
