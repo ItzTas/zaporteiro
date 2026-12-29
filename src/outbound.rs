@@ -11,7 +11,7 @@ use crate::app::{AppState, Snapshot};
 use crate::body_budget::BodyBudget;
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
-use crate::contract::v1::{self, CommandErrorCode, MediaKind};
+use crate::contract::v1::{self, CommandErrorCode, MediaKind, PresenceState};
 use crate::identity::Directory;
 use crate::model::{Account, AccountId, BotId, ChatId};
 use crate::provider::{Capabilities, ExecuteError, Provider, ProviderError, Providers};
@@ -207,6 +207,9 @@ fn supports(capabilities: Capabilities, command: &Kind) -> bool {
         },
         Kind::SendReaction(_) => capabilities.reactions,
         Kind::SendPoll(_) => capabilities.polls,
+        Kind::SetPresence(command) if command.state == PresenceState::Recording as i32 => {
+            capabilities.presence && capabilities.presence_recording
+        }
         Kind::SetPresence(_) => capabilities.presence,
         Kind::GetGroupInfo(_) | Kind::ListGroups(_) => capabilities.groups,
         Kind::UpdateParticipants(_) => capabilities.groups && capabilities.participants,
@@ -341,6 +344,31 @@ mod tests {
         .await;
 
         assert!(matches!(refused, Err(Refusal::Unsupported)));
+    }
+
+    #[test]
+    fn a_recording_notice_needs_a_capability_of_its_own() {
+        let typing_only = Capabilities {
+            presence: true,
+            ..Capabilities::default()
+        };
+        let both = Capabilities {
+            presence_recording: true,
+            ..typing_only
+        };
+        let presence = |state: PresenceState| {
+            Kind::SetPresence(v1::SetPresence {
+                chat: group(),
+                state: state as i32,
+            })
+        };
+        for (state, capabilities, supported) in [
+            (PresenceState::Composing, typing_only, true),
+            (PresenceState::Recording, typing_only, false),
+            (PresenceState::Recording, both, true),
+        ] {
+            assert_eq!(supports(capabilities, &presence(state)), supported);
+        }
     }
 
     #[tokio::test]

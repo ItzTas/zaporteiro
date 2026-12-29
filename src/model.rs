@@ -78,6 +78,7 @@ pub(crate) fn mime_essence(mime_type: &str) -> &str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProviderKind {
     WuzApi,
+    Gowa,
     #[cfg(test)]
     Test,
 }
@@ -85,6 +86,7 @@ pub enum ProviderKind {
 impl ProviderKind {
     const ALL: &'static [ProviderKind] = &[
         ProviderKind::WuzApi,
+        ProviderKind::Gowa,
         #[cfg(test)]
         ProviderKind::Test,
     ];
@@ -92,6 +94,7 @@ impl ProviderKind {
     fn as_str(self) -> &'static str {
         match self {
             ProviderKind::WuzApi => "wuzapi",
+            ProviderKind::Gowa => "gowa",
             #[cfg(test)]
             ProviderKind::Test => "test",
         }
@@ -240,6 +243,7 @@ mod tests {
     fn provider_kind_parses_and_prints() {
         for (provider, text) in [
             (ProviderKind::WuzApi, "wuzapi"),
+            (ProviderKind::Gowa, "gowa"),
             (ProviderKind::Test, "test"),
         ] {
             assert_eq!(provider.to_string(), text);

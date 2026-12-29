@@ -141,6 +141,7 @@ impl Provider for WuzApi {
             polls: true,
             participants: true,
             presence: true,
+            presence_recording: true,
             media_image: true,
             media_audio: true,
             media_video: true,

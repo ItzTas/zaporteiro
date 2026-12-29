@@ -1,3 +1,4 @@
+pub mod gowa;
 mod http;
 mod whatsmeow;
 pub mod wuzapi;
@@ -18,6 +19,7 @@ use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
 use crate::rules::RawOperation;
 
+use self::gowa::Gowa;
 use self::wuzapi::WuzApi;
 
 pub use self::wuzapi::RawCall;
@@ -84,6 +86,7 @@ pub struct Capabilities {
     pub polls: bool,
     pub participants: bool,
     pub presence: bool,
+    pub presence_recording: bool,
     pub media_image: bool,
     pub media_audio: bool,
     pub media_video: bool,
@@ -312,6 +315,7 @@ impl Provider for TestProvider {
 
 pub enum AnyProvider {
     WuzApi(WuzApi),
+    Gowa(Gowa),
     #[cfg(test)]
     Test(TestProvider),
 }
@@ -320,6 +324,7 @@ impl Provider for AnyProvider {
     fn kind(&self) -> ProviderKind {
         match self {
             AnyProvider::WuzApi(provider) => provider.kind(),
+            AnyProvider::Gowa(provider) => provider.kind(),
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.kind(),
         }
@@ -328,6 +333,7 @@ impl Provider for AnyProvider {
     fn capabilities(&self) -> Capabilities {
         match self {
             AnyProvider::WuzApi(provider) => provider.capabilities(),
+            AnyProvider::Gowa(provider) => provider.capabilities(),
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.capabilities(),
         }
@@ -342,6 +348,11 @@ impl Provider for AnyProvider {
     ) -> Result<Vec<Envelope>, WebhookError> {
         match self {
             AnyProvider::WuzApi(provider) => {
+                provider
+                    .parse_webhook(account, headers, body, received_at)
+                    .await
+            }
+            AnyProvider::Gowa(provider) => {
                 provider
                     .parse_webhook(account, headers, body, received_at)
                     .await
@@ -362,6 +373,7 @@ impl Provider for AnyProvider {
     ) -> Result<Option<LidPhone>, ProviderError> {
         match self {
             AnyProvider::WuzApi(provider) => provider.lookup_lid(account, phone).await,
+            AnyProvider::Gowa(provider) => provider.lookup_lid(account, phone).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.lookup_lid(account, phone).await,
         }
@@ -374,6 +386,7 @@ impl Provider for AnyProvider {
     ) -> Result<Vec<Option<ChatId>>, ProviderError> {
         match self {
             AnyProvider::WuzApi(provider) => provider.find_people(account, numbers).await,
+            AnyProvider::Gowa(provider) => provider.find_people(account, numbers).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.find_people(account, numbers).await,
         }
@@ -386,6 +399,7 @@ impl Provider for AnyProvider {
     ) -> Result<Vec<Member>, ProviderError> {
         match self {
             AnyProvider::WuzApi(provider) => provider.group_members(account, group).await,
+            AnyProvider::Gowa(provider) => provider.group_members(account, group).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.group_members(account, group).await,
         }
@@ -394,6 +408,7 @@ impl Provider for AnyProvider {
     async fn connection(&self, account: &Account) -> Result<Connection, ProviderError> {
         match self {
             AnyProvider::WuzApi(provider) => provider.connection(account).await,
+            AnyProvider::Gowa(provider) => provider.connection(account).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.connection(account).await,
         }
@@ -402,6 +417,7 @@ impl Provider for AnyProvider {
     async fn execute(&self, account: &Account, command: &Kind) -> Result<Outcome, ExecuteError> {
         match self {
             AnyProvider::WuzApi(provider) => provider.execute(account, command).await,
+            AnyProvider::Gowa(provider) => provider.execute(account, command).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.execute(account, command).await,
         }
@@ -410,6 +426,7 @@ impl Provider for AnyProvider {
     fn raw_call(&self, method: &Method, path: &str) -> Option<RawCall> {
         match self {
             AnyProvider::WuzApi(provider) => provider.raw_call(method, path),
+            AnyProvider::Gowa(provider) => provider.raw_call(method, path),
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.raw_call(method, path),
         }
@@ -418,6 +435,7 @@ impl Provider for AnyProvider {
     fn raw_operations(&self) -> Vec<ListedRawOperation> {
         match self {
             AnyProvider::WuzApi(provider) => provider.raw_operations(),
+            AnyProvider::Gowa(provider) => provider.raw_operations(),
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.raw_operations(),
         }
@@ -432,6 +450,7 @@ impl Provider for AnyProvider {
     ) -> Result<RawAnswer, ProviderError> {
         match self {
             AnyProvider::WuzApi(provider) => provider.forward_raw(account, call, query, body).await,
+            AnyProvider::Gowa(provider) => provider.forward_raw(account, call, query, body).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.forward_raw(account, call, query, body).await,
         }
@@ -440,6 +459,7 @@ impl Provider for AnyProvider {
 
 pub struct Providers {
     wuzapi: AnyProvider,
+    gowa: AnyProvider,
     #[cfg(test)]
     test: AnyProvider,
 }
@@ -447,7 +467,8 @@ pub struct Providers {
 impl Providers {
     pub fn new(client: Client, limits: Limits) -> Self {
         Self {
-            wuzapi: AnyProvider::WuzApi(WuzApi::new(client, limits)),
+            wuzapi: AnyProvider::WuzApi(WuzApi::new(client.clone(), limits)),
+            gowa: AnyProvider::Gowa(Gowa::new(client, limits)),
             #[cfg(test)]
             test: AnyProvider::Test(TestProvider::new(Capabilities::default())),
         }
@@ -456,6 +477,7 @@ impl Providers {
     pub fn for_kind(&self, kind: ProviderKind) -> &AnyProvider {
         match kind {
             ProviderKind::WuzApi => &self.wuzapi,
+            ProviderKind::Gowa => &self.gowa,
             #[cfg(test)]
             ProviderKind::Test => &self.test,
         }
@@ -475,7 +497,7 @@ mod tests {
     #[test]
     fn for_kind_returns_the_provider_of_that_kind() {
         let providers = Providers::new(Client::new(), LIMITS);
-        for kind in [ProviderKind::WuzApi, ProviderKind::Test] {
+        for kind in [ProviderKind::WuzApi, ProviderKind::Gowa, ProviderKind::Test] {
             assert_eq!(providers.for_kind(kind).kind(), kind);
         }
     }
