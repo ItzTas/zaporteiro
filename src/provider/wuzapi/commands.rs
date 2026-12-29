@@ -15,7 +15,7 @@ use crate::contract::v1::command_result::Outcome;
 use crate::contract::v1::{self, MediaKind, ParticipantAction, PresenceState};
 use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ChatKind, mime_essence};
-use crate::provider::wuzapi::media_ref::MediaRef;
+use crate::provider::wuzapi::media_ref::{MediaRef, download_route};
 use crate::provider::wuzapi::{MEDIA_LIMIT, MEDIA_TOO_LARGE, WuzApi, endpoint};
 use crate::provider::{ExecuteError, Member, ProviderError};
 use crate::timestamp::to_proto;
@@ -323,7 +323,7 @@ impl WuzApi {
         }
         let body =
             serde_json::to_value(&reference.body).expect("serializing strings and numbers works");
-        let path = ["chat", reference.kind.download_route()];
+        let path = ["chat", download_route(reference.kind)];
         let download: Download = self.post(account, &path, body, self.limits.slow).await?;
         let data = data_url_bytes(&download.data).ok_or(ProviderError::InvalidResponse)?;
         Ok(Outcome::DownloadMedia(v1::download_media::Result {

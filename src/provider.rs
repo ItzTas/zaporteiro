@@ -1,3 +1,4 @@
+mod whatsmeow;
 pub mod wuzapi;
 
 #[cfg(test)]

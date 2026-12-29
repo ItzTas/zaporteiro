@@ -1,16 +1,17 @@
-use std::fmt::Display;
-
 use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
 use crate::contract::v1::{self, event};
-use crate::envelope::{AccountEventKind, Envelope, EventKind};
-use crate::identity::{LidPhone, without_device};
-use crate::model::{Account, ChatId, ChatKind, ProviderKind};
+use crate::envelope::{AccountEventKind, Envelope};
+use crate::identity::LidPhone;
+use crate::model::{Account, ChatId};
 use crate::provider::WebhookError;
-use crate::provider::wuzapi::media_ref::{DownloadBody, MediaRef, MediaType};
-use crate::timestamp::to_proto;
+use crate::provider::whatsmeow::{
+    Info, MediaContent, MediaType, MessageEvent, Parsed, envelope, invalid_json, parse_message,
+    parse_time, required_chat, sender_proto, unparseable, with_info,
+};
+use crate::provider::wuzapi::media_ref::{DownloadBody, MediaRef};
 
 const ACCOUNT_TYPES: [(&str, AccountEventKind); 5] = [
     ("Connected", AccountEventKind::Connected),
@@ -19,8 +20,6 @@ const ACCOUNT_TYPES: [(&str, AccountEventKind); 5] = [
     ("QR", AccountEventKind::PairingRequired),
     ("HistorySync", AccountEventKind::HistorySync),
 ];
-
-const MESSAGE_TYPE: &str = "Message";
 
 #[derive(Deserialize)]
 struct Webhook {
@@ -43,130 +42,8 @@ struct PollVote {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct MessageEvent {
-    info: Info,
-    message: Option<Content>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct Info {
-    #[serde(rename = "ID", default)]
-    id: String,
-    chat: String,
-    #[serde(default)]
-    sender: String,
-    #[serde(default)]
-    sender_alt: String,
-    #[serde(default)]
-    is_from_me: bool,
-    #[serde(default)]
-    push_name: String,
-    #[serde(default)]
-    edit: String,
-    timestamp: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
 struct UndecryptableEvent {
     info: Info,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Content {
-    conversation: Option<String>,
-    extended_text_message: Option<ExtendedText>,
-    image_message: Option<MediaContent>,
-    video_message: Option<MediaContent>,
-    audio_message: Option<MediaContent>,
-    document_message: Option<MediaContent>,
-    sticker_message: Option<MediaContent>,
-    audio_sticker_message: Option<AudioSticker>,
-    associated_child_message: Option<AssociatedChild>,
-    reaction_message: Option<ReactionContent>,
-    protocol_message: Option<ProtocolContent>,
-}
-
-#[derive(Deserialize)]
-struct AssociatedChild {
-    message: Option<Box<Content>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExtendedText {
-    #[serde(default)]
-    text: String,
-    context_info: Option<ContextInfo>,
-}
-
-#[derive(Deserialize)]
-struct ContextInfo {
-    #[serde(rename = "stanzaID", default)]
-    stanza_id: String,
-    #[serde(rename = "mentionedJID")]
-    mentioned_jid: Option<Vec<String>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MediaContent {
-    #[serde(rename = "URL", default)]
-    url: String,
-    #[serde(default)]
-    direct_path: String,
-    #[serde(default)]
-    media_key: String,
-    #[serde(default)]
-    mimetype: String,
-    #[serde(rename = "fileEncSHA256", default)]
-    file_enc_sha256: String,
-    #[serde(rename = "fileSHA256", default)]
-    file_sha256: String,
-    #[serde(default)]
-    file_length: u64,
-    #[serde(default)]
-    caption: String,
-    #[serde(default)]
-    file_name: String,
-    #[serde(rename = "PTT", default)]
-    ptt: bool,
-    context_info: Option<ContextInfo>,
-}
-
-#[derive(Deserialize)]
-struct AudioSticker {
-    message: Option<StickerWrapper>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StickerWrapper {
-    sticker_message: Option<MediaContent>,
-}
-
-#[derive(Deserialize)]
-struct ReactionContent {
-    key: Option<MessageKey>,
-    #[serde(default)]
-    text: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ProtocolContent {
-    key: Option<MessageKey>,
-    #[serde(rename = "type", default)]
-    kind: i32,
-    edited_message: Option<Box<Content>>,
-}
-
-#[derive(Deserialize)]
-struct MessageKey {
-    #[serde(rename = "ID", default)]
-    id: String,
 }
 
 #[derive(Deserialize)]
@@ -259,168 +136,6 @@ struct AddressedEvent {
     info: Option<Addresses>,
 }
 
-impl MediaType {
-    fn media_kind(self, media: &MediaContent) -> v1::MediaKind {
-        match self {
-            MediaType::Image => v1::MediaKind::Image,
-            MediaType::Video => v1::MediaKind::Video,
-            MediaType::Audio if media.ptt => v1::MediaKind::VoiceNote,
-            MediaType::Audio => v1::MediaKind::Audio,
-            MediaType::Document => v1::MediaKind::Document,
-            MediaType::Sticker => v1::MediaKind::Sticker,
-        }
-    }
-}
-
-impl MediaContent {
-    fn to_proto(&self, media_type: MediaType) -> v1::Media {
-        let reference = MediaRef {
-            kind: media_type,
-            body: DownloadBody {
-                url: self.url.clone(),
-                direct_path: self.direct_path.clone(),
-                media_key: self.media_key.clone(),
-                mimetype: self.mimetype.clone(),
-                file_enc_sha256: self.file_enc_sha256.clone(),
-                file_sha256: self.file_sha256.clone(),
-                file_length: self.file_length,
-            },
-        };
-        v1::Media {
-            kind: media_type.media_kind(self) as i32,
-            mime_type: self.mimetype.clone(),
-            caption: self.caption.clone(),
-            file_name: self.file_name.clone(),
-            size: self.file_length,
-            media_ref: reference.encode(),
-        }
-    }
-}
-
-impl Content {
-    fn unwrap_album_child(mut self) -> Content {
-        let child = self
-            .associated_child_message
-            .take()
-            .and_then(|child| child.message);
-        child.map_or(self, |child| *child)
-    }
-
-    fn media(&self) -> Option<(MediaType, &MediaContent)> {
-        let audio_sticker = self
-            .audio_sticker_message
-            .as_ref()
-            .and_then(|sticker| sticker.message.as_ref())
-            .and_then(|wrapper| wrapper.sticker_message.as_ref());
-        [
-            (MediaType::Image, self.image_message.as_ref()),
-            (MediaType::Video, self.video_message.as_ref()),
-            (MediaType::Audio, self.audio_message.as_ref()),
-            (MediaType::Document, self.document_message.as_ref()),
-            (MediaType::Sticker, self.sticker_message.as_ref()),
-            (MediaType::Sticker, audio_sticker),
-        ]
-        .into_iter()
-        .find_map(|(media_type, media)| media.map(|media| (media_type, media)))
-    }
-
-    fn context_info(&self) -> Option<&ContextInfo> {
-        let from_media = self
-            .media()
-            .and_then(|(_, media)| media.context_info.as_ref());
-        let from_text = self
-            .extended_text_message
-            .as_ref()
-            .and_then(|text| text.context_info.as_ref());
-        from_text.or(from_media)
-    }
-
-    fn text(&self) -> Option<String> {
-        let text = match (&self.conversation, &self.extended_text_message) {
-            (Some(conversation), _) => conversation.as_str(),
-            (None, Some(extended)) => extended.text.as_str(),
-            (None, None) => self.media().map_or("", |(_, media)| media.caption.as_str()),
-        };
-        Some(text.to_owned()).filter(|text| !text.is_empty())
-    }
-
-    fn is_text(&self) -> bool {
-        self.conversation.is_some() || self.extended_text_message.is_some()
-    }
-}
-
-struct Parsed {
-    payload: event::Kind,
-    account_kind: Option<AccountEventKind>,
-    chat: Option<ChatId>,
-    sender: Option<v1::Sender>,
-    message_id: String,
-    timestamp: Option<Timestamp>,
-    from_me: bool,
-    text: Option<String>,
-}
-
-impl Parsed {
-    fn new(payload: event::Kind) -> Self {
-        Self {
-            payload,
-            account_kind: None,
-            chat: None,
-            sender: None,
-            message_id: String::new(),
-            timestamp: None,
-            from_me: false,
-            text: None,
-        }
-    }
-
-    fn account(kind: AccountEventKind) -> Self {
-        Self {
-            account_kind: Some(kind),
-            ..Self::new(event::Kind::AccountEvent(v1::AccountEvent {
-                kind: v1::AccountEventKind::from(kind) as i32,
-            }))
-        }
-    }
-
-    fn other(wuzapi_type: &str, chat: Option<ChatId>) -> Self {
-        Self {
-            chat,
-            ..Self::new(event::Kind::Other(v1::Other {
-                r#type: wuzapi_type.to_owned(),
-            }))
-        }
-    }
-
-    fn event_kind(&self) -> EventKind {
-        match self.payload {
-            event::Kind::Message(_) => EventKind::Message,
-            event::Kind::MessageEdit(_) => EventKind::MessageEdit,
-            event::Kind::MessageDelete(_) => EventKind::MessageDelete,
-            event::Kind::Reaction(_) => EventKind::Reaction,
-            event::Kind::PollVote(_) => EventKind::PollVote,
-            event::Kind::GroupChange(_) => EventKind::GroupChange,
-            event::Kind::Presence(_) => EventKind::Presence,
-            event::Kind::Receipt(_) => EventKind::Receipt,
-            event::Kind::AccountEvent(_) => EventKind::Account,
-            event::Kind::Other(_) => EventKind::Other,
-        }
-    }
-}
-
-fn unparseable(reason: impl Display) -> WebhookError {
-    WebhookError::Unparseable(reason.to_string())
-}
-
-fn invalid_json(error: serde_json::Error) -> WebhookError {
-    unparseable(format!(
-        "invalid JSON ({:?}) at line {} column {}",
-        error.classify(),
-        error.line(),
-        error.column()
-    ))
-}
-
 pub(super) fn parse(
     account: &Account,
     body: &[u8],
@@ -430,34 +145,8 @@ pub(super) fn parse(
     let raw = RawValue::from_string(text.to_owned()).map_err(invalid_json)?;
     let webhook: Webhook = serde_json::from_str(raw.get()).map_err(invalid_json)?;
     let parsed = parse_event(&webhook)?;
-    let kind = parsed.event_kind();
-    let timestamp = parsed.timestamp.unwrap_or(received_at);
-    let sender = parsed
-        .sender
-        .as_ref()
-        .map(|sender| ChatId(sender.id.clone()));
-    let event = v1::Event {
-        chat: parsed.chat.as_ref().map(chat_proto),
-        sender: parsed.sender,
-        message_id: parsed.message_id,
-        timestamp: Some(to_proto(timestamp)),
-        from_me: parsed.from_me,
-        kind: Some(parsed.payload),
-    };
-    Ok(vec![Envelope {
-        account: account.id.clone(),
-        provider: ProviderKind::WuzApi,
-        received_at,
-        event,
-        kind,
-        account_kind: parsed.account_kind,
-        chat: parsed.chat,
-        sender,
-        pairs: proven_pairs(webhook.event.as_deref()),
-        text: parsed.text,
-        from_me: parsed.from_me,
-        raw,
-    }])
+    let pairs = proven_pairs(webhook.event.as_deref());
+    Ok(vec![envelope(account, received_at, parsed, pairs, raw)])
 }
 
 fn parse_event(webhook: &Webhook) -> Result<Parsed, WebhookError> {
@@ -467,7 +156,12 @@ fn parse_event(webhook: &Webhook) -> Result<Parsed, WebhookError> {
     }
     let event = webhook.event.as_deref();
     match kind {
-        MESSAGE_TYPE => parse_message(event_of::<MessageEvent>(event)?, webhook.poll_vote.as_ref()),
+        "Message" => parse_message(
+            kind,
+            event_of::<MessageEvent>(event)?,
+            webhook.poll_vote.as_ref().map(poll_vote),
+            &media_ref,
+        ),
         "ReadReceipt" => parse_receipt(kind, event_of::<ReceiptEvent>(event)?),
         "ChatPresence" => parse_chat_presence(kind, event_of::<ChatPresenceEvent>(event)?),
         "UndecryptableMessage" => parse_undecryptable(kind, event_of::<UndecryptableEvent>(event)?),
@@ -514,61 +208,6 @@ fn proven_pairs(event: Option<&RawValue>) -> Vec<LidPhone> {
     .collect()
 }
 
-fn required_chat(id: String) -> Result<ChatId, WebhookError> {
-    if id.is_empty() {
-        return Err(unparseable("the event names no chat"));
-    }
-    Ok(ChatId(id))
-}
-
-fn chat_proto(chat: &ChatId) -> v1::Chat {
-    let kind = match chat.kind() {
-        ChatKind::Group => v1::ChatKind::Group,
-        ChatKind::Direct => v1::ChatKind::Direct,
-        ChatKind::Other => v1::ChatKind::Other,
-    };
-    v1::Chat {
-        id: chat.0.clone(),
-        kind: kind as i32,
-    }
-}
-
-fn sender_proto(phone_number_id: &str, id: &str, push_name: &str) -> Option<v1::Sender> {
-    let chosen = [phone_number_id, id]
-        .into_iter()
-        .find(|id| !id.is_empty())?;
-    Some(v1::Sender {
-        id: without_device(chosen),
-        push_name: push_name.to_owned(),
-    })
-}
-
-fn parse_time(text: Option<&str>) -> Option<Timestamp> {
-    text?.parse().ok()
-}
-
-fn parse_message(event: MessageEvent, vote: Option<&PollVote>) -> Result<Parsed, WebhookError> {
-    const NEWSLETTER_ADMIN_EDIT: &str = "3";
-    let info = event.info;
-    let content = event.message.unwrap_or_default().unwrap_album_child();
-    let classified = classify(&content).or_else(|| poll_vote(vote?));
-    let parsed = match classified {
-        Some((event::Kind::Message(_), text)) if info.edit == NEWSLETTER_ADMIN_EDIT => Parsed {
-            text: text.clone(),
-            ..Parsed::new(event::Kind::MessageEdit(v1::MessageEdit {
-                target_message_id: info.id.clone(),
-                text: text.unwrap_or_default(),
-            }))
-        },
-        Some((payload, text)) => Parsed {
-            text,
-            ..Parsed::new(payload)
-        },
-        None => Parsed::other(MESSAGE_TYPE, None),
-    };
-    with_info(parsed, info)
-}
-
 fn parse_undecryptable(
     wuzapi_type: &str,
     event: UndecryptableEvent,
@@ -576,96 +215,29 @@ fn parse_undecryptable(
     with_info(Parsed::other(wuzapi_type, None), event.info)
 }
 
-fn with_info(mut parsed: Parsed, info: Info) -> Result<Parsed, WebhookError> {
-    parsed.chat = Some(required_chat(info.chat)?);
-    parsed.sender = sender_proto(&info.sender_alt, &info.sender, &info.push_name);
-    parsed.message_id = info.id;
-    parsed.timestamp = parse_time(info.timestamp.as_deref());
-    parsed.from_me = info.is_from_me;
-    Ok(parsed)
-}
-
-fn classify(content: &Content) -> Option<(event::Kind, Option<String>)> {
-    reaction(content)
-        .or_else(|| protocol(content))
-        .or_else(|| message(content))
-}
-
-fn reaction(content: &Content) -> Option<(event::Kind, Option<String>)> {
-    let reaction = content.reaction_message.as_ref()?;
-    let target = reaction
-        .key
-        .as_ref()
-        .map(|key| key.id.clone())
-        .filter(|id| !id.is_empty())?;
-    let payload = event::Kind::Reaction(v1::Reaction {
-        target_message_id: target,
-        emoji: reaction.text.clone(),
-    });
-    Some((payload, None))
-}
-
-fn poll_vote(vote: &PollVote) -> Option<(event::Kind, Option<String>)> {
-    if vote.poll_message_id.is_empty() {
-        return None;
-    }
-    let payload = event::Kind::PollVote(v1::PollVote {
+fn poll_vote(vote: &PollVote) -> v1::PollVote {
+    v1::PollVote {
         poll_message_id: vote.poll_message_id.clone(),
         options: vote.selected_options.clone().unwrap_or_default(),
         option_hashes: vote.selected_hashes.clone().unwrap_or_default(),
-    });
-    Some((payload, None))
-}
-
-fn protocol(content: &Content) -> Option<(event::Kind, Option<String>)> {
-    const REVOKE: i32 = 0;
-    const MESSAGE_EDIT: i32 = 14;
-    let protocol = content.protocol_message.as_ref()?;
-    let target = protocol
-        .key
-        .as_ref()
-        .map(|key| key.id.clone())
-        .filter(|id| !id.is_empty())?;
-    match protocol.kind {
-        REVOKE => {
-            let payload = event::Kind::MessageDelete(v1::MessageDelete {
-                target_message_id: target,
-            });
-            Some((payload, None))
-        }
-        MESSAGE_EDIT => {
-            let text = protocol
-                .edited_message
-                .as_ref()
-                .and_then(|edited| edited.text());
-            let payload = event::Kind::MessageEdit(v1::MessageEdit {
-                target_message_id: target,
-                text: text.clone().unwrap_or_default(),
-            });
-            Some((payload, text))
-        }
-        _ => None,
     }
 }
 
-fn message(content: &Content) -> Option<(event::Kind, Option<String>)> {
-    let media = content.media();
-    if media.is_none() && !content.is_text() {
-        return None;
+fn media_ref(_info: &Info, media_type: MediaType, media: &MediaContent) -> String {
+    let body = DownloadBody {
+        url: media.url.clone(),
+        direct_path: media.direct_path.clone(),
+        media_key: media.media_key.clone(),
+        mimetype: media.mimetype.clone(),
+        file_enc_sha256: media.file_enc_sha256.clone(),
+        file_sha256: media.file_sha256.clone(),
+        file_length: media.file_length,
+    };
+    MediaRef {
+        kind: media_type,
+        body,
     }
-    let text = content.text();
-    let context = content.context_info();
-    let payload = event::Kind::Message(v1::Message {
-        text: text.clone().unwrap_or_default(),
-        quoted_message_id: context
-            .map(|info| info.stanza_id.clone())
-            .unwrap_or_default(),
-        mentions: context
-            .and_then(|info| info.mentioned_jid.clone())
-            .unwrap_or_default(),
-        media: media.map(|(media_type, media)| media.to_proto(media_type)),
-    });
-    Some((payload, text))
+    .encode()
 }
 
 fn parse_receipt(wuzapi_type: &str, event: ReceiptEvent) -> Result<Parsed, WebhookError> {
@@ -755,6 +327,8 @@ mod tests {
 
     use super::*;
     use crate::crypto;
+    use crate::envelope::EventKind;
+    use crate::model::{ChatKind, ProviderKind};
     use crate::provider::wuzapi::WuzApi;
     use crate::provider::{Limits, Provider};
     use crate::secret::Secret;

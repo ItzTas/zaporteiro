@@ -3,15 +3,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum MediaType {
-    Image,
-    Video,
-    Audio,
-    Document,
-    Sticker,
-}
+use crate::provider::whatsmeow::MediaType;
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct MediaRef {
@@ -54,18 +46,6 @@ fn is_whatsapp_url(raw: &str) -> bool {
     ours && after_host.is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?']))
 }
 
-impl MediaType {
-    pub(super) fn download_route(self) -> &'static str {
-        match self {
-            MediaType::Image => "downloadimage",
-            MediaType::Video => "downloadvideo",
-            MediaType::Audio => "downloadaudio",
-            MediaType::Document => "downloaddocument",
-            MediaType::Sticker => "downloadsticker",
-        }
-    }
-}
-
 impl MediaRef {
     pub(super) fn decode(encoded: &str) -> Option<Self> {
         let decoded = URL_SAFE_NO_PAD.decode(encoded).ok()?;
@@ -77,5 +57,15 @@ impl MediaRef {
         let encoded =
             serde_json::to_vec(self).expect("serializing strings and numbers cannot fail");
         URL_SAFE_NO_PAD.encode(encoded)
+    }
+}
+
+pub(super) fn download_route(kind: MediaType) -> &'static str {
+    match kind {
+        MediaType::Image => "downloadimage",
+        MediaType::Video => "downloadvideo",
+        MediaType::Audio => "downloadaudio",
+        MediaType::Document => "downloaddocument",
+        MediaType::Sticker => "downloadsticker",
     }
 }
