@@ -1057,7 +1057,7 @@ async fn get_user_info_reads_the_status() {
 
     assert_eq!(
         answer,
-        json!({"getUserInfo": {"sender": {"id": PHONE}, "status": "Busy"}})
+        json!({"getUserInfo": {"sender": {"id": PHONE, "lid": LID}, "status": "Busy"}})
     );
     assert_eq!(h.posted("/user/info"), json!({"Phone": [PHONE]}));
 }
@@ -1171,11 +1171,12 @@ fn group_result(id: &str) -> Value {
         "subject": "Team",
         "description": "Plans",
         "participants": [
-            {"id": PHONE},
+            {"id": PHONE, "lid": LID},
             {"id": "100000000000001@lid"},
             {"id": OTHER_PHONE}
         ],
-        "adminIds": [PHONE, OTHER_PHONE]
+        "adminIds": [PHONE, OTHER_PHONE],
+        "superAdminIds": [OTHER_PHONE]
     })
 }
 

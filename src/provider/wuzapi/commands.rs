@@ -19,7 +19,7 @@ use crate::provider::http::endpoint;
 use crate::provider::wuzapi::WuzApi;
 use crate::provider::wuzapi::media_ref::{MediaRef, download_route};
 use crate::provider::{
-    ExecuteError, MEDIA_LIMIT, MEDIA_TOO_LARGE, Member, ProviderError, chat_id, group_result,
+    self, ExecuteError, MEDIA_LIMIT, MEDIA_TOO_LARGE, Member, ProviderError, chat_id, group_result,
     sender,
 };
 use crate::timestamp::to_proto;
@@ -80,6 +80,8 @@ struct Users {
 struct User {
     #[serde(default)]
     status: String,
+    #[serde(rename = "LID", default)]
+    lid: String,
 }
 
 #[derive(Deserialize)]
@@ -386,7 +388,7 @@ impl WuzApi {
             .next()
             .ok_or(ProviderError::InvalidResponse)?;
         Ok(Outcome::GetUserInfo(v1::get_user_info::Result {
-            sender: Some(sender(id.to_owned())),
+            sender: Some(sender(id, LidPhone::new(id, &user.lid))),
             status: user.status,
         }))
     }
@@ -442,22 +444,20 @@ impl From<Participant> for Member {
     }
 }
 
+impl From<Participant> for provider::Participant {
+    fn from(participant: Participant) -> Self {
+        Self {
+            admin: participant.is_admin,
+            super_admin: participant.is_super_admin,
+            member: participant.into(),
+        }
+    }
+}
+
 impl From<Group> for v1::get_group_info::Result {
     fn from(group: Group) -> Self {
-        let participants: Vec<(String, bool)> = group
-            .participants
-            .into_iter()
-            .flatten()
-            .map(|participant| {
-                let id = match participant.phone_number.as_str() {
-                    "" => &participant.jid,
-                    phone => phone,
-                };
-                let admin = participant.is_admin || participant.is_super_admin;
-                (without_device(id), admin)
-            })
-            .collect();
-        group_result(group.jid, group.name, group.topic, participants)
+        let people = group.participants.into_iter().flatten().map(Into::into);
+        group_result(group.jid, group.name, group.topic, people)
     }
 }
 

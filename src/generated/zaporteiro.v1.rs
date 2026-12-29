@@ -9,10 +9,14 @@ pub struct Chat {
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Sender {
+    /// The phone number id when it is known, or else the LID.
     #[prost(string, tag = "1")]
     pub id: ::prost::alloc::string::String,
     #[prost(string, tag = "2")]
     pub push_name: ::prost::alloc::string::String,
+    /// The LID of the same person, when both ids are known.
+    #[prost(string, tag = "3")]
+    pub lid: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Media {
@@ -39,6 +43,9 @@ pub struct Message {
     pub mentions: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
     #[prost(message, optional, tag = "4")]
     pub media: ::core::option::Option<Media>,
+    /// What the quoted message carried, when that is media.
+    #[prost(message, optional, tag = "5")]
+    pub quoted_media: ::core::option::Option<Media>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct MessageEdit {
@@ -502,8 +509,11 @@ pub mod get_group_info {
         pub description: ::prost::alloc::string::String,
         #[prost(message, repeated, tag = "4")]
         pub participants: ::prost::alloc::vec::Vec<super::Sender>,
+        /// Super admins included.
         #[prost(string, repeated, tag = "5")]
         pub admin_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+        #[prost(string, repeated, tag = "6")]
+        pub super_admin_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
@@ -3346,6 +3356,9 @@ impl serde::Serialize for get_group_info::Result {
         if !self.admin_ids.is_empty() {
             len += 1;
         }
+        if !self.super_admin_ids.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.GetGroupInfo.Result", len)?;
         if let Some(v) = self.chat.as_ref() {
             struct_ser.serialize_field("chat", v)?;
@@ -3361,6 +3374,9 @@ impl serde::Serialize for get_group_info::Result {
         }
         if !self.admin_ids.is_empty() {
             struct_ser.serialize_field("adminIds", &self.admin_ids)?;
+        }
+        if !self.super_admin_ids.is_empty() {
+            struct_ser.serialize_field("superAdminIds", &self.super_admin_ids)?;
         }
         struct_ser.end()
     }
@@ -3378,6 +3394,8 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
             "participants",
             "admin_ids",
             "adminIds",
+            "super_admin_ids",
+            "superAdminIds",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -3387,6 +3405,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
             Description,
             Participants,
             AdminIds,
+            SuperAdminIds,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -3413,6 +3432,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
                             "description" => Ok(GeneratedField::Description),
                             "participants" => Ok(GeneratedField::Participants),
                             "adminIds" | "admin_ids" => Ok(GeneratedField::AdminIds),
+                            "superAdminIds" | "super_admin_ids" => Ok(GeneratedField::SuperAdminIds),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -3437,6 +3457,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
                 let mut description__ = None;
                 let mut participants__ = None;
                 let mut admin_ids__ = None;
+                let mut super_admin_ids__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Chat => {
@@ -3469,6 +3490,12 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
                             }
                             admin_ids__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::SuperAdminIds => {
+                            if super_admin_ids__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("superAdminIds"));
+                            }
+                            super_admin_ids__ = Some(map_.next_value()?);
+                        }
                     }
                 }
                 Ok(get_group_info::Result {
@@ -3477,6 +3504,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
                     description: description__.unwrap_or_default(),
                     participants: participants__.unwrap_or_default(),
                     admin_ids: admin_ids__.unwrap_or_default(),
+                    super_admin_ids: super_admin_ids__.unwrap_or_default(),
                 })
             }
         }
@@ -4311,6 +4339,9 @@ impl serde::Serialize for Message {
         if self.media.is_some() {
             len += 1;
         }
+        if self.quoted_media.is_some() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.Message", len)?;
         if !self.text.is_empty() {
             struct_ser.serialize_field("text", &self.text)?;
@@ -4323,6 +4354,9 @@ impl serde::Serialize for Message {
         }
         if let Some(v) = self.media.as_ref() {
             struct_ser.serialize_field("media", v)?;
+        }
+        if let Some(v) = self.quoted_media.as_ref() {
+            struct_ser.serialize_field("quotedMedia", v)?;
         }
         struct_ser.end()
     }
@@ -4339,6 +4373,8 @@ impl<'de> serde::Deserialize<'de> for Message {
             "quotedMessageId",
             "mentions",
             "media",
+            "quoted_media",
+            "quotedMedia",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -4347,6 +4383,7 @@ impl<'de> serde::Deserialize<'de> for Message {
             QuotedMessageId,
             Mentions,
             Media,
+            QuotedMedia,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -4372,6 +4409,7 @@ impl<'de> serde::Deserialize<'de> for Message {
                             "quotedMessageId" | "quoted_message_id" => Ok(GeneratedField::QuotedMessageId),
                             "mentions" => Ok(GeneratedField::Mentions),
                             "media" => Ok(GeneratedField::Media),
+                            "quotedMedia" | "quoted_media" => Ok(GeneratedField::QuotedMedia),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -4395,6 +4433,7 @@ impl<'de> serde::Deserialize<'de> for Message {
                 let mut quoted_message_id__ = None;
                 let mut mentions__ = None;
                 let mut media__ = None;
+                let mut quoted_media__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Text => {
@@ -4421,6 +4460,12 @@ impl<'de> serde::Deserialize<'de> for Message {
                             }
                             media__ = map_.next_value()?;
                         }
+                        GeneratedField::QuotedMedia => {
+                            if quoted_media__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("quotedMedia"));
+                            }
+                            quoted_media__ = map_.next_value()?;
+                        }
                     }
                 }
                 Ok(Message {
@@ -4428,6 +4473,7 @@ impl<'de> serde::Deserialize<'de> for Message {
                     quoted_message_id: quoted_message_id__.unwrap_or_default(),
                     mentions: mentions__.unwrap_or_default(),
                     media: media__,
+                    quoted_media: quoted_media__,
                 })
             }
         }
@@ -6979,12 +7025,18 @@ impl serde::Serialize for Sender {
         if !self.push_name.is_empty() {
             len += 1;
         }
+        if !self.lid.is_empty() {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.Sender", len)?;
         if !self.id.is_empty() {
             struct_ser.serialize_field("id", &self.id)?;
         }
         if !self.push_name.is_empty() {
             struct_ser.serialize_field("pushName", &self.push_name)?;
+        }
+        if !self.lid.is_empty() {
+            struct_ser.serialize_field("lid", &self.lid)?;
         }
         struct_ser.end()
     }
@@ -6999,12 +7051,14 @@ impl<'de> serde::Deserialize<'de> for Sender {
             "id",
             "push_name",
             "pushName",
+            "lid",
         ];
 
         #[allow(clippy::enum_variant_names)]
         enum GeneratedField {
             Id,
             PushName,
+            Lid,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -7028,6 +7082,7 @@ impl<'de> serde::Deserialize<'de> for Sender {
                         match value {
                             "id" => Ok(GeneratedField::Id),
                             "pushName" | "push_name" => Ok(GeneratedField::PushName),
+                            "lid" => Ok(GeneratedField::Lid),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -7049,6 +7104,7 @@ impl<'de> serde::Deserialize<'de> for Sender {
             {
                 let mut id__ = None;
                 let mut push_name__ = None;
+                let mut lid__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Id => {
@@ -7063,11 +7119,18 @@ impl<'de> serde::Deserialize<'de> for Sender {
                             }
                             push_name__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::Lid => {
+                            if lid__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("lid"));
+                            }
+                            lid__ = Some(map_.next_value()?);
+                        }
                     }
                 }
                 Ok(Sender {
                     id: id__.unwrap_or_default(),
                     push_name: push_name__.unwrap_or_default(),
+                    lid: lid__.unwrap_or_default(),
                 })
             }
         }

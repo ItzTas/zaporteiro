@@ -54,8 +54,11 @@ message Chat {
 }
 
 message Sender {
+  // The phone number id when it is known, or else the LID.
   string id = 1;
   string push_name = 2;
+  // The LID of the same person, when both ids are known.
+  string lid = 3;
 }
 
 message Media {
@@ -72,6 +75,8 @@ message Message {
   string quoted_message_id = 2;
   repeated string mentions = 3;
   Media media = 4;
+  // What the quoted message carried, when that is media.
+  Media quoted_media = 5;
 }
 
 message MessageEdit {

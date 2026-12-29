@@ -122,7 +122,9 @@ message GetGroupInfo {
     string subject = 2;
     string description = 3;
     repeated Sender participants = 4;
+    // Super admins included.
     repeated string admin_ids = 5;
+    repeated string super_admin_ids = 6;
   }
 
   Chat chat = 1;

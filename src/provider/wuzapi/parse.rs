@@ -192,7 +192,7 @@ fn poll_vote(vote: &PollVote) -> v1::PollVote {
     }
 }
 
-fn media_ref(_info: &Info, media_type: MediaType, media: &MediaContent) -> String {
+fn media_ref(_id: &str, media_type: MediaType, media: &MediaContent) -> String {
     let body = DownloadBody {
         url: media.url.clone(),
         direct_path: media.direct_path.clone(),
@@ -501,6 +501,7 @@ mod tests {
             Some(v1::Sender {
                 id: "550000002033@s.whatsapp.net".to_owned(),
                 push_name: "Fixture Name 2658".to_owned(),
+                lid: "10000000000007@lid".to_owned(),
             })
         );
         assert_eq!(

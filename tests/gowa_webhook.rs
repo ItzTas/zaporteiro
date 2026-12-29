@@ -48,7 +48,8 @@ async fn a_text_becomes_a_message_with_its_sender_and_chat() {
         event.sender,
         Some(v1::Sender {
             id: PHONE.to_owned(),
-            push_name: "Example".to_owned()
+            push_name: "Example".to_owned(),
+            lid: LID.to_owned(),
         })
     );
     assert!(!envelope.from_me);

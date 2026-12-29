@@ -9,10 +9,10 @@ use crate::contract::v1::{self, event};
 use crate::envelope::{AccountEventKind, Envelope, EventKind};
 use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ChatKind};
-use crate::provider::WebhookError;
+use crate::provider::{WebhookError, sender};
 use crate::timestamp::to_proto;
 
-pub(super) type MediaRefs<'a> = &'a dyn Fn(&Info, MediaType, &MediaContent) -> String;
+pub(super) type MediaRefs<'a> = &'a dyn Fn(&str, MediaType, &MediaContent) -> String;
 
 const REVOKE: i32 = 0;
 const MESSAGE_EDIT: i32 = 14;
@@ -147,6 +147,8 @@ struct ContextInfo {
     stanza_id: String,
     #[serde(rename = "mentionedJID")]
     mentioned_jid: Option<Vec<String>>,
+    #[serde(rename = "quotedMessage")]
+    quoted_message: Option<Box<Content>>,
 }
 
 #[derive(Deserialize)]
@@ -381,9 +383,10 @@ pub(super) fn sender_proto(phone_number_id: &str, id: &str, push_name: &str) -> 
     let chosen = [phone_number_id, id]
         .into_iter()
         .find(|id| !id.is_empty())?;
+    let pair = LidPhone::new(phone_number_id, id);
     Some(v1::Sender {
-        id: without_device(chosen),
         push_name: push_name.to_owned(),
+        ..sender(&without_device(chosen), pair)
     })
 }
 
@@ -400,8 +403,7 @@ pub(super) fn parse_message(
     const NEWSLETTER_ADMIN_EDIT: &str = "3";
     let info = event.info;
     let content = event.message.unwrap_or_default().unwrap_album_child();
-    let refer = |media_type, media: &MediaContent| media_refs(&info, media_type, media);
-    let classified = classify(&content, &refer).or_else(|| poll_vote(vote?));
+    let classified = classify(&content, &info.id, media_refs).or_else(|| poll_vote(vote?));
     let parsed = match classified {
         Some((event::Kind::Message(_), text)) if info.edit == NEWSLETTER_ADMIN_EDIT => Parsed {
             text: text.clone(),
@@ -430,11 +432,12 @@ pub(super) fn with_info(mut parsed: Parsed, info: Info) -> Result<Parsed, Webhoo
 
 fn classify(
     content: &Content,
-    refer: &dyn Fn(MediaType, &MediaContent) -> String,
+    id: &str,
+    media_refs: MediaRefs<'_>,
 ) -> Option<(event::Kind, Option<String>)> {
     reaction(content)
         .or_else(|| protocol(content))
-        .or_else(|| message(content, refer))
+        .or_else(|| message(content, id, media_refs))
 }
 
 fn reaction(content: &Content) -> Option<(event::Kind, Option<String>)> {
@@ -486,7 +489,8 @@ fn protocol(content: &Content) -> Option<(event::Kind, Option<String>)> {
 
 fn message(
     content: &Content,
-    refer: &dyn Fn(MediaType, &MediaContent) -> String,
+    id: &str,
+    media_refs: MediaRefs<'_>,
 ) -> Option<(event::Kind, Option<String>)> {
     let media = content.media();
     if media.is_none() && !content.is_text() {
@@ -494,6 +498,13 @@ fn message(
     }
     let text = content.text();
     let context = content.context_info();
+    let refer = |id: &str, (media_type, media): (MediaType, &MediaContent)| {
+        media.to_proto(media_type, media_refs(id, media_type, media))
+    };
+    let quoted_media = context.and_then(|info| {
+        let quoted = info.quoted_message.as_ref()?.media()?;
+        Some(refer(&info.stanza_id, quoted))
+    });
     let payload = event::Kind::Message(v1::Message {
         text: text.clone().unwrap_or_default(),
         quoted_message_id: context
@@ -502,8 +513,8 @@ fn message(
         mentions: context
             .and_then(|info| info.mentioned_jid.clone())
             .unwrap_or_default(),
-        media: media
-            .map(|(media_type, media)| media.to_proto(media_type, refer(media_type, media))),
+        media: media.map(|media| refer(id, media)),
+        quoted_media,
     });
     Some((payload, text))
 }
@@ -559,18 +570,47 @@ mod tests {
             "Message": message,
         });
         let event = serde_json::from_value(event).unwrap();
-        parse_message("Message", event, None, &|_, _, _| "reference".to_owned()).unwrap()
+        parse_message("Message", event, None, &|id, _, _| format!("media of {id}")).unwrap()
+    }
+
+    fn message(content: Value) -> v1::Message {
+        let event::Kind::Message(message) = parsed(content).payload else {
+            panic!("the content is a message");
+        };
+        message
+    }
+
+    #[test]
+    fn a_reply_carries_the_media_it_quotes() {
+        let quoting = |quoted: Value| json!({"stanzaID": TARGET, "quotedMessage": quoted});
+        let image = json!({"imageMessage": {"mimetype": "image/jpeg", "caption": "look"}});
+        let text = json!({"conversation": "look"});
+        let expected = v1::Media {
+            kind: v1::MediaKind::Image as i32,
+            mime_type: "image/jpeg".to_owned(),
+            caption: "look".to_owned(),
+            media_ref: format!("media of {TARGET}"),
+            ..v1::Media::default()
+        };
+
+        for (kind, quoted, quoted_media) in [
+            ("extendedTextMessage", &image, Some(expected.clone())),
+            ("stickerMessage", &image, Some(expected)),
+            ("extendedTextMessage", &text, None),
+        ] {
+            let reply = message(json!({kind: {"contextInfo": quoting(quoted.clone())}}));
+            assert_eq!(reply.quoted_message_id, TARGET);
+            assert_eq!(reply.quoted_media, quoted_media, "{kind}: {quoted}");
+        }
     }
 
     #[test]
     fn a_file_size_is_read_from_a_number_or_from_text() {
         for size in [json!(2048), json!("2048")] {
-            let parsed = parsed(json!({"imageMessage": {"fileLength": size}}));
-            let event::Kind::Message(message) = parsed.payload else {
-                panic!("an image is a message");
-            };
-            let media = message.media.unwrap();
-            assert_eq!((media.size, media.media_ref.as_str()), (2048, "reference"));
+            let media = message(json!({"imageMessage": {"fileLength": size}})).media;
+            let media = media.unwrap();
+            assert_eq!(media.size, 2048);
+            assert_eq!(media.media_ref, "media of 3EB000000000000000BB");
         }
     }
 

@@ -16,7 +16,7 @@ use crate::provider::gowa::Gowa;
 use crate::provider::gowa::media_ref::MediaRef;
 use crate::provider::http::{self, endpoint};
 use crate::provider::{
-    ExecuteError, MEDIA_LIMIT, MEDIA_TOO_LARGE, Member, ProviderError, chat_id, group_result,
+    self, ExecuteError, MEDIA_LIMIT, MEDIA_TOO_LARGE, Member, ProviderError, chat_id, group_result,
     sender,
 };
 
@@ -284,8 +284,8 @@ impl Gowa {
             self.get(account, &path, &query, self.limits.command),
             self.participants(account, id)
         )?;
-        let participants = participants.into_iter().map(with_role).collect();
-        let result = group_result(id.to_owned(), group.name, group.topic, participants);
+        let people = participants.into_iter().map(Into::into);
+        let result = group_result(id.to_owned(), group.name, group.topic, people);
         Ok(Outcome::GetGroupInfo(result))
     }
 
@@ -298,9 +298,8 @@ impl Gowa {
             .into_iter()
             .flatten()
             .map(|group| {
-                let participants = group.participants.into_iter().flatten();
-                let participants = participants.map(with_role).collect();
-                group_result(group.jid, group.name, String::new(), participants)
+                let people = group.participants.into_iter().flatten().map(Into::into);
+                group_result(group.jid, group.name, String::new(), people)
             })
             .collect();
         Ok(Outcome::ListGroups(v1::list_groups::Result { groups }))
@@ -361,13 +360,16 @@ impl Gowa {
     ) -> Result<Outcome, ExecuteError> {
         let id = chat_id(&command.chat);
         let info = self.info(account, id, self.limits.command).await?;
+        let pair = [&info.resolved_lid, &phone_id(&info.resolved_phone)]
+            .into_iter()
+            .find_map(|other| LidPhone::new(id, other));
         let user = info
             .data
             .into_iter()
             .next()
             .ok_or(ProviderError::InvalidResponse)?;
         Ok(Outcome::GetUserInfo(v1::get_user_info::Result {
-            sender: Some(sender(id.to_owned())),
+            sender: Some(sender(id, pair)),
             status: user.status,
         }))
     }
@@ -432,7 +434,10 @@ impl Gowa {
 
 impl From<Participant> for Member {
     fn from(participant: Participant) -> Self {
-        let pair = LidPhone::new(&participant.lid, &participant.phone_id());
+        let phone = phone_id(&participant.phone_number);
+        let pair = [&participant.lid, &participant.jid]
+            .into_iter()
+            .find_map(|lid| LidPhone::new(lid, &phone));
         Self {
             id: ChatId(participant.jid),
             pair,
@@ -440,18 +445,18 @@ impl From<Participant> for Member {
     }
 }
 
-impl Participant {
-    fn phone_id(&self) -> String {
-        match self.phone_number.as_str() {
-            "" => self.jid.clone(),
-            phone => format!("{phone}@s.whatsapp.net"),
+impl From<Participant> for provider::Participant {
+    fn from(participant: Participant) -> Self {
+        Self {
+            admin: participant.is_admin,
+            super_admin: participant.is_super_admin,
+            member: participant.into(),
         }
     }
 }
 
-fn with_role(participant: Participant) -> (String, bool) {
-    let admin = participant.is_admin || participant.is_super_admin;
-    (participant.phone_id(), admin)
+fn phone_id(number: &str) -> String {
+    format!("{number}@s.whatsapp.net")
 }
 
 fn media_form(command: &v1::SendMedia) -> Result<(&'static str, Form), ExecuteError> {

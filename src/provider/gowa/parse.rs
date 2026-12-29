@@ -185,10 +185,11 @@ fn parse_whatsapp_message(
         unparseable("the message has no raw content, set WHATSAPP_WEBHOOK_INCLUDE_RAW=true in GOWA")
     })?;
     let vote = payload.poll.map(poll_vote).transpose()?.flatten();
-    let media_ref = |info: &Info, _: MediaType, _: &MediaContent| {
+    let chat = raw.info.chat.clone();
+    let media_ref = |id: &str, _: MediaType, _: &MediaContent| {
         let media = MediaRef {
-            chat: info.chat.clone(),
-            message_id: info.id.clone(),
+            chat: chat.clone(),
+            message_id: id.to_owned(),
         };
         media.encode(&account.webhook_secret)
     };

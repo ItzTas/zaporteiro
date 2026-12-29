@@ -136,34 +136,50 @@ fn chat_id(chat: &Option<v1::Chat>) -> &str {
     chat.as_ref().map_or("", |chat| &chat.id)
 }
 
-fn sender(id: String) -> v1::Sender {
+fn sender(id: &str, pair: Option<LidPhone>) -> v1::Sender {
+    let (id, lid) = pair.map_or_else(
+        || (id.to_owned(), String::new()),
+        |pair| (pair.phone.0, pair.lid.0),
+    );
     v1::Sender {
         id,
         push_name: String::new(),
+        lid,
     }
+}
+
+struct Participant {
+    member: Member,
+    admin: bool,
+    super_admin: bool,
 }
 
 fn group_result(
     id: String,
     subject: String,
     description: String,
-    participants: Vec<(String, bool)>,
+    people: impl Iterator<Item = Participant>,
 ) -> v1::get_group_info::Result {
-    let admin_ids = participants
-        .iter()
-        .filter(|(_, admin)| *admin)
-        .map(|(id, _)| id.clone())
-        .collect();
-    v1::get_group_info::Result {
+    let mut result = v1::get_group_info::Result {
         chat: Some(v1::Chat {
             id,
             kind: v1::ChatKind::Group as i32,
         }),
         subject,
         description,
-        participants: participants.into_iter().map(|(id, _)| sender(id)).collect(),
-        admin_ids,
+        ..Default::default()
+    };
+    for person in people {
+        let sender = sender(&person.member.id.0, person.member.pair);
+        if person.admin || person.super_admin {
+            result.admin_ids.push(sender.id.clone());
+        }
+        if person.super_admin {
+            result.super_admin_ids.push(sender.id.clone());
+        }
+        result.participants.push(sender);
     }
+    result
 }
 
 pub trait Provider {

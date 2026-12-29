@@ -43,8 +43,8 @@ fn participants() -> Value {
             "jid": LID,
             "phone_number": "5500000000000",
             "lid": LID,
-            "is_admin": true,
-            "is_super_admin": false
+            "is_admin": false,
+            "is_super_admin": true
         },
         {
             "jid": UNKNOWN_LID,
@@ -459,9 +459,10 @@ async fn a_chat_shows_typing_but_not_recording() {
 #[tokio::test]
 async fn a_group_is_read_with_its_people_by_phone_where_it_is_known() {
     let gateway = Gateway::start().await;
-    let people = [PHONE, UNKNOWN_LID].map(|id| v1::Sender {
+    let people = [(PHONE, LID), (UNKNOWN_LID, "")].map(|(id, lid)| v1::Sender {
         id: id.to_owned(),
         push_name: String::new(),
+        lid: lid.to_owned(),
     });
     let group = |description: &str| v1::get_group_info::Result {
         chat: Some(v1::Chat {
@@ -472,6 +473,7 @@ async fn a_group_is_read_with_its_people_by_phone_where_it_is_known() {
         description: description.to_owned(),
         participants: people.to_vec(),
         admin_ids: vec![PHONE.to_owned()],
+        super_admin_ids: vec![PHONE.to_owned()],
     };
 
     let info = gateway
@@ -563,8 +565,11 @@ async fn nobody_is_changed_when_the_phone_of_one_person_is_unknown() {
 async fn a_person_is_read_with_their_status_and_picture() {
     let mut gateway = Gateway::start().await;
 
-    let info = gateway
+    let by_phone = gateway
         .run(Kind::GetUserInfo(v1::GetUserInfo { chat: to(PHONE) }))
+        .await;
+    let by_lid = gateway
+        .run(Kind::GetUserInfo(v1::GetUserInfo { chat: to(LID) }))
         .await;
     let avatar = gateway
         .run(Kind::GetAvatar(v1::GetAvatar { chat: to(PHONE) }))
@@ -574,32 +579,43 @@ async fn a_person_is_read_with_their_status_and_picture() {
         sender: Some(v1::Sender {
             id: PHONE.to_owned(),
             push_name: String::new(),
+            lid: LID.to_owned(),
         }),
         status: "Hello".to_owned(),
     };
-    assert_eq!(info, Ok(Outcome::GetUserInfo(expected)));
+    let expected = Ok(Outcome::GetUserInfo(expected));
+    assert_eq!((&by_phone, &by_lid), (&expected, &expected));
     let url = "https://pps.whatsapp.net/a.jpg".to_owned();
     assert_eq!(
         avatar,
         Ok(Outcome::GetAvatar(v1::get_avatar::Result { url }))
     );
-    gateway.got();
+    for path in [
+        "/user/info?phone=5500000000000%40s.whatsapp.net",
+        "/user/info?phone=100000000000000%40lid",
+    ] {
+        assert_eq!(gateway.got(), path);
+    }
     assert_eq!(
         gateway.got(),
         "/user/avatar?phone=5500000000000%40s.whatsapp.net&is_preview=false"
     );
 }
 
-async fn media_ref(account: &Account) -> String {
-    let image = message(json!({"imageMessage": {"mimetype": "image/jpeg", "fileLength": "5"}}));
-    let body = body("message", image);
+async fn received(account: &Account, content: Value) -> v1::Message {
+    let body = body("message", message(content));
     let envelopes = deliver(account, &body, received_at(), &account.webhook_secret)
         .await
         .unwrap();
     let Some(v1::event::Kind::Message(message)) = envelopes[0].event.kind.clone() else {
-        panic!("an image is a message");
+        panic!("the content is a message");
     };
-    message.media.unwrap().media_ref
+    message
+}
+
+async fn media_ref(account: &Account) -> String {
+    let image = json!({"imageMessage": {"mimetype": "image/jpeg", "fileLength": "5"}});
+    received(account, image).await.media.unwrap().media_ref
 }
 
 fn download(media_ref: String) -> Kind {
@@ -621,6 +637,21 @@ async fn media_is_downloaded_from_the_gateway_with_the_reference_of_its_event() 
     let asked = format!("/message/{MESSAGE}/download?phone=120363000000000000%40g.us");
     assert_eq!(gateway.got(), asked);
     assert_eq!(gateway.got(), "/statics/media/5500/2026-01-02/a%20b.jpg");
+}
+
+#[tokio::test]
+async fn quoted_media_is_asked_for_by_the_message_that_was_quoted() {
+    let mut gateway = Gateway::start().await;
+    let reply = json!({"extendedTextMessage": {"text": "this", "contextInfo": {
+        "stanzaID": "3EB0QUOTED",
+        "quotedMessage": {"imageMessage": {"mimetype": "image/jpeg"}}
+    }}});
+    let quoted = received(&gateway.account, reply).await.quoted_media;
+
+    let _ = gateway.run(download(quoted.unwrap().media_ref)).await;
+
+    let asked = "/message/3EB0QUOTED/download?phone=120363000000000000%40g.us";
+    assert_eq!(gateway.got(), asked);
 }
 
 #[tokio::test]

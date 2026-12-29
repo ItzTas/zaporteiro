@@ -494,7 +494,7 @@ deleted or left without a delivery URL.
 | Field | Content |
 |---|---|
 | `chat` | `id` and `kind` (`CHAT_KIND_GROUP`, `CHAT_KIND_DIRECT`, `CHAT_KIND_OTHER`). Absent in events without a chat. |
-| `sender` | `id` and `pushName`. Absent when WuzAPI names nobody. |
+| `sender` | `id`, `lid` and `pushName`. Absent when the gateway names nobody. |
 | `messageId` | WhatsApp's message id. |
 | `timestamp` | The time of the event, or the time the router received it if the event has none. |
 | `fromMe` | `true` for what the account itself sent. |
@@ -503,7 +503,7 @@ and one of these:
 
 | Field | Content |
 |---|---|
-| `message` | `text` (or the media caption), `quotedMessageId`, `mentions`, `media` |
+| `message` | `text` (or the media caption), `quotedMessageId`, `quotedMedia`, `mentions`, `media` |
 | `messageEdit` | `targetMessageId`, `text` |
 | `messageDelete` | `targetMessageId` |
 | `reaction` | `targetMessageId`, `emoji` (absent when the reaction was removed) |
@@ -512,11 +512,12 @@ and one of these:
 | `presence` | `state`: `PRESENCE_STATE_COMPOSING` (typing), `PRESENCE_STATE_RECORDING` (recording audio) or `PRESENCE_STATE_PAUSED` |
 | `receipt` | `kind` (`RECEIPT_KIND_DELIVERED`, `RECEIPT_KIND_READ`, `RECEIPT_KIND_PLAYED`), `messageIds` |
 | `accountEvent` | `kind`: `ACCOUNT_EVENT_KIND_CONNECTED`, `..._DISCONNECTED`, `..._LOGGED_OUT`, `..._PAIRING_REQUIRED`, `..._HISTORY_SYNC` |
-| `other` | `type`, the type of the WuzAPI event |
+| `other` | `type`, the type of the gateway's event |
 
 `media` has `kind` (`MEDIA_KIND_IMAGE`, `_VIDEO`, `_AUDIO`, `_VOICE_NOTE`, `_DOCUMENT`,
 `_STICKER`), `mimeType`, `caption`, `fileName`, `size` (a string, as protobuf writes 64-bit numbers)
-and `mediaRef`, which `downloadMedia` takes.
+and `mediaRef`, which `downloadMedia` takes. `quotedMedia` is the same for the message that a reply
+quotes, so a bot can work on a picture that somebody replies to.
 
 A `pollVote` holds everything the person has chosen in that poll at that moment, and neither list
 when they took their vote back. `optionHashes` are the SHA-256 of the option texts, in base64.
@@ -529,8 +530,9 @@ Typing notices arrive only while WuzAPI's session is online, which is its defaul
 ### Chat and sender ids
 
 A person has two ids in WhatsApp: a phone number (`5500000000000@s.whatsapp.net`) and a LID
-(`100000000000000@lid`). `chat.id` and `sender.id` can be either. `sender.id` is the second address
-WuzAPI gives when there is one, and the first otherwise, so do not assume it is a phone number.
+(`100000000000000@lid`). `chat.id` and `sender.id` can be either. `sender.id` is the
+phone number when the gateway gives it, and then `sender.lid` has the LID if it is known too. When
+only the LID is known it is in `sender.id`, so do not assume that `sender.id` is a phone number.
 Routes and grants treat both ids as the same person once the router has learned the pair, from an
 event or by asking WuzAPI. Until then, a blocked phone number does not stop messages that arrive
 under the LID, and the log says `a blocked number has no known LID`.
@@ -576,7 +578,7 @@ Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare pho
 | `pinMessage` | `chat`, `targetMessageId`, `targetSenderId`, `targetFromMe`, `seconds` (0 unpins) | nothing | on the chat |
 | `sendReaction` | `chat`, `targetMessageId`, `targetSenderId`, `targetFromMe`, `emoji` (empty removes) | nothing | on the chat |
 | `setPresence` | `chat`, `state` | nothing | on the chat |
-| `getGroupInfo` | `chat` | `chat`, `subject`, `description`, `participants`, `adminIds` | on the group |
+| `getGroupInfo` | `chat` | `chat`, `subject`, `description`, `participants`, `adminIds`, `superAdminIds` | on the group |
 | `updateParticipants` | `chat`, `action`, `participantIds` | `participants` | on the group |
 | `listGroups` | none | `groups`, the granted ones only | any on the account |
 | `getUserInfo` | `chat` (a person) | `sender`, `status` | any on the account |
@@ -586,6 +588,8 @@ Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare pho
 - `kind` is one of the `MEDIA_KIND_` values above. The MIME type must fit it. A document needs
   `fileName` and only a document has one. Only images, videos and documents have a `caption`
   and `mentions`.
+- The `participants` of a group have `id` and `lid` as in a [sender](#chat-and-sender-ids).
+  `adminIds` includes the super admins.
 - `gif` is for a video that plays by itself, in a loop and without sound. WuzAPI cannot send one, and
   GOWA can.
 - A quote needs both `quotedMessageId` and `quotedSenderId`.
@@ -598,10 +602,10 @@ Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare pho
 - `state` is `PRESENCE_STATE_COMPOSING`, `PRESENCE_STATE_RECORDING` or `PRESENCE_STATE_PAUSED`.
   GOWA cannot show that the account is recording.
 - `action` is `PARTICIPANT_ACTION_ADD`, `_REMOVE`, `_PROMOTE` or `_DEMOTE`.
-- `participants` has the `id` of each person and whether WhatsApp `refused` the change. The `id` can be
-  the LID of a person you named by phone. WuzAPI does not say who was refused, so with it the list is
-  empty. GOWA changes people by phone number, so a LID whose phone it does not know is a 422 and
-  nobody is changed.
+- `updateParticipants` answers with the `id` of each person and whether WhatsApp `refused` the
+  change. The `id` can be the LID of a person you named by phone. WuzAPI does not say who was refused,
+  so with it the list is empty. GOWA changes people by phone number, so a LID whose phone it does not
+  know is a 422 and nobody is changed.
 
 ### Errors
 

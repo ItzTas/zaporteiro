@@ -1953,12 +1953,14 @@ func (*SetPresence_Result) Descriptor() ([]byte, []int) {
 }
 
 type GetGroupInfo_Result struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Chat          *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
-	Subject       string                 `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
-	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	Participants  []*Sender              `protobuf:"bytes,4,rep,name=participants,proto3" json:"participants,omitempty"`
-	AdminIds      []string               `protobuf:"bytes,5,rep,name=admin_ids,json=adminIds,proto3" json:"admin_ids,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Chat         *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"`
+	Subject      string                 `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	Description  string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Participants []*Sender              `protobuf:"bytes,4,rep,name=participants,proto3" json:"participants,omitempty"`
+	// Super admins included.
+	AdminIds      []string `protobuf:"bytes,5,rep,name=admin_ids,json=adminIds,proto3" json:"admin_ids,omitempty"`
+	SuperAdminIds []string `protobuf:"bytes,6,rep,name=super_admin_ids,json=superAdminIds,proto3" json:"super_admin_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2024,6 +2026,13 @@ func (x *GetGroupInfo_Result) GetParticipants() []*Sender {
 func (x *GetGroupInfo_Result) GetAdminIds() []string {
 	if x != nil {
 		return x.AdminIds
+	}
+	return nil
+}
+
+func (x *GetGroupInfo_Result) GetSuperAdminIds() []string {
+	if x != nil {
+		return x.SuperAdminIds
 	}
 	return nil
 }
@@ -2387,15 +2396,16 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\vSetPresence\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x122\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1c.zaporteiro.v1.PresenceStateR\x05state\x1a\b\n" +
-	"\x06Result\"\xff\x01\n" +
+	"\x06Result\"\xa7\x02\n" +
 	"\fGetGroupInfo\x12'\n" +
-	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x1a\xc5\x01\n" +
+	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x1a\xed\x01\n" +
 	"\x06Result\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12\x18\n" +
 	"\asubject\x18\x02 \x01(\tR\asubject\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x129\n" +
 	"\fparticipants\x18\x04 \x03(\v2\x15.zaporteiro.v1.SenderR\fparticipants\x12\x1b\n" +
-	"\tadmin_ids\x18\x05 \x03(\tR\badminIds\"R\n" +
+	"\tadmin_ids\x18\x05 \x03(\tR\badminIds\x12&\n" +
+	"\x0fsuper_admin_ids\x18\x06 \x03(\tR\rsuperAdminIds\"R\n" +
 	"\n" +
 	"ListGroups\x1aD\n" +
 	"\x06Result\x12:\n" +

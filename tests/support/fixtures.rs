@@ -55,7 +55,7 @@ pub fn wuzapi(path: &str, body: &str) -> (StatusCode, String) {
     match path {
         "/api/group/info" => success(group(GROUP)),
         "/api/group/list" => success(json!({"Groups": [group(GROUP), group(OTHER_GROUP)]})),
-        "/api/user/info" => success(json!({"Users": {PHONE: {"Status": "Busy"}}})),
+        "/api/user/info" => success(json!({"Users": {PHONE: {"Status": "Busy", "LID": LID}}})),
         "/api/user/avatar" => success(json!({"url": "https://pps.invalid/a.jpg", "id": "1"})),
         path if path.starts_with("/api/chat/download") => success(json!({
             "Mimetype": "image/png",

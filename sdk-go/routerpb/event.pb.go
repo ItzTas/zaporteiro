@@ -356,9 +356,12 @@ func (x *Chat) GetKind() ChatKind {
 }
 
 type Sender struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	PushName      string                 `protobuf:"bytes,2,opt,name=push_name,json=pushName,proto3" json:"push_name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The phone number id when it is known, or else the LID.
+	Id       string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	PushName string `protobuf:"bytes,2,opt,name=push_name,json=pushName,proto3" json:"push_name,omitempty"`
+	// The LID of the same person, when both ids are known.
+	Lid           string `protobuf:"bytes,3,opt,name=lid,proto3" json:"lid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -403,6 +406,13 @@ func (x *Sender) GetId() string {
 func (x *Sender) GetPushName() string {
 	if x != nil {
 		return x.PushName
+	}
+	return ""
+}
+
+func (x *Sender) GetLid() string {
+	if x != nil {
+		return x.Lid
 	}
 	return ""
 }
@@ -497,8 +507,10 @@ type Message struct {
 	QuotedMessageId string                 `protobuf:"bytes,2,opt,name=quoted_message_id,json=quotedMessageId,proto3" json:"quoted_message_id,omitempty"`
 	Mentions        []string               `protobuf:"bytes,3,rep,name=mentions,proto3" json:"mentions,omitempty"`
 	Media           *Media                 `protobuf:"bytes,4,opt,name=media,proto3" json:"media,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// What the quoted message carried, when that is media.
+	QuotedMedia   *Media `protobuf:"bytes,5,opt,name=quoted_media,json=quotedMedia,proto3" json:"quoted_media,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Message) Reset() {
@@ -555,6 +567,13 @@ func (x *Message) GetMentions() []string {
 func (x *Message) GetMedia() *Media {
 	if x != nil {
 		return x.Media
+	}
+	return nil
+}
+
+func (x *Message) GetQuotedMedia() *Media {
+	if x != nil {
+		return x.QuotedMedia
 	}
 	return nil
 }
@@ -1292,22 +1311,24 @@ const file_zaporteiro_v1_event_proto_rawDesc = "" +
 	"\x19zaporteiro/v1/event.proto\x12\rzaporteiro.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"C\n" +
 	"\x04Chat\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
-	"\x04kind\x18\x02 \x01(\x0e2\x17.zaporteiro.v1.ChatKindR\x04kind\"5\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x17.zaporteiro.v1.ChatKindR\x04kind\"G\n" +
 	"\x06Sender\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
-	"\tpush_name\x18\x02 \x01(\tR\bpushName\"\xba\x01\n" +
+	"\tpush_name\x18\x02 \x01(\tR\bpushName\x12\x10\n" +
+	"\x03lid\x18\x03 \x01(\tR\x03lid\"\xba\x01\n" +
 	"\x05Media\x12,\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x18.zaporteiro.v1.MediaKindR\x04kind\x12\x1b\n" +
 	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12\x18\n" +
 	"\acaption\x18\x03 \x01(\tR\acaption\x12\x1b\n" +
 	"\tfile_name\x18\x04 \x01(\tR\bfileName\x12\x12\n" +
 	"\x04size\x18\x05 \x01(\x04R\x04size\x12\x1b\n" +
-	"\tmedia_ref\x18\x06 \x01(\tR\bmediaRef\"\x91\x01\n" +
+	"\tmedia_ref\x18\x06 \x01(\tR\bmediaRef\"\xca\x01\n" +
 	"\aMessage\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12*\n" +
 	"\x11quoted_message_id\x18\x02 \x01(\tR\x0fquotedMessageId\x12\x1a\n" +
 	"\bmentions\x18\x03 \x03(\tR\bmentions\x12*\n" +
-	"\x05media\x18\x04 \x01(\v2\x14.zaporteiro.v1.MediaR\x05media\"M\n" +
+	"\x05media\x18\x04 \x01(\v2\x14.zaporteiro.v1.MediaR\x05media\x127\n" +
+	"\fquoted_media\x18\x05 \x01(\v2\x14.zaporteiro.v1.MediaR\vquotedMedia\"M\n" +
 	"\vMessageEdit\x12*\n" +
 	"\x11target_message_id\x18\x01 \x01(\tR\x0ftargetMessageId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\";\n" +
@@ -1429,27 +1450,28 @@ var file_zaporteiro_v1_event_proto_depIdxs = []int32{
 	0,  // 0: zaporteiro.v1.Chat.kind:type_name -> zaporteiro.v1.ChatKind
 	1,  // 1: zaporteiro.v1.Media.kind:type_name -> zaporteiro.v1.MediaKind
 	7,  // 2: zaporteiro.v1.Message.media:type_name -> zaporteiro.v1.Media
-	2,  // 3: zaporteiro.v1.Presence.state:type_name -> zaporteiro.v1.PresenceState
-	3,  // 4: zaporteiro.v1.Receipt.kind:type_name -> zaporteiro.v1.ReceiptKind
-	4,  // 5: zaporteiro.v1.AccountEvent.kind:type_name -> zaporteiro.v1.AccountEventKind
-	5,  // 6: zaporteiro.v1.Event.chat:type_name -> zaporteiro.v1.Chat
-	6,  // 7: zaporteiro.v1.Event.sender:type_name -> zaporteiro.v1.Sender
-	19, // 8: zaporteiro.v1.Event.timestamp:type_name -> google.protobuf.Timestamp
-	8,  // 9: zaporteiro.v1.Event.message:type_name -> zaporteiro.v1.Message
-	9,  // 10: zaporteiro.v1.Event.message_edit:type_name -> zaporteiro.v1.MessageEdit
-	10, // 11: zaporteiro.v1.Event.message_delete:type_name -> zaporteiro.v1.MessageDelete
-	11, // 12: zaporteiro.v1.Event.reaction:type_name -> zaporteiro.v1.Reaction
-	13, // 13: zaporteiro.v1.Event.group_change:type_name -> zaporteiro.v1.GroupChange
-	14, // 14: zaporteiro.v1.Event.presence:type_name -> zaporteiro.v1.Presence
-	15, // 15: zaporteiro.v1.Event.receipt:type_name -> zaporteiro.v1.Receipt
-	16, // 16: zaporteiro.v1.Event.account_event:type_name -> zaporteiro.v1.AccountEvent
-	17, // 17: zaporteiro.v1.Event.other:type_name -> zaporteiro.v1.Other
-	12, // 18: zaporteiro.v1.Event.poll_vote:type_name -> zaporteiro.v1.PollVote
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	7,  // 3: zaporteiro.v1.Message.quoted_media:type_name -> zaporteiro.v1.Media
+	2,  // 4: zaporteiro.v1.Presence.state:type_name -> zaporteiro.v1.PresenceState
+	3,  // 5: zaporteiro.v1.Receipt.kind:type_name -> zaporteiro.v1.ReceiptKind
+	4,  // 6: zaporteiro.v1.AccountEvent.kind:type_name -> zaporteiro.v1.AccountEventKind
+	5,  // 7: zaporteiro.v1.Event.chat:type_name -> zaporteiro.v1.Chat
+	6,  // 8: zaporteiro.v1.Event.sender:type_name -> zaporteiro.v1.Sender
+	19, // 9: zaporteiro.v1.Event.timestamp:type_name -> google.protobuf.Timestamp
+	8,  // 10: zaporteiro.v1.Event.message:type_name -> zaporteiro.v1.Message
+	9,  // 11: zaporteiro.v1.Event.message_edit:type_name -> zaporteiro.v1.MessageEdit
+	10, // 12: zaporteiro.v1.Event.message_delete:type_name -> zaporteiro.v1.MessageDelete
+	11, // 13: zaporteiro.v1.Event.reaction:type_name -> zaporteiro.v1.Reaction
+	13, // 14: zaporteiro.v1.Event.group_change:type_name -> zaporteiro.v1.GroupChange
+	14, // 15: zaporteiro.v1.Event.presence:type_name -> zaporteiro.v1.Presence
+	15, // 16: zaporteiro.v1.Event.receipt:type_name -> zaporteiro.v1.Receipt
+	16, // 17: zaporteiro.v1.Event.account_event:type_name -> zaporteiro.v1.AccountEvent
+	17, // 18: zaporteiro.v1.Event.other:type_name -> zaporteiro.v1.Other
+	12, // 19: zaporteiro.v1.Event.poll_vote:type_name -> zaporteiro.v1.PollVote
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_zaporteiro_v1_event_proto_init() }
