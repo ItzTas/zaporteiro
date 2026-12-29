@@ -13,7 +13,7 @@ use super::people::{self, Resolved, Typed, not_on_whatsapp};
 const PEOPLE_LIMIT: usize = 100;
 const TEXT_LIMIT: usize = 1000;
 
-pub(super) const EVENT_KINDS: [(EventKind, &str, &str); 8] = [
+pub(super) const EVENT_KINDS: [(EventKind, &str, &str); 9] = [
     (EventKind::Message, "message", "Messages"),
     (EventKind::MessageEdit, "message_edit", "Edited messages"),
     (
@@ -22,6 +22,7 @@ pub(super) const EVENT_KINDS: [(EventKind, &str, &str); 8] = [
         "Deleted messages",
     ),
     (EventKind::Reaction, "reaction", "Reactions"),
+    (EventKind::PollVote, "poll_vote", "Poll votes"),
     (EventKind::GroupChange, "group_change", "Group changes"),
     (EventKind::Presence, "presence", "Presence, such as typing"),
     (EventKind::Receipt, "receipt", "Delivery and read receipts"),

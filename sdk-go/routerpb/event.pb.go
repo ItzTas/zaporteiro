@@ -707,6 +707,66 @@ func (x *Reaction) GetEmoji() string {
 	return ""
 }
 
+type PollVote struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PollMessageId string                 `protobuf:"bytes,1,opt,name=poll_message_id,json=pollMessageId,proto3" json:"poll_message_id,omitempty"`
+	Options       []string               `protobuf:"bytes,2,rep,name=options,proto3" json:"options,omitempty"`
+	OptionHashes  []string               `protobuf:"bytes,3,rep,name=option_hashes,json=optionHashes,proto3" json:"option_hashes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollVote) Reset() {
+	*x = PollVote{}
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollVote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollVote) ProtoMessage() {}
+
+func (x *PollVote) ProtoReflect() protoreflect.Message {
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollVote.ProtoReflect.Descriptor instead.
+func (*PollVote) Descriptor() ([]byte, []int) {
+	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *PollVote) GetPollMessageId() string {
+	if x != nil {
+		return x.PollMessageId
+	}
+	return ""
+}
+
+func (x *PollVote) GetOptions() []string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *PollVote) GetOptionHashes() []string {
+	if x != nil {
+		return x.OptionHashes
+	}
+	return nil
+}
+
 type GroupChange struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Subject       string                 `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
@@ -721,7 +781,7 @@ type GroupChange struct {
 
 func (x *GroupChange) Reset() {
 	*x = GroupChange{}
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[7]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -733,7 +793,7 @@ func (x *GroupChange) String() string {
 func (*GroupChange) ProtoMessage() {}
 
 func (x *GroupChange) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[7]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -746,7 +806,7 @@ func (x *GroupChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupChange.ProtoReflect.Descriptor instead.
 func (*GroupChange) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{7}
+	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GroupChange) GetSubject() string {
@@ -800,7 +860,7 @@ type Presence struct {
 
 func (x *Presence) Reset() {
 	*x = Presence{}
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[8]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -812,7 +872,7 @@ func (x *Presence) String() string {
 func (*Presence) ProtoMessage() {}
 
 func (x *Presence) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[8]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -825,7 +885,7 @@ func (x *Presence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Presence.ProtoReflect.Descriptor instead.
 func (*Presence) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{8}
+	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Presence) GetState() PresenceState {
@@ -845,7 +905,7 @@ type Receipt struct {
 
 func (x *Receipt) Reset() {
 	*x = Receipt{}
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[9]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -857,7 +917,7 @@ func (x *Receipt) String() string {
 func (*Receipt) ProtoMessage() {}
 
 func (x *Receipt) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[9]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -870,7 +930,7 @@ func (x *Receipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Receipt.ProtoReflect.Descriptor instead.
 func (*Receipt) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{9}
+	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Receipt) GetKind() ReceiptKind {
@@ -896,7 +956,7 @@ type AccountEvent struct {
 
 func (x *AccountEvent) Reset() {
 	*x = AccountEvent{}
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[10]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -908,7 +968,7 @@ func (x *AccountEvent) String() string {
 func (*AccountEvent) ProtoMessage() {}
 
 func (x *AccountEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[10]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -921,7 +981,7 @@ func (x *AccountEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccountEvent.ProtoReflect.Descriptor instead.
 func (*AccountEvent) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{10}
+	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AccountEvent) GetKind() AccountEventKind {
@@ -940,7 +1000,7 @@ type Other struct {
 
 func (x *Other) Reset() {
 	*x = Other{}
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[11]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -952,7 +1012,7 @@ func (x *Other) String() string {
 func (*Other) ProtoMessage() {}
 
 func (x *Other) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[11]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -965,7 +1025,7 @@ func (x *Other) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Other.ProtoReflect.Descriptor instead.
 func (*Other) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{11}
+	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Other) GetType() string {
@@ -993,6 +1053,7 @@ type Event struct {
 	//	*Event_Receipt
 	//	*Event_AccountEvent
 	//	*Event_Other
+	//	*Event_PollVote
 	Kind          isEvent_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1000,7 +1061,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[12]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1012,7 +1073,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_zaporteiro_v1_event_proto_msgTypes[12]
+	mi := &file_zaporteiro_v1_event_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1025,7 +1086,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{12}
+	return file_zaporteiro_v1_event_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Event) GetChat() *Chat {
@@ -1151,6 +1212,15 @@ func (x *Event) GetOther() *Other {
 	return nil
 }
 
+func (x *Event) GetPollVote() *PollVote {
+	if x != nil {
+		if x, ok := x.Kind.(*Event_PollVote); ok {
+			return x.PollVote
+		}
+	}
+	return nil
+}
+
 type isEvent_Kind interface {
 	isEvent_Kind()
 }
@@ -1191,6 +1261,10 @@ type Event_Other struct {
 	Other *Other `protobuf:"bytes,18,opt,name=other,proto3,oneof"`
 }
 
+type Event_PollVote struct {
+	PollVote *PollVote `protobuf:"bytes,19,opt,name=poll_vote,json=pollVote,proto3,oneof"`
+}
+
 func (*Event_Message) isEvent_Kind() {}
 
 func (*Event_MessageEdit) isEvent_Kind() {}
@@ -1208,6 +1282,8 @@ func (*Event_Receipt) isEvent_Kind() {}
 func (*Event_AccountEvent) isEvent_Kind() {}
 
 func (*Event_Other) isEvent_Kind() {}
+
+func (*Event_PollVote) isEvent_Kind() {}
 
 var File_zaporteiro_v1_event_proto protoreflect.FileDescriptor
 
@@ -1239,7 +1315,11 @@ const file_zaporteiro_v1_event_proto_rawDesc = "" +
 	"\x11target_message_id\x18\x01 \x01(\tR\x0ftargetMessageId\"L\n" +
 	"\bReaction\x12*\n" +
 	"\x11target_message_id\x18\x01 \x01(\tR\x0ftargetMessageId\x12\x14\n" +
-	"\x05emoji\x18\x02 \x01(\tR\x05emoji\"\xaf\x01\n" +
+	"\x05emoji\x18\x02 \x01(\tR\x05emoji\"q\n" +
+	"\bPollVote\x12&\n" +
+	"\x0fpoll_message_id\x18\x01 \x01(\tR\rpollMessageId\x12\x18\n" +
+	"\aoptions\x18\x02 \x03(\tR\aoptions\x12#\n" +
+	"\roption_hashes\x18\x03 \x03(\tR\foptionHashes\"\xaf\x01\n" +
 	"\vGroupChange\x12\x18\n" +
 	"\asubject\x18\x01 \x01(\tR\asubject\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x14\n" +
@@ -1256,7 +1336,7 @@ const file_zaporteiro_v1_event_proto_rawDesc = "" +
 	"\fAccountEvent\x123\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1f.zaporteiro.v1.AccountEventKindR\x04kind\"\x1b\n" +
 	"\x05Other\x12\x12\n" +
-	"\x04type\x18\x01 \x01(\tR\x04type\"\xea\x05\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\"\xa2\x06\n" +
 	"\x05Event\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12-\n" +
 	"\x06sender\x18\x02 \x01(\v2\x15.zaporteiro.v1.SenderR\x06sender\x12\x1d\n" +
@@ -1273,7 +1353,8 @@ const file_zaporteiro_v1_event_proto_rawDesc = "" +
 	"\bpresence\x18\x0f \x01(\v2\x17.zaporteiro.v1.PresenceH\x00R\bpresence\x122\n" +
 	"\areceipt\x18\x10 \x01(\v2\x16.zaporteiro.v1.ReceiptH\x00R\areceipt\x12B\n" +
 	"\raccount_event\x18\x11 \x01(\v2\x1b.zaporteiro.v1.AccountEventH\x00R\faccountEvent\x12,\n" +
-	"\x05other\x18\x12 \x01(\v2\x14.zaporteiro.v1.OtherH\x00R\x05otherB\x06\n" +
+	"\x05other\x18\x12 \x01(\v2\x14.zaporteiro.v1.OtherH\x00R\x05other\x126\n" +
+	"\tpoll_vote\x18\x13 \x01(\v2\x17.zaporteiro.v1.PollVoteH\x00R\bpollVoteB\x06\n" +
 	"\x04kind*e\n" +
 	"\bChatKind\x12\x19\n" +
 	"\x15CHAT_KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
@@ -1321,7 +1402,7 @@ func file_zaporteiro_v1_event_proto_rawDescGZIP() []byte {
 }
 
 var file_zaporteiro_v1_event_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_zaporteiro_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_zaporteiro_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_zaporteiro_v1_event_proto_goTypes = []any{
 	(ChatKind)(0),                 // 0: zaporteiro.v1.ChatKind
 	(MediaKind)(0),                // 1: zaporteiro.v1.MediaKind
@@ -1335,13 +1416,14 @@ var file_zaporteiro_v1_event_proto_goTypes = []any{
 	(*MessageEdit)(nil),           // 9: zaporteiro.v1.MessageEdit
 	(*MessageDelete)(nil),         // 10: zaporteiro.v1.MessageDelete
 	(*Reaction)(nil),              // 11: zaporteiro.v1.Reaction
-	(*GroupChange)(nil),           // 12: zaporteiro.v1.GroupChange
-	(*Presence)(nil),              // 13: zaporteiro.v1.Presence
-	(*Receipt)(nil),               // 14: zaporteiro.v1.Receipt
-	(*AccountEvent)(nil),          // 15: zaporteiro.v1.AccountEvent
-	(*Other)(nil),                 // 16: zaporteiro.v1.Other
-	(*Event)(nil),                 // 17: zaporteiro.v1.Event
-	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
+	(*PollVote)(nil),              // 12: zaporteiro.v1.PollVote
+	(*GroupChange)(nil),           // 13: zaporteiro.v1.GroupChange
+	(*Presence)(nil),              // 14: zaporteiro.v1.Presence
+	(*Receipt)(nil),               // 15: zaporteiro.v1.Receipt
+	(*AccountEvent)(nil),          // 16: zaporteiro.v1.AccountEvent
+	(*Other)(nil),                 // 17: zaporteiro.v1.Other
+	(*Event)(nil),                 // 18: zaporteiro.v1.Event
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
 }
 var file_zaporteiro_v1_event_proto_depIdxs = []int32{
 	0,  // 0: zaporteiro.v1.Chat.kind:type_name -> zaporteiro.v1.ChatKind
@@ -1352,21 +1434,22 @@ var file_zaporteiro_v1_event_proto_depIdxs = []int32{
 	4,  // 5: zaporteiro.v1.AccountEvent.kind:type_name -> zaporteiro.v1.AccountEventKind
 	5,  // 6: zaporteiro.v1.Event.chat:type_name -> zaporteiro.v1.Chat
 	6,  // 7: zaporteiro.v1.Event.sender:type_name -> zaporteiro.v1.Sender
-	18, // 8: zaporteiro.v1.Event.timestamp:type_name -> google.protobuf.Timestamp
+	19, // 8: zaporteiro.v1.Event.timestamp:type_name -> google.protobuf.Timestamp
 	8,  // 9: zaporteiro.v1.Event.message:type_name -> zaporteiro.v1.Message
 	9,  // 10: zaporteiro.v1.Event.message_edit:type_name -> zaporteiro.v1.MessageEdit
 	10, // 11: zaporteiro.v1.Event.message_delete:type_name -> zaporteiro.v1.MessageDelete
 	11, // 12: zaporteiro.v1.Event.reaction:type_name -> zaporteiro.v1.Reaction
-	12, // 13: zaporteiro.v1.Event.group_change:type_name -> zaporteiro.v1.GroupChange
-	13, // 14: zaporteiro.v1.Event.presence:type_name -> zaporteiro.v1.Presence
-	14, // 15: zaporteiro.v1.Event.receipt:type_name -> zaporteiro.v1.Receipt
-	15, // 16: zaporteiro.v1.Event.account_event:type_name -> zaporteiro.v1.AccountEvent
-	16, // 17: zaporteiro.v1.Event.other:type_name -> zaporteiro.v1.Other
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	13, // 13: zaporteiro.v1.Event.group_change:type_name -> zaporteiro.v1.GroupChange
+	14, // 14: zaporteiro.v1.Event.presence:type_name -> zaporteiro.v1.Presence
+	15, // 15: zaporteiro.v1.Event.receipt:type_name -> zaporteiro.v1.Receipt
+	16, // 16: zaporteiro.v1.Event.account_event:type_name -> zaporteiro.v1.AccountEvent
+	17, // 17: zaporteiro.v1.Event.other:type_name -> zaporteiro.v1.Other
+	12, // 18: zaporteiro.v1.Event.poll_vote:type_name -> zaporteiro.v1.PollVote
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_zaporteiro_v1_event_proto_init() }
@@ -1374,7 +1457,7 @@ func file_zaporteiro_v1_event_proto_init() {
 	if File_zaporteiro_v1_event_proto != nil {
 		return
 	}
-	file_zaporteiro_v1_event_proto_msgTypes[12].OneofWrappers = []any{
+	file_zaporteiro_v1_event_proto_msgTypes[13].OneofWrappers = []any{
 		(*Event_Message)(nil),
 		(*Event_MessageEdit)(nil),
 		(*Event_MessageDelete)(nil),
@@ -1384,6 +1467,7 @@ func file_zaporteiro_v1_event_proto_init() {
 		(*Event_Receipt)(nil),
 		(*Event_AccountEvent)(nil),
 		(*Event_Other)(nil),
+		(*Event_PollVote)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1391,7 +1475,7 @@ func file_zaporteiro_v1_event_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zaporteiro_v1_event_proto_rawDesc), len(file_zaporteiro_v1_event_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

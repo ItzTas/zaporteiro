@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/webhook",
+  "headers": {
+    "Host": "host.docker.internal:8765",
+    "User-Agent": "go-resty/2.16.5 (https://github.com/go-resty/resty)",
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip",
+    "Content-Length": "1764",
+    "X-Hmac-Signature": "d36ddca572f89d020a6d9f4684aff3c1d3acb03856384ab8d97c5a657e50ebea"
+  },
+  "body": "{\"event\":{\"Info\":{\"AddressingMode\":\"lid\",\"BroadcastListOwner\":\"\",\"BroadcastRecipients\":null,\"Category\":\"\",\"Chat\":\"100000000000000@lid\",\"DeviceSentMeta\":null,\"Edit\":\"\",\"ID\":\"4F1C0A7B29D3E85A6601\",\"IsFromMe\":false,\"IsGroup\":false,\"IsNewsletterStatus\":false,\"MediaType\":\"\",\"MsgBotInfo\":{\"ClientThreadID\":\"\",\"EditSenderTimestampMS\":\"0001-01-01T00:00:00Z\",\"EditTargetID\":\"\",\"EditType\":\"\"},\"MsgMetaInfo\":{\"DeprecatedLIDSession\":null,\"TargetChat\":\"\",\"TargetID\":\"\",\"TargetSender\":\"\",\"ThreadMessageID\":\"\",\"ThreadMessageSenderJID\":\"\"},\"Multicast\":false,\"PushName\":\"Player\",\"RecipientAlt\":\"\",\"Sender\":\"100000000000000@lid\",\"SenderAlt\":\"5500000000000@s.whatsapp.net\",\"ServerID\":0,\"Timestamp\":\"2026-12-21T16:50:08-04:00\",\"Type\":\"poll\",\"VerifiedName\":null},\"IsBotInvoke\":false,\"IsDocumentWithCaption\":false,\"IsEdit\":false,\"IsEphemeral\":false,\"IsLottieSticker\":false,\"IsViewOnce\":false,\"IsViewOnceV2\":false,\"IsViewOnceV2Extension\":false,\"Message\":{\"pollUpdateMessage\":{\"pollCreationMessageKey\":{\"ID\":\"3EB0A1B2C3D4E5F60718\",\"fromMe\":true,\"remoteJID\":\"100000000000000@lid\"},\"senderTimestampMS\":1700000000000,\"vote\":{\"encIV\":\"ZXhhbXBsZS1pdi0w\",\"encPayload\":\"ZXhhbXBsZSBlbmNyeXB0ZWQgdm90ZQ==\"}}},\"NewsletterMeta\":null,\"RawMessage\":{\"pollUpdateMessage\":{\"pollCreationMessageKey\":{\"ID\":\"3EB0A1B2C3D4E5F60718\",\"fromMe\":true,\"remoteJID\":\"100000000000000@lid\"},\"senderTimestampMS\":1700000000000,\"vote\":{\"encIV\":\"ZXhhbXBsZS1pdi0w\",\"encPayload\":\"ZXhhbXBsZSBlbmNyeXB0ZWQgdm90ZQ==\"}}},\"RetryCount\":0,\"SourceWebMsg\":null,\"UnavailableRequestID\":\"\"},\"instanceName\":\"main\",\"pollVote\":{\"pollCreationMsgID\":\"3EB0A1B2C3D4E5F60718\",\"selectedHashesB64\":[\"0uOnF6JfvErZRJ6eF1eL7tW1hOul5erksCwCHaWM8mQ=\"],\"selectedOptions\":[\"Example option\"]},\"type\":\"Message\",\"userID\":\"0c2c2fb9b8159ed9a4fa7b022a0b6385\"}"
+}

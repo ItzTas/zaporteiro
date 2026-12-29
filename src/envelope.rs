@@ -12,6 +12,7 @@ pub enum EventKind {
     MessageEdit,
     MessageDelete,
     Reaction,
+    PollVote,
     GroupChange,
     Presence,
     Receipt,

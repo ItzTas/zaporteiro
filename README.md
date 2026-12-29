@@ -500,6 +500,7 @@ and one of these:
 | `messageEdit` | `targetMessageId`, `text` |
 | `messageDelete` | `targetMessageId` |
 | `reaction` | `targetMessageId`, `emoji` (absent when the reaction was removed) |
+| `pollVote` | `pollMessageId`, `options`, `optionHashes` |
 | `groupChange` | `subject`, `description`, `added`, `removed`, `promoted`, `demoted` |
 | `presence` | `state`: `PRESENCE_STATE_COMPOSING` (typing), `PRESENCE_STATE_RECORDING` (recording audio) or `PRESENCE_STATE_PAUSED` |
 | `receipt` | `kind` (`RECEIPT_KIND_DELIVERED`, `RECEIPT_KIND_READ`, `RECEIPT_KIND_PLAYED`), `messageIds` |
@@ -509,6 +510,11 @@ and one of these:
 `media` has `kind` (`MEDIA_KIND_IMAGE`, `_VIDEO`, `_AUDIO`, `_VOICE_NOTE`, `_DOCUMENT`,
 `_STICKER`), `mimeType`, `caption`, `fileName`, `size` (a string, as protobuf writes 64-bit numbers)
 and `mediaRef`, which `downloadMedia` takes.
+
+A `pollVote` holds everything the person has chosen in that poll at that moment, and neither list
+when they took their vote back. `optionHashes` are the SHA-256 of the option texts, in base64.
+`options` has the texts themselves, but only for polls sent through WuzAPI since it last started, so
+compare the hashes if you need every vote. A vote that WuzAPI cannot decrypt arrives as `other`.
 
 Typing notices arrive only while WuzAPI's session is online, which is its default
 (`-autopresence available`).
@@ -951,6 +957,9 @@ func sameName(goName string, name protoreflect.Name) bool {
 	return strings.EqualFold(goName, strings.ReplaceAll(string(name), "_", ""))
 }
 ```
+
+The bot cannot decrypt a poll vote, because the keys are in WuzAPI. Read the `pollVote` that stands
+beside `event` in `raw`: `pollCreationMsgID`, `selectedOptions` and `selectedHashesB64`.
 
 To get `raw` out of a delivery:
 

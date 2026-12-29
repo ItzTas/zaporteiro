@@ -27,6 +27,18 @@ struct Webhook {
     #[serde(rename = "type")]
     kind: String,
     event: Option<Box<RawValue>>,
+    #[serde(rename = "pollVote")]
+    poll_vote: Option<PollVote>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PollVote {
+    #[serde(rename = "pollCreationMsgID", default)]
+    poll_message_id: String,
+    selected_options: Option<Vec<String>>,
+    #[serde(rename = "selectedHashesB64")]
+    selected_hashes: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -386,6 +398,7 @@ impl Parsed {
             event::Kind::MessageEdit(_) => EventKind::MessageEdit,
             event::Kind::MessageDelete(_) => EventKind::MessageDelete,
             event::Kind::Reaction(_) => EventKind::Reaction,
+            event::Kind::PollVote(_) => EventKind::PollVote,
             event::Kind::GroupChange(_) => EventKind::GroupChange,
             event::Kind::Presence(_) => EventKind::Presence,
             event::Kind::Receipt(_) => EventKind::Receipt,
@@ -454,7 +467,7 @@ fn parse_event(webhook: &Webhook) -> Result<Parsed, WebhookError> {
     }
     let event = webhook.event.as_deref();
     match kind {
-        MESSAGE_TYPE => parse_message(event_of::<MessageEvent>(event)?),
+        MESSAGE_TYPE => parse_message(event_of::<MessageEvent>(event)?, webhook.poll_vote.as_ref()),
         "ReadReceipt" => parse_receipt(kind, event_of::<ReceiptEvent>(event)?),
         "ChatPresence" => parse_chat_presence(kind, event_of::<ChatPresenceEvent>(event)?),
         "UndecryptableMessage" => parse_undecryptable(kind, event_of::<UndecryptableEvent>(event)?),
@@ -534,11 +547,12 @@ fn parse_time(text: Option<&str>) -> Option<Timestamp> {
     text?.parse().ok()
 }
 
-fn parse_message(event: MessageEvent) -> Result<Parsed, WebhookError> {
+fn parse_message(event: MessageEvent, vote: Option<&PollVote>) -> Result<Parsed, WebhookError> {
     const NEWSLETTER_ADMIN_EDIT: &str = "3";
     let info = event.info;
     let content = event.message.unwrap_or_default().unwrap_album_child();
-    let parsed = match classify(&content) {
+    let classified = classify(&content).or_else(|| poll_vote(vote?));
+    let parsed = match classified {
         Some((event::Kind::Message(_), text)) if info.edit == NEWSLETTER_ADMIN_EDIT => Parsed {
             text: text.clone(),
             ..Parsed::new(event::Kind::MessageEdit(v1::MessageEdit {
@@ -587,6 +601,18 @@ fn reaction(content: &Content) -> Option<(event::Kind, Option<String>)> {
     let payload = event::Kind::Reaction(v1::Reaction {
         target_message_id: target,
         emoji: reaction.text.clone(),
+    });
+    Some((payload, None))
+}
+
+fn poll_vote(vote: &PollVote) -> Option<(event::Kind, Option<String>)> {
+    if vote.poll_message_id.is_empty() {
+        return None;
+    }
+    let payload = event::Kind::PollVote(v1::PollVote {
+        poll_message_id: vote.poll_message_id.clone(),
+        options: vote.selected_options.clone().unwrap_or_default(),
+        option_hashes: vote.selected_hashes.clone().unwrap_or_default(),
     });
     Some((payload, None))
 }
@@ -1103,6 +1129,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn poll_vote() {
+        let envelope = parse_fixture("message-poll-vote-direct-from-other").await;
+        assert_eq!(envelope.kind, EventKind::PollVote);
+        assert_eq!(
+            envelope.chat,
+            Some(ChatId("100000000000000@lid".to_owned()))
+        );
+        let Some(event::Kind::PollVote(vote)) = &envelope.event.kind else {
+            panic!("not a poll vote");
+        };
+        assert_eq!(vote.poll_message_id, "3EB0A1B2C3D4E5F60718");
+        assert_eq!(vote.options, ["Example option"]);
+        assert_eq!(
+            vote.option_hashes,
+            ["0uOnF6JfvErZRJ6eF1eL7tW1hOul5erksCwCHaWM8mQ="]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_poll_vote_wuzapi_could_not_decrypt_is_other() {
+        let envelope = parse_edited("message-poll-vote-direct-from-other", |body| {
+            body.as_object_mut().unwrap().remove("pollVote");
+        })
+        .await
+        .unwrap();
+        assert_eq!(envelope.kind, EventKind::Other);
+    }
+
+    #[tokio::test]
     async fn edit() {
         let envelope = parse_fixture("message-protocol-edit-group-from-other-edit-attr-1").await;
         assert_eq!(envelope.kind, EventKind::MessageEdit);
@@ -1601,7 +1656,7 @@ mod tests {
             );
             checked += 1;
         }
-        assert_eq!(checked, 81);
+        assert_eq!(checked, 82);
     }
 
     #[tokio::test]

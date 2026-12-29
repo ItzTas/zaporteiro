@@ -88,6 +88,12 @@ message Reaction {
   string emoji = 2;
 }
 
+message PollVote {
+  string poll_message_id = 1;
+  repeated string options = 2;
+  repeated string option_hashes = 3;
+}
+
 message GroupChange {
   string subject = 1;
   string description = 2;
@@ -130,5 +136,6 @@ message Event {
     Receipt receipt = 16;
     AccountEvent account_event = 17;
     Other other = 18;
+    PollVote poll_vote = 19;
   }
 }

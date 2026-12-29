@@ -92,7 +92,8 @@ fn written_by_the_other_side<'a>(env: &'a Envelope, lids: &LidMap) -> Option<&'a
         .as_ref()
         .filter(|chat| chat.kind() == ChatKind::Direct)?;
     let sender = env.sender.as_ref()?;
-    (env.kind == EventKind::Message && lids.same_person(chat, sender)).then_some(chat)
+    let kept = matches!(env.kind, EventKind::Message | EventKind::PollVote);
+    (kept && lids.same_person(chat, sender)).then_some(chat)
 }
 
 #[cfg(test)]
