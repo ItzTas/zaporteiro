@@ -201,7 +201,12 @@ impl Store {
             .call(async |client| {
                 Ok(client
                     .execute(
-                        "DELETE FROM direct_sessions WHERE expires_at <= $1",
+                        "DELETE FROM direct_sessions
+                         WHERE (bot, account, name) IN (
+                             SELECT bot, account, name FROM direct_sessions
+                             WHERE expires_at <= $1
+                             FOR UPDATE SKIP LOCKED
+                         )",
                         &[&now],
                     )
                     .await?)

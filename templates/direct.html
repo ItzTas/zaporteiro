@@ -3,7 +3,7 @@
 <section class="card" id="direct-access" aria-labelledby="direct-access-title">
   <h2 id="direct-access-title">Private chats during a game</h2>
   <p class="hint">For a bot that runs a game in a group and needs the players' private chats while it runs. In the groups listed here, the bot can open a session with the players it names. Until the session ends, it gets what they write to this account in private and can send to them.</p>
-  <p class="hint">Only people in the group can be named. Anything else a player writes to you in private during the game also reaches the bot.</p>
+  <p class="hint">Only people in the group can be named. Anything else a player writes to you in private during the game also reaches the bot. If you play too, so does what you write in your chat with yourself.</p>
   {% include "direct_shown.html" %}
   <h3>Allow a group or change its limit</h3>
   <form id="direct-form" method="post" action="/accounts/{{ direct.account }}/grants/{{ direct.bot }}/direct" hx-post="/accounts/{{ direct.account }}/grants/{{ direct.bot }}/direct" hx-target="#direct-access" hx-swap="outerHTML" hx-sync="closest section:drop" hx-disabled-elt="#direct-access button">

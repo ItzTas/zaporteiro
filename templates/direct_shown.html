@@ -19,12 +19,13 @@
   {% endfor %}
   {% if !direct.open.is_empty() %}
   <h3>Open sessions</h3>
-  <p class="hint">After you end a session, the bot can open another one. To prevent that, remove the group.</p>
+  <p class="hint">After you end a session, the bot can open another one. To prevent that, remove the group, which ends its sessions too.</p>
   {% for session in direct.open %}
   <article class="entry" aria-labelledby="direct-open-{{ loop.index }}-title">
     <h4 id="direct-open-{{ loop.index }}-title">{{ session.name }}</h4>
     <p>{{ session.title }} <code>{{ session.group }}</code></p>
     <p>Ends {{ moments::time(session.end) }}</p>
+    <p>Players:</p>
     <ul>
       {% for person in session.people %}
       <li>{{ person }}</li>

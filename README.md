@@ -202,7 +202,7 @@ the first, so a router that stays away longer loses those events for good.
 | Webhook bodies held at once | 32 MiB | Other webhooks wait for their turn. |
 | Command and raw request bodies held at once | 64 MiB | Other requests wait for their turn. |
 | One body larger than its limit above | | 413 |
-| One download request body | 64 KiB | 413 |
+| One download request body, or one that opens a direct session | 64 KiB | 413 |
 | A body still arriving after 30 s | | 408 |
 | One answer from WuzAPI | 65 MiB | 502 `COMMAND_ERROR_CODE_PROVIDER_ERROR` |
 | Media downloads at once | 2 | Other downloads wait for their turn. |
@@ -352,8 +352,8 @@ and press **Add grant**. What a grant opens:
 - It calls only the raw operations checked for it under **Raw operations**, saved with **Save raw
   operations**.
 
-A bot that runs a game in a group may need the players' private chats while it runs. For that, choose
-the group under **Private chats during a game**, set the longest session in minutes and press **Save
+A bot that runs a game in a group may need the players' private chats while it runs. For that,
+choose the group under **Private chats during a game**, set the longest session in minutes and press **Save
 group**. The open sessions are listed there, each with an **End now** button. The bot's side is in
 [Private chats for a limited time](#private-chats-for-a-limited-time).
 
@@ -470,12 +470,13 @@ secret and format. A retry after you rotate the signing secret is signed with th
 its delivery id.
 
 An event that no longer goes to the bot is removed and not delivered. That happens when its route is
-deleted, disabled or changed so that it no longer matches, when its account is disabled or deleted,
-and when the bot's new format does not accept the provider. **Activity** counts these as removed. One
-that had already been tried is also listed there as failed, with the error `removed`. An attempt in
-progress is not interrupted. The router checks an event only when its turn comes, so if you restore
-the route before then, the event is delivered. A waiting event is also removed when the router learns
-that a number has another LID, or that the event's sender is blocked.
+deleted, disabled or changed so that it no longer matches, when the direct session that brought it
+ends, when its account is disabled or deleted, and when the bot's new format does not accept the
+provider. **Activity** counts these as removed. One that had already been tried is also listed there
+as failed, with the error `removed`. An attempt in progress is not interrupted. The router checks an
+event only when its turn comes, so if you restore the route before then, the event is delivered. A
+waiting event is also removed when the router learns that a number has another LID, or that the
+event's sender is blocked.
 
 Events are lost, without a later redelivery, when the router stops, and when a bot is disabled,
 deleted or left without a delivery URL.
@@ -590,7 +591,7 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 404 | `COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT` | No such account, or it is disabled. |
 | 400 | `COMMAND_ERROR_CODE_INVALID` | The body could not be read. |
 | 408 | `COMMAND_ERROR_CODE_INVALID` | The body was still arriving after 30 s. |
-| 413 | `COMMAND_ERROR_CODE_INVALID` | The body is over 64 MiB, or over 64 KiB for a download. |
+| 413 | `COMMAND_ERROR_CODE_INVALID` | The body is over 64 MiB, or over 64 KiB for a download or a direct session. |
 | 422 | `COMMAND_ERROR_CODE_INVALID` | The command is not valid. `message` says why. |
 | 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI lacks none of them. |
 | 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 65 MiB. |
@@ -666,10 +667,10 @@ curl -sS -X PUT http://localhost:8080/v1/accounts/personal/direct-sessions/game-
 {"expiresAt":"2026-01-15T13:00:00+00:00"}
 ```
 
-Until then, what those people write to the account in private reaches the bot, poll votes included, and the
-bot can send to them with commands and raw operations. No route or grant for the private chats is
-needed. Edits, deletions and what the account's owner writes to a player do not reach the bot. If
-the owner plays too, their chat with themself counts as their private chat.
+Until then, what those people write to the account in private reaches the bot, and so do their poll
+votes. The bot can send to them with commands and raw operations. No route or grant for the private
+chats is needed. Edits, reactions, deletions and what the account's owner writes to a player do not
+reach the bot. If the owner plays too, their chat with themself counts as their private chat.
 
 - The bot chooses the session's name: 1 to 64 letters, digits, `_` or `-`. It can have 32 sessions
   open per account, each with up to 256 people.

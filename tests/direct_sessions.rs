@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
+use tokio_postgres::{Client, NoTls};
 use tower::ServiceExt;
 use zaporteiro::app::{AppState, DownloadSettings, router};
 use zaporteiro::crypto::hash_token;
@@ -38,13 +39,16 @@ use zaporteiro::model::{Account, AccountId, Bot, BotId, ChatId, DeliveryTarget};
 use zaporteiro::model::{Format, ProviderKind};
 use zaporteiro::provider::Providers;
 use zaporteiro::provider::wuzapi::Limits;
+use zaporteiro::rules::{RawOperation, RawPermission};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::Store;
+use zaporteiro::store::direct::OPEN_SESSIONS_LIMIT;
 
 use db::TestDb;
 use fake_wuzapi::{fixture_body, signed_webhook};
 use fake_wuzapi_server::FakeWuzApiServer;
-use fixtures::{GROUP, LID, OTHER_GROUP, OTHER_PHONE, PHONE, TOKEN, failing, refusing, wuzapi};
+use fixtures::{GROUP, LID, OTHER_GROUP, OTHER_PHONE, PHONE, TOKEN};
+use fixtures::{failing, refusing, success, wuzapi};
 use held_bot::HeldBot;
 use log_capture::{capture_logs, logged};
 use movable_clock::movable_clock;
@@ -56,7 +60,8 @@ const NIGHT: &str = "/v1/accounts/main/direct-sessions/night";
 type Answer = fn(&str, &str) -> (StatusCode, String);
 
 struct Harness {
-    _db: TestDb,
+    db: TestDb,
+    state: AppState,
     store: Arc<Store>,
     app: Router,
     bot: HeldBot,
@@ -73,6 +78,18 @@ fn account(base_url: reqwest::Url) -> Account {
         token: Secret::new("provider-token".to_owned()),
         webhook_secret: Secret::new("fixture-secret".to_owned()),
         enabled: true,
+    }
+}
+
+fn alpha(url: reqwest::Url, enabled: bool) -> Bot {
+    Bot {
+        id: BotId("alpha".to_owned()),
+        name: "Alpha bot".to_owned(),
+        delivery: Some(DeliveryTarget::Http { url }),
+        format: Format::Canonical,
+        token_hash: hash_token(TOKEN),
+        signing_secret: Secret::new("alpha-signing".to_owned()),
+        enabled,
     }
 }
 
@@ -104,20 +121,8 @@ impl Harness {
         let (base_url, requests) = FakeWuzApiServer::start(respond).await;
         let bot = HeldBot::start(|_| StatusCode::OK).await;
         store.upsert_account(&account(base_url)).await.unwrap();
-        store
-            .upsert_bot(&Bot {
-                id: BotId("alpha".to_owned()),
-                name: "Alpha bot".to_owned(),
-                delivery: Some(DeliveryTarget::Http {
-                    url: bot.url.clone(),
-                }),
-                format: Format::Canonical,
-                token_hash: hash_token(TOKEN),
-                signing_secret: Secret::new("alpha-signing".to_owned()),
-                enabled: true,
-            })
-            .await
-            .unwrap();
+        let alpha = alpha(bot.url.clone(), true);
+        store.upsert_bot(&alpha).await.unwrap();
         store.set_direct_permission(&permission()).await.unwrap();
         let (clock, advance) = movable_clock();
         let dispatcher = Dispatcher::new(
@@ -140,9 +145,10 @@ impl Harness {
             DownloadSettings::default(),
         );
         state.reload().await.unwrap();
-        let app = router(state, Secret::new(String::new()));
+        let app = router(state.clone(), Secret::new(String::new()));
         Some(Self {
-            _db: db,
+            db,
+            state,
             store,
             app,
             bot,
@@ -199,7 +205,17 @@ impl Harness {
     }
 
     async fn whatsapp_brings(&self, chat: &str, sender: &str, text: &str) {
-        let body = message(chat, sender, text);
+        self.webhook(message(chat, sender, text)).await;
+    }
+
+    async fn whatsapp_brings_a_vote(&self, chat: &str, option: &str) {
+        let mut body: Value = serde_json::from_str(&message(chat, chat, "")).unwrap();
+        body["event"]["Message"] = json!({"pollUpdateMessage": {}});
+        body["pollVote"] = json!({"pollCreationMsgID": "POLL", "selectedOptions": [option]});
+        self.webhook(body.to_string()).await;
+    }
+
+    async fn webhook(&self, body: String) {
         let secret = Secret::new("fixture-secret".to_owned());
         let webhook = signed_webhook("main", &secret, &body);
         let response = timeout(BOUND, self.app.clone().oneshot(webhook))
@@ -209,17 +225,26 @@ impl Harness {
         assert_eq!(response.status(), StatusCode::OK);
     }
 
-    async fn delivered_text(&mut self) -> String {
+    async fn delivered(&mut self) -> Value {
         let (_, body) = timeout(BOUND, self.bot.received.recv())
             .await
             .expect("timed out: a delivery")
             .expect("the bot is running");
-        let delivery: Value = serde_json::from_str(&body).unwrap();
-        delivery["event"]["message"]["text"]
+        serde_json::from_str(&body).unwrap()
+    }
+
+    async fn delivered_text(&mut self) -> String {
+        self.delivered().await["event"]["message"]["text"]
             .as_str()
             .unwrap()
             .to_owned()
     }
+}
+
+async fn database(h: &Harness) -> Client {
+    let (client, connection) = tokio_postgres::connect(&h.db.url(), NoTls).await.unwrap();
+    tokio::spawn(connection);
+    client
 }
 
 fn session(people: &[&str]) -> Value {
@@ -257,6 +282,9 @@ async fn a_session_opens_the_private_chats_of_the_players_until_it_ends() {
         .await;
     h.whatsapp_brings(PHONE, PHONE, "a move").await;
     assert_eq!(h.delivered_text().await, "a move");
+    h.whatsapp_brings_a_vote(PHONE, "Ana").await;
+    let vote = h.delivered().await;
+    assert_eq!(vote["event"]["pollVote"]["options"], json!(["Ana"]));
     assert_eq!(h.writes_to(PHONE).await, StatusCode::OK);
     assert_eq!(h.writes_to(STRANGER).await, StatusCode::FORBIDDEN);
 
@@ -367,6 +395,9 @@ async fn sessions_that_break_the_rules_are_refused() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{path} {body}");
         assert_eq!(answer["code"], "COMMAND_ERROR_CODE_INVALID", "{answer}");
     }
+    let nul = "/v1/accounts/main/direct-sessions/%00";
+    let (status, _) = h.call(Method::DELETE, nul, TOKEN, String::new()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let elsewhere = json!({"groupId": OTHER_GROUP, "participantIds": [PHONE]});
 
     let (status, answer) = h.put(NIGHT, elsewhere).await;
@@ -395,6 +426,184 @@ async fn one_person_outside_the_group_refuses_the_whole_session() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(answer["message"], "a participant is not in the group");
     assert!(h.store.direct_sessions().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_former_number_of_a_player_is_not_in_the_group() {
+    let changed_number = |path: &str, body: &str| match path {
+        "/api/group/info" => {
+            let player = json!({"JID": LID, "LID": LID, "PhoneNumber": OTHER_PHONE});
+            success(json!({"JID": GROUP, "Participants": [player]}))
+        }
+        _ => wuzapi(path, body),
+    };
+    let Some(h) = Harness::answering(changed_number).await else {
+        return;
+    };
+    let mut known: Value = serde_json::from_str(&message(LID, LID, "before")).unwrap();
+    known["event"]["Info"]["SenderAlt"] = PHONE.into();
+    h.webhook(known.to_string()).await;
+
+    let (status, answer) = h.put(NIGHT, session(&[PHONE])).await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+    h.opens(&[OTHER_PHONE]).await;
+}
+
+#[tokio::test]
+async fn a_session_ends_after_the_seconds_asked_for() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let asked = json!({"groupId": GROUP, "participantIds": [PHONE], "seconds": 90});
+
+    let (status, answer) = h.put(NIGHT, asked).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    (h.advance)(SignedDuration::from_secs(89));
+    assert_eq!(h.writes_to(PHONE).await, StatusCode::OK);
+    (h.advance)(SignedDuration::from_secs(1));
+    assert_eq!(h.writes_to(PHONE).await, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_raw_poll_reaches_a_player_only_during_the_session() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let permission = RawPermission {
+        bot: permission().bot,
+        account: permission().account,
+        operations: [RawOperation("POST /chat/send/poll".to_owned())].into(),
+    };
+    h.store.set_raw_permission(&permission).await.unwrap();
+    h.state.reload().await.unwrap();
+    let polls = async || {
+        let body = json!({"group": PHONE, "header": "Who?", "options": ["Ana", "Bia"]});
+        let path = "/v1/accounts/main/raw/chat/send/poll";
+        h.call(Method::POST, path, TOKEN, body.to_string()).await.0
+    };
+    assert_eq!(polls().await, StatusCode::FORBIDDEN);
+
+    h.opens(&[PHONE]).await;
+
+    assert_eq!(polls().await, StatusCode::OK);
+    h.closes().await;
+    assert_eq!(polls().await, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_disabled_bot_gets_nothing_from_its_session() {
+    let Some(mut h) = Harness::start().await else {
+        return;
+    };
+    h.bot.release();
+    h.opens(&[PHONE]).await;
+    let enable = async |enabled| {
+        let bot = alpha(h.bot.url.clone(), enabled);
+        h.store.upsert_bot(&bot).await.unwrap();
+        h.state.reload().await.unwrap();
+    };
+
+    enable(false).await;
+    h.whatsapp_brings(PHONE, PHONE, "while disabled").await;
+    assert_eq!(h.writes_to(PHONE).await, StatusCode::UNAUTHORIZED);
+    enable(true).await;
+    h.whatsapp_brings(PHONE, PHONE, "enabled again").await;
+
+    assert_eq!(h.delivered_text().await, "enabled again");
+}
+
+#[tokio::test]
+async fn a_name_in_use_and_a_session_too_many_are_refused() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let other_group = DirectPermission {
+        group: ChatId(OTHER_GROUP.to_owned()),
+        ..permission()
+    };
+    h.store.set_direct_permission(&other_group).await.unwrap();
+    h.state.reload().await.unwrap();
+    h.opens(&[PHONE]).await;
+    let elsewhere = json!({"groupId": OTHER_GROUP, "participantIds": [PHONE]});
+
+    let (status, answer) = h.put(NIGHT, elsewhere).await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer["message"], "the open session is for another group");
+    for n in 1..OPEN_SESSIONS_LIMIT {
+        let path = format!("/v1/accounts/main/direct-sessions/{n}");
+        let (status, answer) = h.put(&path, session(&[PHONE])).await;
+        assert_eq!(status, StatusCode::OK, "{n}: {answer}");
+    }
+    let one_more = "/v1/accounts/main/direct-sessions/one-more";
+    let (status, answer) = h.put(one_more, session(&[PHONE])).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer["message"], "the bot has too many open sessions");
+}
+
+#[tokio::test]
+async fn a_body_over_64_kib_is_413() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let body = format!("{}{}", session(&[PHONE]), " ".repeat(64 * 1024));
+
+    let (status, answer) = h.call(Method::PUT, NIGHT, TOKEN, body).await;
+
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{answer}");
+}
+
+#[tokio::test]
+async fn a_failing_database_asks_the_bot_to_call_again() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let database = database(&h).await;
+    let rename = "ALTER TABLE direct_sessions RENAME TO gone";
+    database.batch_execute(rename).await.unwrap();
+
+    for method in [Method::PUT, Method::DELETE] {
+        let body = session(&[PHONE]).to_string();
+        let (status, answer) = h.call(method, NIGHT, TOKEN, body).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(answer["code"], "COMMAND_ERROR_CODE_UNAVAILABLE");
+    }
+    let back = "ALTER TABLE gone RENAME TO direct_sessions";
+    database.batch_execute(back).await.unwrap();
+    h.opens(&[PHONE]).await;
+}
+
+#[tokio::test]
+async fn a_session_is_applied_even_when_the_bot_hangs_up() {
+    let Some(h) = Harness::start().await else {
+        return;
+    };
+    let database = database(&h).await;
+    let lock = "BEGIN; LOCK TABLE direct_sessions IN ACCESS EXCLUSIVE MODE";
+    database.batch_execute(lock).await.unwrap();
+    let waiting = "SELECT EXISTS (SELECT FROM pg_locks
+                   WHERE NOT granted AND relation = 'direct_sessions'::regclass)";
+    let blocked = async {
+        while !database
+            .query_one(waiting, &[])
+            .await
+            .unwrap()
+            .get::<_, bool>(0)
+        {}
+    };
+
+    tokio::select! {
+        answer = h.put(NIGHT, session(&[PHONE])) => panic!("answered: {answer:?}"),
+        () = blocked => {}
+    }
+    database.batch_execute("COMMIT").await.unwrap();
+
+    let applied = async { while h.writes_to(PHONE).await != StatusCode::OK {} };
+    timeout(BOUND, applied)
+        .await
+        .expect("timed out: the session applied");
 }
 
 #[tokio::test]

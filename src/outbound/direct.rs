@@ -9,7 +9,7 @@ use tokio::task::spawn;
 
 use crate::app::AppState;
 use crate::contract::v1::{self, open_direct_session};
-use crate::identity::LidPhone;
+use crate::identity::{LidMap, LidPhone};
 use crate::model::{AccountId, BotId, ChatId, ChatKind};
 use crate::provider::{Member, Provider};
 use crate::store::StoreError;
@@ -90,6 +90,7 @@ async fn close_session(
     state: &AppState,
 ) -> Result<(), Refusal> {
     caller.check_on_arrival(account, None)?;
+    check_name(&name).map_err(Refusal::Invalid)?;
     let account = account.clone();
     finish(state, async move |state| {
         let store = state.store();
@@ -133,16 +134,21 @@ async fn saved<T>(state: &AppState, written: Result<T, StoreError>) -> Result<T,
     Ok(value)
 }
 
+fn check_name(name: &str) -> Result<(), &'static str> {
+    let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"_-".contains(&byte);
+    if name.is_empty() || name.len() > NAME_LIMIT || !name.bytes().all(allowed) {
+        return Err("the session name must have 1 to 64 letters, digits, _ or -");
+    }
+    Ok(())
+}
+
 fn wish(
     bot: &BotId,
     account: &AccountId,
     name: String,
     body: &Bytes,
 ) -> Result<SessionRequest, &'static str> {
-    let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"_-".contains(&byte);
-    if name.is_empty() || name.len() > NAME_LIMIT || !name.bytes().all(allowed) {
-        return Err("the session name must have 1 to 64 letters, digits, _ or -");
-    }
+    check_name(&name)?;
     let asked: v1::OpenDirectSession =
         serde_json::from_slice(body).map_err(|_| "the body does not open a session")?;
     let group = validate::canonical(&asked.group_id)?;
@@ -194,11 +200,8 @@ async fn require_members(
         .await
         .map_err(Refusal::Provider)?;
     let found: Option<Vec<&Member>> = state.identities().view(&account.id, |lids| {
-        let member_of = |person: &ChatId| {
-            members
-                .iter()
-                .find(|member| goes_by(member, person) || lids.same_person(&member.id, person))
-        };
+        let member_of =
+            |person: &ChatId| members.iter().find(|member| goes_by(member, person, lids));
         wish.people.iter().map(member_of).collect()
     });
     let players = found.ok_or(Refusal::Invalid("a participant is not in the group"))?;
@@ -208,9 +211,11 @@ async fn require_members(
     Ok(())
 }
 
-fn goes_by(member: &Member, person: &ChatId) -> bool {
-    let paired = |LidPhone { lid, phone }: &LidPhone| lid == person || phone == person;
-    member.id == *person || member.pair.as_ref().is_some_and(paired)
+fn goes_by(member: &Member, person: &ChatId, lids: &LidMap) -> bool {
+    match &member.pair {
+        Some(LidPhone { lid, phone }) => member.id == *person || lid == person || phone == person,
+        None => lids.same_person(&member.id, person),
+    }
 }
 
 fn log_call(action: &str, bot: &BotId, account: &AccountId, refusal: Option<&Refusal>) {
