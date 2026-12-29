@@ -32,7 +32,7 @@ use zaporteiro::journal::Journal;
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind,
 };
-use zaporteiro::provider::wuzapi::Limits;
+use zaporteiro::provider::Limits;
 use zaporteiro::provider::{Provider, ProviderError, Providers};
 use zaporteiro::rules::{ChatMatcher, Conditions, SendGrant};
 use zaporteiro::secret::Secret;

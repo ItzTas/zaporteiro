@@ -30,7 +30,7 @@ use tokio::time::{Instant, timeout};
 use tower::ServiceExt;
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{Account, AccountId};
-use zaporteiro::provider::wuzapi::Limits;
+use zaporteiro::provider::Limits;
 use zaporteiro::rules::ChatMatcher;
 
 use fixtures::{

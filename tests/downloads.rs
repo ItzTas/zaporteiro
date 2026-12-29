@@ -27,7 +27,7 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, sleep, timeout};
 use zaporteiro::app::{ConnectionLimits, DownloadSettings, serve};
 use zaporteiro::model::{AccountId, BotId};
-use zaporteiro::provider::wuzapi::Limits;
+use zaporteiro::provider::Limits;
 use zaporteiro::rules::{RawOperation, RawPermission};
 
 use harness::{Answer, BOUND, Harness, LIMITS};

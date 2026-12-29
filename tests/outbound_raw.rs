@@ -25,7 +25,7 @@ use tokio::time::timeout;
 use tower::ServiceExt;
 use zaporteiro::identity::LidPhone;
 use zaporteiro::model::{AccountId, BotId};
-use zaporteiro::provider::wuzapi::Limits;
+use zaporteiro::provider::Limits;
 use zaporteiro::rules::{ChatMatcher, RawOperation, RawPermission};
 
 use fixtures::{

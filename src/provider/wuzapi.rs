@@ -21,8 +21,8 @@ use crate::envelope::Envelope;
 use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ProviderKind};
 use crate::provider::{
-    Capabilities, Connection, ExecuteError, ListedRawOperation, Member, Provider, ProviderError,
-    RawAnswer, WebhookError,
+    Capabilities, Connection, ExecuteError, Limits, ListedRawOperation, Member, Provider,
+    ProviderError, RawAnswer, WebhookError,
 };
 
 pub use self::raw::RawCall;
@@ -31,23 +31,6 @@ const SIGNATURE_HEADER: &str = "x-hmac-signature";
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 const MEDIA_LIMIT: u64 = 48 * 1024 * 1024;
 const MEDIA_TOO_LARGE: &str = "the media is larger than the 48 MiB limit";
-
-#[derive(Clone, Copy)]
-pub struct Limits {
-    pub command: Duration,
-    pub slow: Duration,
-    pub answer_bytes: usize,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Self {
-            command: Duration::from_secs(10),
-            slow: Duration::from_secs(30),
-            answer_bytes: 65 * 1024 * 1024,
-        }
-    }
-}
 
 pub struct WuzApi {
     client: Client,

@@ -511,8 +511,9 @@ mod tests {
     use super::*;
     use crate::crypto;
     use crate::model::{Account, AccountId, ProviderKind};
+    use crate::provider::Limits;
     use crate::provider::Provider;
-    use crate::provider::wuzapi::{Limits, WuzApi};
+    use crate::provider::wuzapi::WuzApi;
     use crate::secret::Secret;
 
     async fn kinds_of_the_fixtures() -> BTreeSet<EventKind> {

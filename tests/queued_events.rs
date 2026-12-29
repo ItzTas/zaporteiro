@@ -22,8 +22,8 @@ use zaporteiro::journal::Journal;
 use zaporteiro::model::{
     Account, AccountId, Bot, BotId, ChatId, DeliveryTarget, Format, ProviderKind, RouteId,
 };
+use zaporteiro::provider::Limits;
 use zaporteiro::provider::Providers;
-use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::rules::{ChatMatcher, Conditions, Route};
 use zaporteiro::secret::Secret;
 use zaporteiro::store::{DeliveryLogRow, DeliveryStatus, NewRoute, Store};

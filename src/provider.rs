@@ -2,6 +2,7 @@ pub mod wuzapi;
 
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
@@ -14,7 +15,7 @@ use crate::identity::LidPhone;
 use crate::model::{Account, ChatId, ProviderKind};
 use crate::rules::RawOperation;
 
-use self::wuzapi::{Limits, WuzApi};
+use self::wuzapi::WuzApi;
 
 pub use self::wuzapi::RawCall;
 
@@ -50,6 +51,23 @@ pub enum ExecuteError {
     Invalid(&'static str),
     #[error(transparent)]
     Call(#[from] ProviderError),
+}
+
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub command: Duration,
+    pub slow: Duration,
+    pub answer_bytes: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            command: Duration::from_secs(10),
+            slow: Duration::from_secs(30),
+            answer_bytes: 65 * 1024 * 1024,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -404,8 +422,6 @@ impl Providers {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
 
     const LIMITS: Limits = Limits {

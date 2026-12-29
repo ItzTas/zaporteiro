@@ -254,8 +254,7 @@ mod tests {
 
     use super::*;
     use crate::model::ProviderKind;
-    use crate::provider::AnyProvider;
-    use crate::provider::wuzapi::Limits;
+    use crate::provider::{AnyProvider, Limits};
     use crate::rules::{ChatMatcher, RuleSet, SendGrant};
     use crate::secret::Secret;
 

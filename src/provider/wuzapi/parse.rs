@@ -755,8 +755,8 @@ mod tests {
 
     use super::*;
     use crate::crypto;
-    use crate::provider::Provider;
-    use crate::provider::wuzapi::{Limits, WuzApi};
+    use crate::provider::wuzapi::WuzApi;
+    use crate::provider::{Limits, Provider};
     use crate::secret::Secret;
 
     const SECRET: &str = "fixture-secret";

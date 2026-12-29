@@ -12,8 +12,8 @@ use zaporteiro::delivery::Deliveries;
 use zaporteiro::delivery::http::HttpDelivery;
 use zaporteiro::delivery::queue::{Dispatcher, QueueSettings};
 use zaporteiro::journal::Journal;
+use zaporteiro::provider::Limits;
 use zaporteiro::provider::Providers;
-use zaporteiro::provider::wuzapi::Limits;
 use zaporteiro::secret::Secret;
 use zaporteiro::timestamp::system_clock;
 
