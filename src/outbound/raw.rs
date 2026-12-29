@@ -62,10 +62,10 @@ async fn forward(
     };
     let snapshot = state.snapshot();
     let account = caller.check(&snapshot, account, Some(&operation))?;
-    let (rules, bot) = (snapshot.rules(), caller.bot());
+    let (bot, now) = (caller.bot(), state.now());
     let granted = match &target {
         RawTarget::Chat(chat) => state.identities().view(&account.id, |lids| {
-            rules.may_send(bot, &account.id, chat, lids)
+            snapshot.may_send(bot, &account.id, chat, lids, now)
         }),
         RawTarget::NoChat => true,
     };
@@ -81,7 +81,7 @@ async fn forward(
         .map_err(Refusal::Provider)?;
     let answer = call.restrict(answer, |groups| {
         state.identities().view(&account.id, |lids| {
-            groups.retain(|(chat, _)| rules.may_send(bot, &account.id, chat, lids));
+            groups.retain(|(chat, _)| snapshot.may_send(bot, &account.id, chat, lids, now));
         });
     });
     Ok((answer.map_err(Refusal::Provider)?, slot))

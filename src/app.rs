@@ -22,15 +22,17 @@ use crate::crypto::SecretBox;
 use crate::delivery::Deliveries;
 use crate::delivery::http::HttpDelivery;
 use crate::delivery::queue::{Audience, Dispatcher, QueueSettings};
-use crate::identity::{Directory, LidPhone, look_up_lids};
+use crate::direct::DirectAccess;
+use crate::envelope::Envelope;
+use crate::identity::{Directory, LidMap, LidPhone, look_up_lids};
 use crate::inbound::{self, ConflictLimiter};
 use crate::journal::Journal;
-use crate::model::{Account, AccountId, Bot, BotId};
+use crate::model::{Account, AccountId, Bot, BotId, ChatId};
 use crate::outbound;
 use crate::outbound::downloads::Downloads;
 use crate::provider::Providers;
 use crate::provider::wuzapi::Limits;
-use crate::rules::RuleSet;
+use crate::rules::{RuleSet, Targets};
 use crate::secret::Secret;
 use crate::store::{Routing, Store, StoreError, StoreLimits};
 use crate::timestamp::{Clock, system_clock};
@@ -74,6 +76,7 @@ pub(crate) struct Snapshot {
     accounts: HashMap<AccountId, Account>,
     bots: HashMap<BotId, Bot>,
     rules: RuleSet,
+    direct: DirectAccess,
 }
 
 impl Snapshot {
@@ -82,6 +85,15 @@ impl Snapshot {
             accounts: HashMap::new(),
             bots: HashMap::new(),
             rules: RuleSet::new(Vec::new(), Vec::new(), Vec::new(), &[]),
+            direct: DirectAccess::default(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of_rules(rules: RuleSet) -> Self {
+        Self {
+            rules,
+            ..Self::empty()
         }
     }
 
@@ -108,13 +120,33 @@ impl Snapshot {
     pub(crate) fn rules(&self) -> &RuleSet {
         &self.rules
     }
+
+    pub(crate) fn targets(&self, envelope: &Envelope, lids: &LidMap, now: Timestamp) -> Targets {
+        let mut targets = self.rules.targets(envelope, lids);
+        for bot in self.direct.receivers(envelope, lids, now) {
+            self.rules.aim(&mut targets, bot, envelope);
+        }
+        targets
+    }
+
+    pub(crate) fn may_send(
+        &self,
+        bot: &BotId,
+        account: &AccountId,
+        chat: &ChatId,
+        lids: &LidMap,
+        now: Timestamp,
+    ) -> bool {
+        self.rules.may_send(bot, account, chat, lids)
+            || self.direct.may_send(bot, account, chat, lids, now)
+    }
 }
 
-fn audience(snapshot: Arc<Snapshot>, identities: Arc<Directory>) -> Audience {
+fn audience(snapshot: Arc<Snapshot>, identities: Arc<Directory>, clock: Clock) -> Audience {
     Arc::new(move |envelope, bot| {
         snapshot.enabled_account(&envelope.account).is_some()
             && identities.view(&envelope.account, |lids| {
-                snapshot.rules().targets(envelope, lids).bots.contains(bot)
+                snapshot.targets(envelope, lids, clock()).bots.contains(bot)
             })
     })
 }
@@ -204,6 +236,7 @@ impl AppState {
             accounts,
             bots,
             rules,
+            direct,
             pairs,
         } = store.load_routing().await?;
         let accounts: HashMap<AccountId, Account> = accounts
@@ -217,8 +250,13 @@ impl AppState {
                 .map(|bot| (bot.id.clone(), bot.clone()))
                 .collect(),
             rules,
+            direct,
         });
-        let audience = audience(snapshot.clone(), self.0.identities.clone());
+        let audience = audience(
+            snapshot.clone(),
+            self.0.identities.clone(),
+            self.0.clock.clone(),
+        );
         self.0.dispatcher.sync_bots(&bots, audience);
         self.0
             .identities
@@ -357,7 +395,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         clock.clone(),
         QueueSettings::default(),
     );
-    tokio::spawn(trim_activity_hourly(
+    tokio::spawn(trim_hourly(
         store.clone(),
         clock.clone(),
         config.delivery_log_retention,
@@ -422,10 +460,13 @@ pub async fn serve(
     }
 }
 
-async fn trim_activity_hourly(store: Arc<Store>, clock: Clock, retention: SignedDuration) {
+async fn trim_hourly(store: Arc<Store>, clock: Clock, retention: SignedDuration) {
     let mut ticks = tokio::time::interval(LOG_TRIM_INTERVAL);
     loop {
         ticks.tick().await;
+        if let Err(error) = store.trim_direct_sessions(clock()).await {
+            tracing::warn!(%error, "could not delete the direct sessions that ended");
+        }
         let Ok(cutoff) = clock().checked_sub(retention) else {
             tracing::warn!("old activity not trimmed: the cutoff is out of range");
             continue;

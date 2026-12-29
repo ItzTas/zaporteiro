@@ -10,6 +10,7 @@ use serde_json::Value;
 use tokio_postgres::{GenericClient, IsolationLevel, Row};
 
 use crate::crypto::{CryptoError, SecretBox};
+use crate::direct::DirectAccess;
 use crate::envelope::EventKind;
 use crate::identity::LidPhone;
 use crate::model::{
@@ -25,14 +26,14 @@ use crate::secret::Secret;
 use self::connections::Connections;
 
 mod connections;
+pub mod direct;
 
 const MIGRATIONS: &[(i32, &str)] = &[(1, include_str!("../sql/schema/00001_init.sql"))];
 
 const MIGRATION_LOCK: &str = "SELECT pg_advisory_xact_lock(7203394012);
 CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)";
 
-const ROUTING_LOCK: &str =
-    "LOCK TABLE accounts, bots, routes, route_bots, send_grants, raw_permissions IN SHARE MODE";
+const ROUTING_LOCK: &str = "LOCK TABLE accounts, bots, routes, route_bots, send_grants, raw_permissions, direct_permissions, direct_sessions IN SHARE MODE";
 
 const BOT_SELECT: &str =
     "SELECT id, name, delivery_url, format, token_hash, signing_secret, enabled FROM bots";
@@ -133,6 +134,7 @@ pub struct Routing {
     pub accounts: Vec<Account>,
     pub bots: Vec<Bot>,
     pub rules: RuleSet,
+    pub direct: DirectAccess,
     pub pairs: Vec<(AccountId, LidPhone)>,
 }
 
@@ -528,15 +530,17 @@ impl Store {
                     read_routes(&*tx),
                     read_grants(&*tx),
                     read_raw_permissions(&*tx),
+                    direct::read_direct_access(&*tx),
                     read_lid_phones(&*tx)
                 );
                 tx.commit().await?;
-                let (accounts, bots, routes, grants, raw_permissions, pairs) = reads?;
+                let (accounts, bots, routes, grants, raw_permissions, direct, pairs) = reads?;
                 let rules = RuleSet::new(routes, grants, raw_permissions, &bots);
                 Ok(Routing {
                     accounts,
                     bots,
                     rules,
+                    direct,
                     pairs,
                 })
             })

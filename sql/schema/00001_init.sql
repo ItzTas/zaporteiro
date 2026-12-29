@@ -50,6 +50,26 @@ CREATE TABLE raw_permissions (
     PRIMARY KEY (bot, account, operation)
 );
 
+CREATE TABLE direct_permissions (
+    bot text NOT NULL REFERENCES bots (id) ON DELETE CASCADE,
+    account text NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    group_id text NOT NULL,
+    minutes integer NOT NULL CHECK (minutes BETWEEN 1 AND 1440),
+    PRIMARY KEY (bot, account, group_id)
+);
+
+CREATE TABLE direct_sessions (
+    bot text NOT NULL,
+    account text NOT NULL,
+    name text NOT NULL,
+    group_id text NOT NULL,
+    people text[] NOT NULL CHECK (cardinality(people) > 0),
+    opened_at timestamptz NOT NULL,
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (bot, account, name),
+    FOREIGN KEY (bot, account, group_id) REFERENCES direct_permissions ON DELETE CASCADE
+);
+
 CREATE TABLE lid_phones (
     account text NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     lid text NOT NULL,

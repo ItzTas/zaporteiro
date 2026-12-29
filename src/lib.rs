@@ -5,6 +5,7 @@ pub mod config;
 pub mod contract;
 pub mod crypto;
 pub mod delivery;
+pub mod direct;
 pub mod envelope;
 pub mod identity;
 mod inbound;

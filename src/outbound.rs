@@ -3,10 +3,11 @@ use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
+use jiff::Timestamp;
 use serde::Serialize;
 use tokio::sync::OwnedSemaphorePermit;
 
-use crate::app::AppState;
+use crate::app::{AppState, Snapshot};
 use crate::body_budget::BodyBudget;
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
@@ -14,7 +15,6 @@ use crate::contract::v1::{self, CommandErrorCode, MediaKind};
 use crate::identity::Directory;
 use crate::model::{Account, AccountId, BotId, ChatId};
 use crate::provider::{Capabilities, ExecuteError, Provider, ProviderError, Providers};
-use crate::rules::RuleSet;
 
 use self::caller::Caller;
 use self::validate::Access;
@@ -104,7 +104,8 @@ pub(crate) async fn command(
         let snapshot = state.snapshot();
         perform(
             state.providers(),
-            snapshot.rules(),
+            &snapshot,
+            state.now(),
             state.identities(),
             caller.bot(),
             caller.check(&snapshot, &account, None)?,
@@ -151,7 +152,8 @@ async fn read_command(
 
 async fn perform(
     providers: &Providers,
-    rules: &RuleSet,
+    snapshot: &Snapshot,
+    now: Timestamp,
     identities: &Directory,
     bot: &BotId,
     account: &Account,
@@ -163,8 +165,8 @@ async fn perform(
         return Err(Refusal::Unsupported);
     }
     let granted = identities.view(&account.id, |lids| match &access {
-        Access::Chat(chat) => rules.may_send(bot, &account.id, chat, lids),
-        Access::Account => rules.has_any_grant(bot, &account.id),
+        Access::Chat(chat) => snapshot.may_send(bot, &account.id, chat, lids, now),
+        Access::Account => snapshot.rules().has_any_grant(bot, &account.id),
     });
     if !granted {
         return Err(Refusal::NotGranted);
@@ -174,7 +176,8 @@ async fn perform(
         identities.view(&account.id, |lids| {
             list.groups.retain(|group| {
                 group.chat.as_ref().is_some_and(|chat| {
-                    rules.may_send(bot, &account.id, &ChatId(chat.id.clone()), lids)
+                    let chat = ChatId(chat.id.clone());
+                    snapshot.may_send(bot, &account.id, &chat, lids, now)
                 })
             });
         });
@@ -244,7 +247,7 @@ mod tests {
     use crate::model::ProviderKind;
     use crate::provider::AnyProvider;
     use crate::provider::wuzapi::Limits;
-    use crate::rules::{ChatMatcher, SendGrant};
+    use crate::rules::{ChatMatcher, RuleSet, SendGrant};
     use crate::secret::Secret;
 
     const GROUP: &str = "120363000000000000@g.us";
@@ -277,7 +280,7 @@ mod tests {
         }
     }
 
-    fn rules() -> RuleSet {
+    fn snapshot() -> Snapshot {
         let bot = crate::model::Bot {
             id: BotId("alpha".to_owned()),
             name: "alpha".to_owned(),
@@ -292,7 +295,7 @@ mod tests {
             account: account().id,
             matcher: ChatMatcher::AllGroups,
         };
-        RuleSet::new(Vec::new(), vec![grant], Vec::new(), &[bot])
+        Snapshot::of_rules(RuleSet::new(Vec::new(), vec![grant], Vec::new(), &[bot]))
     }
 
     #[tokio::test]
@@ -305,11 +308,13 @@ mod tests {
         });
         let identities = Directory::default();
         let ungranted = BotId("beta".to_owned());
-        let (rules, account) = (rules(), account());
+        let (snapshot, account) = (snapshot(), account());
+        let now = Timestamp::UNIX_EPOCH;
 
         let refused = perform(
             &providers,
-            &rules,
+            &snapshot,
+            now,
             &identities,
             &ungranted,
             &account,
@@ -338,13 +343,32 @@ mod tests {
         });
         let identities = Directory::default();
         let bot = BotId("alpha".to_owned());
-        let (rules, account) = (rules(), account());
+        let (snapshot, account) = (snapshot(), account());
+        let now = Timestamp::UNIX_EPOCH;
 
-        let refused = perform(&providers, &rules, &identities, &bot, &account, &update).await;
+        let refused = perform(
+            &providers,
+            &snapshot,
+            now,
+            &identities,
+            &bot,
+            &account,
+            &update,
+        )
+        .await;
 
         assert!(matches!(refused, Err(Refusal::Unsupported)));
         assert_eq!(provider.calls(), 0);
-        let supported = perform(&providers, &rules, &identities, &bot, &account, &text).await;
+        let supported = perform(
+            &providers,
+            &snapshot,
+            now,
+            &identities,
+            &bot,
+            &account,
+            &text,
+        )
+        .await;
         assert!(supported.is_ok());
         assert_eq!(provider.calls(), 1);
     }

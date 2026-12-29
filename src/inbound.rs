@@ -78,7 +78,7 @@ pub(crate) async fn webhook(
 
 fn route(state: &AppState, snapshot: &Snapshot, envelope: Arc<Envelope>) {
     let targets = state.identities().view(&envelope.account, |lids| {
-        snapshot.rules().targets(&envelope, lids)
+        snapshot.targets(&envelope, lids, envelope.received_at)
     });
     for bot_id in &targets.format_conflicts {
         warn_format_conflict(state, &envelope, bot_id);

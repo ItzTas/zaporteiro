@@ -316,16 +316,20 @@ impl RuleSet {
             })
             .flat_map(|route| &route.bots);
         for bot in reached {
-            let Some(format) = self.formats.get(bot) else {
-                continue;
-            };
-            let bucket = match format.accepts(env.provider) {
-                true => &mut targets.bots,
-                false => &mut targets.format_conflicts,
-            };
-            bucket.insert(bot.clone());
+            self.aim(&mut targets, bot, env);
         }
         targets
+    }
+
+    pub(crate) fn aim(&self, targets: &mut Targets, bot: &BotId, env: &Envelope) {
+        let Some(format) = self.formats.get(bot) else {
+            return;
+        };
+        let bucket = match format.accepts(env.provider) {
+            true => &mut targets.bots,
+            false => &mut targets.format_conflicts,
+        };
+        bucket.insert(bot.clone());
     }
 
     pub fn may_send(&self, bot: &BotId, account: &AccountId, chat: &ChatId, lids: &LidMap) -> bool {
