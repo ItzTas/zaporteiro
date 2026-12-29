@@ -20,6 +20,7 @@ use self::caller::Caller;
 use self::validate::Access;
 
 mod caller;
+pub(crate) mod direct;
 pub(crate) mod downloads;
 pub(crate) mod raw;
 mod validate;
@@ -40,6 +41,10 @@ pub(crate) enum Refusal {
     NotGranted,
     #[error("the bot may not call this operation")]
     NotPermitted,
+    #[error("the bot may not open private chats for this group")]
+    NoDirectPermission,
+    #[error("the change may not be saved: call again")]
+    Unavailable,
     #[error("the provider call failed: {0}")]
     Provider(ProviderError),
 }
@@ -57,9 +62,13 @@ impl Refusal {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 CommandErrorCode::UnsupportedByProvider,
             ),
-            Refusal::NotGranted | Refusal::NotPermitted => {
+            Refusal::NotGranted | Refusal::NotPermitted | Refusal::NoDirectPermission => {
                 (StatusCode::FORBIDDEN, CommandErrorCode::NotGranted)
             }
+            Refusal::Unavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                CommandErrorCode::Unavailable,
+            ),
             Refusal::Provider(_) => (StatusCode::BAD_GATEWAY, CommandErrorCode::ProviderError),
         }
     }

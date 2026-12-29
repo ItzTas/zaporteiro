@@ -4,9 +4,10 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const PACKAGE: &str = "zaporteiro.v1";
-const PROTO_FILES: [&str; 3] = [
+const PROTO_FILES: [&str; 4] = [
     "zaporteiro/v1/command.proto",
     "zaporteiro/v1/delivery.proto",
+    "zaporteiro/v1/direct_session.proto",
     "zaporteiro/v1/event.proto",
 ];
 const HEADER: &str = "#![allow(clippy::all)]\n";

@@ -13,11 +13,11 @@ use serde_json::{Map, Value, json};
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
 use crate::contract::v1::{self, MediaKind, ParticipantAction, PresenceState};
-use crate::identity::without_device;
+use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ChatKind, mime_essence};
 use crate::provider::wuzapi::media_ref::MediaRef;
 use crate::provider::wuzapi::{MEDIA_LIMIT, MEDIA_TOO_LARGE, WuzApi, endpoint};
-use crate::provider::{ExecuteError, ProviderError};
+use crate::provider::{ExecuteError, Member, ProviderError};
 use crate::timestamp::to_proto;
 
 #[derive(Deserialize)]
@@ -45,6 +45,8 @@ struct Participant {
     jid: String,
     #[serde(rename = "PhoneNumber", default)]
     phone_number: String,
+    #[serde(rename = "LID", default)]
+    lid: String,
     #[serde(rename = "IsAdmin", default)]
     is_admin: bool,
     #[serde(rename = "IsSuperAdmin", default)]
@@ -213,11 +215,24 @@ impl WuzApi {
         account: &Account,
         command: &v1::GetGroupInfo,
     ) -> Result<Outcome, ExecuteError> {
-        let mut url = endpoint(account, &["group", "info"])?;
-        url.query_pairs_mut()
-            .append_pair("groupJID", chat_id(&command.chat));
-        let group: Group = self.get(account, url).await?;
+        let group = self.group(account, chat_id(&command.chat)).await?;
         Ok(Outcome::GetGroupInfo(group.into()))
+    }
+
+    async fn group(&self, account: &Account, id: &str) -> Result<Group, ProviderError> {
+        let mut url = endpoint(account, &["group", "info"])?;
+        url.query_pairs_mut().append_pair("groupJID", id);
+        self.get(account, url).await
+    }
+
+    pub(super) async fn members_of(
+        &self,
+        account: &Account,
+        group: &ChatId,
+    ) -> Result<Vec<Member>, ProviderError> {
+        let group = self.group(account, &group.0).await?;
+        let participants = group.participants.into_iter().flatten();
+        Ok(participants.map(Member::from).collect())
     }
 
     async fn list_groups(&self, account: &Account) -> Result<Outcome, ExecuteError> {
@@ -315,6 +330,21 @@ impl WuzApi {
             mime_type: download.mimetype,
             data,
         }))
+    }
+}
+
+impl From<Participant> for Member {
+    fn from(participant: Participant) -> Self {
+        let Participant {
+            jid,
+            phone_number,
+            lid,
+            ..
+        } = participant;
+        Self {
+            id: ChatId(without_device(&jid)),
+            pair: LidPhone::new(&jid, &phone_number).or_else(|| LidPhone::new(&jid, &lid)),
+        }
     }
 }
 

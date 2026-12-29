@@ -97,6 +97,12 @@ pub struct RawAnswer {
     pub body: Bytes,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    pub id: ChatId,
+    pub pair: Option<LidPhone>,
+}
+
 pub trait Provider {
     fn kind(&self) -> ProviderKind;
 
@@ -121,6 +127,12 @@ pub trait Provider {
         account: &Account,
         numbers: &[String],
     ) -> impl Future<Output = Result<Vec<Option<ChatId>>, ProviderError>> + Send;
+
+    fn group_members(
+        &self,
+        account: &Account,
+        group: &ChatId,
+    ) -> impl Future<Output = Result<Vec<Member>, ProviderError>> + Send;
 
     fn connection(
         &self,
@@ -199,6 +211,14 @@ impl Provider for TestProvider {
         _account: &Account,
         _numbers: &[String],
     ) -> Result<Vec<Option<ChatId>>, ProviderError> {
+        Err(ProviderError::InvalidResponse)
+    }
+
+    async fn group_members(
+        &self,
+        _account: &Account,
+        _group: &ChatId,
+    ) -> Result<Vec<Member>, ProviderError> {
         Err(ProviderError::InvalidResponse)
     }
 
@@ -296,6 +316,18 @@ impl Provider for AnyProvider {
             AnyProvider::WuzApi(provider) => provider.find_people(account, numbers).await,
             #[cfg(test)]
             AnyProvider::Test(provider) => provider.find_people(account, numbers).await,
+        }
+    }
+
+    async fn group_members(
+        &self,
+        account: &Account,
+        group: &ChatId,
+    ) -> Result<Vec<Member>, ProviderError> {
+        match self {
+            AnyProvider::WuzApi(provider) => provider.group_members(account, group).await,
+            #[cfg(test)]
+            AnyProvider::Test(provider) => provider.group_members(account, group).await,
         }
     }
 

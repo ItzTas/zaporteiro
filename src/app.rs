@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use axum::Router;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::serve::ListenerExt;
 use jiff::{SignedDuration, Timestamp};
 use socket2::SockRef;
@@ -119,6 +119,10 @@ impl Snapshot {
 
     pub(crate) fn rules(&self) -> &RuleSet {
         &self.rules
+    }
+
+    pub(crate) fn direct(&self) -> &DirectAccess {
+        &self.direct
     }
 
     pub(crate) fn targets(&self, envelope: &Envelope, lids: &LidMap, now: Timestamp) -> Targets {
@@ -361,6 +365,10 @@ pub fn router(state: AppState, admin_password_hash: Secret) -> Router {
         .route("/healthz", get(healthz))
         .route("/webhooks/{account}", post(inbound::webhook))
         .route("/v1/accounts/{account}/commands", post(outbound::command))
+        .route(
+            "/v1/accounts/{account}/direct-sessions/{session}",
+            put(outbound::direct::open).delete(outbound::direct::close),
+        )
         .route(
             "/v1/accounts/{account}/raw/{*path}",
             get(outbound::raw::pass_through)

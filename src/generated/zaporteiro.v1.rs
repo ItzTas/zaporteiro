@@ -570,6 +570,7 @@ pub enum CommandErrorCode {
     Invalid = 4,
     UnknownAccount = 5,
     Unauthenticated = 6,
+    Unavailable = 7,
 }
 impl CommandErrorCode {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -585,6 +586,7 @@ impl CommandErrorCode {
             Self::Invalid => "COMMAND_ERROR_CODE_INVALID",
             Self::UnknownAccount => "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
             Self::Unauthenticated => "COMMAND_ERROR_CODE_UNAUTHENTICATED",
+            Self::Unavailable => "COMMAND_ERROR_CODE_UNAVAILABLE",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -599,6 +601,7 @@ impl CommandErrorCode {
             "COMMAND_ERROR_CODE_INVALID" => Some(Self::Invalid),
             "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT" => Some(Self::UnknownAccount),
             "COMMAND_ERROR_CODE_UNAUTHENTICATED" => Some(Self::Unauthenticated),
+            "COMMAND_ERROR_CODE_UNAVAILABLE" => Some(Self::Unavailable),
             _ => None,
         }
     }
@@ -652,6 +655,23 @@ pub struct Delivery {
     pub received_at: ::core::option::Option<::pbjson_types::Timestamp>,
     #[prost(message, optional, tag = "6")]
     pub event: ::core::option::Option<Event>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct OpenDirectSession {
+    #[prost(string, tag = "1")]
+    pub group_id: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag = "2")]
+    pub participant_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(uint32, tag = "3")]
+    pub seconds: u32,
+}
+/// Nested message and enum types in `OpenDirectSession`.
+pub mod open_direct_session {
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+    pub struct Result {
+        #[prost(message, optional, tag = "1")]
+        pub expires_at: ::core::option::Option<::pbjson_types::Timestamp>,
+    }
 }
 impl serde::Serialize for AccountEvent {
     #[allow(deprecated)]
@@ -1381,6 +1401,7 @@ impl serde::Serialize for CommandErrorCode {
             Self::Invalid => "COMMAND_ERROR_CODE_INVALID",
             Self::UnknownAccount => "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
             Self::Unauthenticated => "COMMAND_ERROR_CODE_UNAUTHENTICATED",
+            Self::Unavailable => "COMMAND_ERROR_CODE_UNAVAILABLE",
         };
         serializer.serialize_str(variant)
     }
@@ -1399,6 +1420,7 @@ impl<'de> serde::Deserialize<'de> for CommandErrorCode {
             "COMMAND_ERROR_CODE_INVALID",
             "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
             "COMMAND_ERROR_CODE_UNAUTHENTICATED",
+            "COMMAND_ERROR_CODE_UNAVAILABLE",
         ];
 
         struct GeneratedVisitor;
@@ -1446,6 +1468,7 @@ impl<'de> serde::Deserialize<'de> for CommandErrorCode {
                     "COMMAND_ERROR_CODE_INVALID" => Ok(CommandErrorCode::Invalid),
                     "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT" => Ok(CommandErrorCode::UnknownAccount),
                     "COMMAND_ERROR_CODE_UNAUTHENTICATED" => Ok(CommandErrorCode::Unauthenticated),
+                    "COMMAND_ERROR_CODE_UNAVAILABLE" => Ok(CommandErrorCode::Unavailable),
                     _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
                 }
             }
@@ -3937,6 +3960,227 @@ impl<'de> serde::Deserialize<'de> for MessageEdit {
             }
         }
         deserializer.deserialize_struct("zaporteiro.v1.MessageEdit", FIELDS, GeneratedVisitor)
+    }
+}
+impl serde::Serialize for OpenDirectSession {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0;
+        if !self.group_id.is_empty() {
+            len += 1;
+        }
+        if !self.participant_ids.is_empty() {
+            len += 1;
+        }
+        if self.seconds != 0 {
+            len += 1;
+        }
+        let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.OpenDirectSession", len)?;
+        if !self.group_id.is_empty() {
+            struct_ser.serialize_field("groupId", &self.group_id)?;
+        }
+        if !self.participant_ids.is_empty() {
+            struct_ser.serialize_field("participantIds", &self.participant_ids)?;
+        }
+        if self.seconds != 0 {
+            struct_ser.serialize_field("seconds", &self.seconds)?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for OpenDirectSession {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &[
+            "group_id",
+            "groupId",
+            "participant_ids",
+            "participantIds",
+            "seconds",
+        ];
+
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            GroupId,
+            ParticipantIds,
+            Seconds,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+
+                impl serde::de::Visitor<'_> for GeneratedVisitor {
+                    type Value = GeneratedField;
+
+                    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", &FIELDS)
+                    }
+
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(self, value: &str) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "groupId" | "group_id" => Ok(GeneratedField::GroupId),
+                            "participantIds" | "participant_ids" => Ok(GeneratedField::ParticipantIds),
+                            "seconds" => Ok(GeneratedField::Seconds),
+                            _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = OpenDirectSession;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("struct zaporteiro.v1.OpenDirectSession")
+            }
+
+            fn visit_map<V>(self, mut map_: V) -> std::result::Result<OpenDirectSession, V::Error>
+                where
+                    V: serde::de::MapAccess<'de>,
+            {
+                let mut group_id__ = None;
+                let mut participant_ids__ = None;
+                let mut seconds__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::GroupId => {
+                            if group_id__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("groupId"));
+                            }
+                            group_id__ = Some(map_.next_value()?);
+                        }
+                        GeneratedField::ParticipantIds => {
+                            if participant_ids__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("participantIds"));
+                            }
+                            participant_ids__ = Some(map_.next_value()?);
+                        }
+                        GeneratedField::Seconds => {
+                            if seconds__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("seconds"));
+                            }
+                            seconds__ = 
+                                Some(map_.next_value::<::pbjson::private::NumberDeserialize<_>>()?.0)
+                            ;
+                        }
+                    }
+                }
+                Ok(OpenDirectSession {
+                    group_id: group_id__.unwrap_or_default(),
+                    participant_ids: participant_ids__.unwrap_or_default(),
+                    seconds: seconds__.unwrap_or_default(),
+                })
+            }
+        }
+        deserializer.deserialize_struct("zaporteiro.v1.OpenDirectSession", FIELDS, GeneratedVisitor)
+    }
+}
+impl serde::Serialize for open_direct_session::Result {
+    #[allow(deprecated)]
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeStruct;
+        let mut len = 0;
+        if self.expires_at.is_some() {
+            len += 1;
+        }
+        let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.OpenDirectSession.Result", len)?;
+        if let Some(v) = self.expires_at.as_ref() {
+            struct_ser.serialize_field("expiresAt", v)?;
+        }
+        struct_ser.end()
+    }
+}
+impl<'de> serde::Deserialize<'de> for open_direct_session::Result {
+    #[allow(deprecated)]
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        const FIELDS: &[&str] = &[
+            "expires_at",
+            "expiresAt",
+        ];
+
+        #[allow(clippy::enum_variant_names)]
+        enum GeneratedField {
+            ExpiresAt,
+        }
+        impl<'de> serde::Deserialize<'de> for GeneratedField {
+            fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                struct GeneratedVisitor;
+
+                impl serde::de::Visitor<'_> for GeneratedVisitor {
+                    type Value = GeneratedField;
+
+                    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        write!(formatter, "expected one of: {:?}", &FIELDS)
+                    }
+
+                    #[allow(unused_variables)]
+                    fn visit_str<E>(self, value: &str) -> std::result::Result<GeneratedField, E>
+                    where
+                        E: serde::de::Error,
+                    {
+                        match value {
+                            "expiresAt" | "expires_at" => Ok(GeneratedField::ExpiresAt),
+                            _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(GeneratedVisitor)
+            }
+        }
+        struct GeneratedVisitor;
+        impl<'de> serde::de::Visitor<'de> for GeneratedVisitor {
+            type Value = open_direct_session::Result;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("struct zaporteiro.v1.OpenDirectSession.Result")
+            }
+
+            fn visit_map<V>(self, mut map_: V) -> std::result::Result<open_direct_session::Result, V::Error>
+                where
+                    V: serde::de::MapAccess<'de>,
+            {
+                let mut expires_at__ = None;
+                while let Some(k) = map_.next_key()? {
+                    match k {
+                        GeneratedField::ExpiresAt => {
+                            if expires_at__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("expiresAt"));
+                            }
+                            expires_at__ = map_.next_value()?;
+                        }
+                    }
+                }
+                Ok(open_direct_session::Result {
+                    expires_at: expires_at__,
+                })
+            }
+        }
+        deserializer.deserialize_struct("zaporteiro.v1.OpenDirectSession.Result", FIELDS, GeneratedVisitor)
     }
 }
 impl serde::Serialize for Other {

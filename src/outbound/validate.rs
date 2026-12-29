@@ -30,7 +30,7 @@ pub(super) fn access(command: &Kind) -> Checked<Access> {
     }
 }
 
-fn canonical(id: &str) -> Checked<ChatId> {
+pub(super) fn canonical(id: &str) -> Checked<ChatId> {
     let id = ChatId(id.to_owned());
     if !id.is_canonical() {
         return Err("a chat id is not complete and canonical");

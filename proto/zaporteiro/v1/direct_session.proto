@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package zaporteiro.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/ItzTas/zaporteiro/sdk-go/routerpb";
+
+message OpenDirectSession {
+  message Result {
+    google.protobuf.Timestamp expires_at = 1;
+  }
+
+  string group_id = 1;
+  repeated string participant_ids = 2;
+  uint32 seconds = 3;
+}

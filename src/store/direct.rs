@@ -107,6 +107,9 @@ impl Store {
             wanted,
         } = request;
         let people: Vec<&str> = people.iter().map(|person| person.0.as_str()).collect();
+        // Postgres keeps microseconds, and the answer must name the end that is stored.
+        let now = Timestamp::from_microsecond(now.as_microsecond())
+            .map_err(|_| StoreError::InvalidValue("timestamp"))?;
         let at = to_system_time(now)?;
         self.connections
             .call(async |client| {

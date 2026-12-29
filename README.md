@@ -8,13 +8,11 @@ by a password. It is one binary with one Postgres 18 database.
 What it does not do:
 
 - It denies by default. An event reaches a bot only when an enabled route matches it, and a bot
-  sends only where a grant allows it. There is no fallback bot.
+  sends only where a grant allows it, or in the private chats of an open
+  [direct session](#private-chats-for-a-limited-time). There is no fallback bot.
 - It runs as one instance. Queues, admin sessions and the loaded routes live in the process, so a
   second instance on the same database would not see changes made in the first.
 - It does not store events waiting for delivery. They are in memory, and a restart loses them.
-
-It has not yet received events from a live WhatsApp account, and the arm64 image has not yet run
-on a Raspberry Pi.
 
 Contents:
 
@@ -577,7 +575,7 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | Status | `code` | Meaning |
 |---|---|---|
 | 401 | `COMMAND_ERROR_CODE_UNAUTHENTICATED` | No token, an unknown token, or a disabled bot. |
-| 403 | `COMMAND_ERROR_CODE_NOT_GRANTED` | No grant for this, or a raw operation that is not checked. |
+| 403 | `COMMAND_ERROR_CODE_NOT_GRANTED` | No grant for this, a raw operation that is not checked, or a group without a direct permission. |
 | 404 | `COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT` | No such account, or it is disabled. |
 | 400 | `COMMAND_ERROR_CODE_INVALID` | The body could not be read. |
 | 408 | `COMMAND_ERROR_CODE_INVALID` | The body was still arriving after 30 s. |
@@ -585,6 +583,7 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 422 | `COMMAND_ERROR_CODE_INVALID` | The command is not valid. `message` says why. |
 | 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The provider lacks the capability. WuzAPI lacks none of them. |
 | 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 65 MiB. |
+| 503 | `COMMAND_ERROR_CODE_UNAVAILABLE` | The database failed while a direct session changed. Call again. |
 
 The router waits 10 s for WuzAPI. It waits 30 s for `listGroups`, `sendMedia`, `downloadMedia` and
 the raw operations that do the same, because WuzAPI's first group list after a start can take longer
@@ -639,6 +638,41 @@ The field must appear exactly once, spelled as here, with a complete id.
 
 The router accepts `GET`, `POST`, `PUT` and `DELETE` on this path. No operation in the table uses
 `PUT` or `DELETE`, so those answer 403.
+
+### Private chats for a limited time
+
+A bot that runs a game in a group may need the players' private chats, but only while the game
+runs. For that it opens a direct session. The account's owner first allows it for the group, with a
+time limit in minutes. The bot then names the players:
+
+```sh
+curl -sS -X PUT http://localhost:8080/v1/accounts/personal/direct-sessions/game-1 \
+  -H @<(printf 'Authorization: Bearer %s\n' "$BOT_TOKEN") \
+  -d '{"groupId": "120363000000000000@g.us", "participantIds": ["5500000000000@s.whatsapp.net"], "seconds": 3600}'
+```
+
+```json
+{"expiresAt":"2026-01-15T13:00:00+00:00"}
+```
+
+Until then, the messages those people write in private reach the bot, poll votes included, and the
+bot can send to them with commands and raw operations. No route or grant for the private chats is
+needed. Edits, deletions and what the account's owner writes to a player do not reach the bot. If
+the owner plays too, their chat with themself counts as their private chat.
+
+- The bot chooses the session's name: 1 to 64 letters, digits, `_` or `-`. It can have 32 sessions
+  open per account, each with up to 256 people.
+- Everyone named must be in the group at that moment, or the router refuses the whole call with 422.
+  Someone who leaves the group later stays in the session until it ends.
+- Without `seconds`, the session lasts as long as the limit allows. A longer wish is cut to the
+  limit, so read `expiresAt`.
+- The same call with the same name replaces the players and the end. The limit still counts from the
+  first call, and the group must be the same. A bot that restarted can repeat its call.
+- `DELETE` on the same path ends the session and answers 204, also when there was none.
+
+The end takes effect at once: the router drops a message that is still waiting for delivery. Open
+sessions are in the database, so a restart of the router keeps them. The owner can also end a
+session or take the permission back, so expect a 403 during a game.
 
 ## Go bots
 
@@ -963,9 +997,10 @@ Modules:
 | `src/inbound.rs` | The webhook |
 | `src/provider/` | What is specific to WuzAPI |
 | `src/rules.rs` | Route and grant matching |
+| `src/direct.rs` | Direct sessions |
 | `src/identity/` | LID and phone number pairs |
 | `src/delivery/` | Queues, retries, HTTP delivery |
-| `src/outbound/` | Commands and raw operations |
+| `src/outbound/` | Commands, raw operations and direct sessions |
 | `src/admin/`, `templates/`, `static/` | The admin page |
 | `src/store.rs`, `sql/schema/` | Database |
 | `crates/codegen/` | Rust code from `proto/` |

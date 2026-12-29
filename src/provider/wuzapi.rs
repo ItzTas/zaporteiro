@@ -21,8 +21,8 @@ use crate::envelope::Envelope;
 use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ProviderKind};
 use crate::provider::{
-    Capabilities, Connection, ExecuteError, ListedRawOperation, Provider, ProviderError, RawAnswer,
-    WebhookError,
+    Capabilities, Connection, ExecuteError, ListedRawOperation, Member, Provider, ProviderError,
+    RawAnswer, WebhookError,
 };
 
 pub use self::raw::RawCall;
@@ -234,6 +234,14 @@ impl Provider for WuzApi {
             .body(json!({ "Phone": phones }).to_string());
         let data: CheckedUsers = self.call(account, request, LOOKUP_TIMEOUT).await?;
         matched(numbers, &data.users)
+    }
+
+    async fn group_members(
+        &self,
+        account: &Account,
+        group: &ChatId,
+    ) -> Result<Vec<Member>, ProviderError> {
+        self.members_of(account, group).await
     }
 
     async fn connection(&self, account: &Account) -> Result<Connection, ProviderError> {
