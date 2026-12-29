@@ -7,10 +7,10 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
 use crate::model::ChatId;
-use crate::provider::{ListedRawOperation, ProviderError, RawAnswer, RawReach, RawTarget};
+use crate::provider::{
+    ListedRawOperation, MEDIA_LIMIT, MEDIA_TOO_LARGE, ProviderError, RawAnswer, RawReach, RawTarget,
+};
 use crate::rules::RawOperation;
-
-use super::{MEDIA_LIMIT, MEDIA_TOO_LARGE};
 
 const JID_PARAMETER: &str = "{jid}";
 const NOT_CANONICAL: &str = "a chat id is not complete and canonical";

@@ -1,4 +1,3 @@
-mod answer;
 mod commands;
 mod media_ref;
 mod parse;
@@ -9,7 +8,7 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, Method};
-use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
+use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -20,17 +19,15 @@ use crate::crypto;
 use crate::envelope::Envelope;
 use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ProviderKind};
+use crate::provider::http::{self, endpoint, transport_error};
 use crate::provider::{
-    Capabilities, Connection, ExecuteError, Limits, ListedRawOperation, Member, Provider,
-    ProviderError, RawAnswer, WebhookError,
+    Capabilities, Connection, ExecuteError, LOOKUP_TIMEOUT, Limits, ListedRawOperation, Member,
+    Provider, ProviderError, RawAnswer, WebhookError,
 };
 
 pub use self::raw::RawCall;
 
 const SIGNATURE_HEADER: &str = "x-hmac-signature";
-const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
-const MEDIA_LIMIT: u64 = 48 * 1024 * 1024;
-const MEDIA_TOO_LARGE: &str = "the media is larger than the 48 MiB limit";
 
 pub struct WuzApi {
     client: Client,
@@ -84,7 +81,7 @@ impl WuzApi {
         if !status.is_success() {
             return Err(ProviderError::Status(status.as_u16()));
         }
-        let body = answer::read(response, self.limits.answer_bytes).await?;
+        let body = http::read(response, self.limits.answer_bytes).await?;
         serde_json::from_slice::<Answer<T>>(&body)
             .map(|answer| answer.data)
             .map_err(|_| ProviderError::InvalidResponse)
@@ -130,23 +127,6 @@ fn person(number: &str, users: &[CheckedUser]) -> Result<Option<ChatId>, Provide
 
 fn digits(text: &str) -> String {
     text.chars().filter(char::is_ascii_digit).collect()
-}
-
-fn endpoint(account: &Account, path: &[&str]) -> Result<Url, ProviderError> {
-    let mut url = account.base_url.clone();
-    url.path_segments_mut()
-        .map_err(|()| ProviderError::InvalidBaseUrl)?
-        .pop_if_empty()
-        .extend(path);
-    Ok(url)
-}
-
-fn transport_error(error: reqwest::Error) -> ProviderError {
-    match (error.is_timeout(), error.is_connect()) {
-        (true, _) => ProviderError::Timeout,
-        (_, true) => ProviderError::Connect,
-        _ => ProviderError::Network,
-    }
 }
 
 impl Provider for WuzApi {
@@ -269,7 +249,7 @@ impl Provider for WuzApi {
         let response = self.send(account, request, timeout).await?;
         let status = response.status();
         let content_type = response.headers().get(CONTENT_TYPE).cloned();
-        let body = answer::read(response, self.limits.answer_bytes).await?;
+        let body = http::read(response, self.limits.answer_bytes).await?;
         Ok(RawAnswer {
             status,
             content_type,

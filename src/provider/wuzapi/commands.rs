@@ -15,9 +15,13 @@ use crate::contract::v1::command_result::Outcome;
 use crate::contract::v1::{self, MediaKind, ParticipantAction, PresenceState};
 use crate::identity::{LidPhone, without_device};
 use crate::model::{Account, ChatId, ChatKind, mime_essence};
+use crate::provider::http::endpoint;
+use crate::provider::wuzapi::WuzApi;
 use crate::provider::wuzapi::media_ref::{MediaRef, download_route};
-use crate::provider::wuzapi::{MEDIA_LIMIT, MEDIA_TOO_LARGE, WuzApi, endpoint};
-use crate::provider::{ExecuteError, Member, ProviderError};
+use crate::provider::{
+    ExecuteError, MEDIA_LIMIT, MEDIA_TOO_LARGE, Member, ProviderError, chat_id, group_result,
+    sender,
+};
 use crate::timestamp::to_proto;
 
 #[derive(Deserialize)]
@@ -453,33 +457,8 @@ impl From<Group> for v1::get_group_info::Result {
                 (without_device(id), admin)
             })
             .collect();
-        let admin_ids = participants
-            .iter()
-            .filter(|(_, admin)| *admin)
-            .map(|(id, _)| id.clone())
-            .collect();
-        Self {
-            chat: Some(v1::Chat {
-                id: group.jid,
-                kind: v1::ChatKind::Group as i32,
-            }),
-            subject: group.name,
-            description: group.topic,
-            participants: participants.into_iter().map(|(id, _)| sender(id)).collect(),
-            admin_ids,
-        }
+        group_result(group.jid, group.name, group.topic, participants)
     }
-}
-
-fn sender(id: String) -> v1::Sender {
-    v1::Sender {
-        id,
-        push_name: String::new(),
-    }
-}
-
-fn chat_id(chat: &Option<v1::Chat>) -> &str {
-    chat.as_ref().map_or("", |chat| &chat.id)
 }
 
 fn names_author(chat: &str, from_me: bool) -> bool {

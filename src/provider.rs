@@ -1,3 +1,4 @@
+mod http;
 mod whatsmeow;
 pub mod wuzapi;
 
@@ -9,6 +10,7 @@ use axum::body::Bytes;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use reqwest::Client;
 
+use crate::contract::v1;
 use crate::contract::v1::command::Kind;
 use crate::contract::v1::command_result::Outcome;
 use crate::envelope::Envelope;
@@ -19,6 +21,10 @@ use crate::rules::RawOperation;
 use self::wuzapi::WuzApi;
 
 pub use self::wuzapi::RawCall;
+
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+const MEDIA_LIMIT: u64 = 48 * 1024 * 1024;
+const MEDIA_TOO_LARGE: &str = "the media is larger than the 48 MiB limit";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum WebhookError {
@@ -121,6 +127,40 @@ pub struct RawAnswer {
 pub struct Member {
     pub id: ChatId,
     pub pair: Option<LidPhone>,
+}
+
+fn chat_id(chat: &Option<v1::Chat>) -> &str {
+    chat.as_ref().map_or("", |chat| &chat.id)
+}
+
+fn sender(id: String) -> v1::Sender {
+    v1::Sender {
+        id,
+        push_name: String::new(),
+    }
+}
+
+fn group_result(
+    id: String,
+    subject: String,
+    description: String,
+    participants: Vec<(String, bool)>,
+) -> v1::get_group_info::Result {
+    let admin_ids = participants
+        .iter()
+        .filter(|(_, admin)| *admin)
+        .map(|(id, _)| id.clone())
+        .collect();
+    v1::get_group_info::Result {
+        chat: Some(v1::Chat {
+            id,
+            kind: v1::ChatKind::Group as i32,
+        }),
+        subject,
+        description,
+        participants: participants.into_iter().map(|(id, _)| sender(id)).collect(),
+        admin_ids,
+    }
 }
 
 pub trait Provider {

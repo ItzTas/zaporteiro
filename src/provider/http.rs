@@ -1,9 +1,25 @@
 use axum::body::Bytes;
-use reqwest::Response;
+use reqwest::{Response, Url};
 
+use crate::model::Account;
 use crate::provider::ProviderError;
 
-use super::transport_error;
+pub(super) fn endpoint(account: &Account, path: &[&str]) -> Result<Url, ProviderError> {
+    let mut url = account.base_url.clone();
+    url.path_segments_mut()
+        .map_err(|()| ProviderError::InvalidBaseUrl)?
+        .pop_if_empty()
+        .extend(path);
+    Ok(url)
+}
+
+pub(super) fn transport_error(error: reqwest::Error) -> ProviderError {
+    match (error.is_timeout(), error.is_connect()) {
+        (true, _) => ProviderError::Timeout,
+        (_, true) => ProviderError::Connect,
+        _ => ProviderError::Network,
+    }
+}
 
 pub(super) async fn read(mut response: Response, limit: usize) -> Result<Bytes, ProviderError> {
     let declared = match response.content_length() {

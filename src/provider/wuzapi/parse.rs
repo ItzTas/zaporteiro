@@ -4,12 +4,11 @@ use serde_json::value::RawValue;
 
 use crate::contract::v1::{self, event};
 use crate::envelope::{AccountEventKind, Envelope};
-use crate::identity::LidPhone;
 use crate::model::{Account, ChatId};
 use crate::provider::WebhookError;
 use crate::provider::whatsmeow::{
-    Info, MediaContent, MediaType, MessageEvent, Parsed, envelope, invalid_json, parse_message,
-    parse_time, required_chat, sender_proto, unparseable, with_info,
+    Addresses, Info, MediaContent, MediaType, MessageEvent, Parsed, envelope, invalid_json,
+    parse_message, parse_time, required_chat, sender_proto, unparseable, with_info,
 };
 use crate::provider::wuzapi::media_ref::{DownloadBody, MediaRef};
 
@@ -118,18 +117,6 @@ struct ChatHint {
     jid: Option<String>,
 }
 
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-struct Addresses {
-    chat: Option<String>,
-    sender: Option<String>,
-    sender_alt: Option<String>,
-    #[serde(rename = "SenderPN")]
-    sender_pn: Option<String>,
-    recipient_alt: Option<String>,
-    is_from_me: Option<bool>,
-}
-
 #[derive(Deserialize)]
 struct AddressedEvent {
     #[serde(rename = "Info")]
@@ -145,7 +132,7 @@ pub(super) fn parse(
     let raw = RawValue::from_string(text.to_owned()).map_err(invalid_json)?;
     let webhook: Webhook = serde_json::from_str(raw.get()).map_err(invalid_json)?;
     let parsed = parse_event(&webhook)?;
-    let pairs = proven_pairs(webhook.event.as_deref());
+    let pairs = addresses(webhook.event.as_deref()).map_or_else(Vec::new, Addresses::pairs);
     Ok(vec![envelope(account, received_at, parsed, pairs, raw)])
 }
 
@@ -188,24 +175,6 @@ fn addresses(event: Option<&RawValue>) -> Option<Addresses> {
     let event = event?.get();
     let message = serde_json::from_str::<AddressedEvent>(event).ok()?;
     message.info.or_else(|| serde_json::from_str(event).ok())
-}
-
-fn proven_pairs(event: Option<&RawValue>) -> Vec<LidPhone> {
-    let Some(addresses) = addresses(event) else {
-        return Vec::new();
-    };
-    let own_recipient = addresses.is_from_me == Some(true);
-    [
-        (&addresses.sender, &addresses.sender_alt),
-        (&addresses.sender, &addresses.sender_pn),
-        (
-            &addresses.chat,
-            &addresses.recipient_alt.filter(|_| own_recipient),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(one, other)| LidPhone::new(one.as_deref()?, other.as_deref()?))
-    .collect()
 }
 
 fn parse_undecryptable(
@@ -328,6 +297,7 @@ mod tests {
     use super::*;
     use crate::crypto;
     use crate::envelope::EventKind;
+    use crate::identity::LidPhone;
     use crate::model::{ChatKind, ProviderKind};
     use crate::provider::wuzapi::WuzApi;
     use crate::provider::{Limits, Provider};

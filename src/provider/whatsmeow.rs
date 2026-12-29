@@ -87,6 +87,32 @@ pub(super) struct Info {
 }
 
 #[derive(Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub(super) struct Addresses {
+    chat: Option<String>,
+    sender: Option<String>,
+    sender_alt: Option<String>,
+    #[serde(rename = "SenderPN")]
+    sender_pn: Option<String>,
+    recipient_alt: Option<String>,
+    is_from_me: Option<bool>,
+}
+
+impl Addresses {
+    pub(super) fn pairs(self) -> Vec<LidPhone> {
+        let own_recipient = self.is_from_me == Some(true);
+        [
+            (&self.sender, &self.sender_alt),
+            (&self.sender, &self.sender_pn),
+            (&self.chat, &self.recipient_alt.filter(|_| own_recipient)),
+        ]
+        .into_iter()
+        .filter_map(|(one, other)| LidPhone::new(one.as_deref()?, other.as_deref()?))
+        .collect()
+    }
+}
+
+#[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Content {
     conversation: Option<String>,
