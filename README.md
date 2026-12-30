@@ -628,8 +628,9 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 
 The router waits 10 s for WuzAPI. It waits 30 s for `listGroups`, `sendMedia`, `downloadMedia` and
 the raw operations that do the same, because WuzAPI's first group list after a start can take longer
-than 10 s on an account with many groups. A download's wait for its turn is not part of those 30 s,
-so give the bot's HTTP client a generous timeout. After a
+than 10 s on an account with many groups. With GOWA it also waits 30 s for `sendText`, because GOWA
+looks up the people named in the text before it sends. A download's wait for its turn is not part
+of those 30 s, so give the bot's HTTP client a generous timeout. After a
 `COMMAND_ERROR_CODE_PROVIDER_ERROR` the message may have been sent all the same, so do not resend
 blindly.
 

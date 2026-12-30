@@ -147,7 +147,8 @@ impl Gowa {
             body["mentions"] = command.mentions.as_slice().into();
         }
         let path = ["send", "message"];
-        let sent: Sent = self.post(account, &path, body, self.limits.command).await?;
+        // GOWA can spend 10 s looking up the people named in the text before it sends.
+        let sent: Sent = self.post(account, &path, body, self.limits.slow).await?;
         Ok(Outcome::SendText(v1::send_text::Result {
             message_id: sent.message_id,
             timestamp: None,
