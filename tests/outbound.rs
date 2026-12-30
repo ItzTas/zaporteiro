@@ -1176,7 +1176,8 @@ fn group_result(id: &str) -> Value {
             {"id": OTHER_PHONE}
         ],
         "adminIds": [PHONE, OTHER_PHONE],
-        "superAdminIds": [OTHER_PHONE]
+        "superAdminIds": [OTHER_PHONE],
+        "locked": true
     })
 }
 

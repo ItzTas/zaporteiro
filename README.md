@@ -578,7 +578,7 @@ Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare pho
 | `pinMessage` | `chat`, `targetMessageId`, `targetSenderId`, `targetFromMe`, `seconds` (0 unpins) | nothing | on the chat |
 | `sendReaction` | `chat`, `targetMessageId`, `targetSenderId`, `targetFromMe`, `emoji` (empty removes) | nothing | on the chat |
 | `setPresence` | `chat`, `state` | nothing | on the chat |
-| `getGroupInfo` | `chat` | `chat`, `subject`, `description`, `participants`, `adminIds`, `superAdminIds` | on the group |
+| `getGroupInfo` | `chat` | `chat`, `subject`, `description`, `participants`, `adminIds`, `superAdminIds`, `locked` | on the group |
 | `updateParticipants` | `chat`, `action`, `participantIds` | `participants` | on the group |
 | `listGroups` | none | `groups`, the granted ones only | any on the account |
 | `getUserInfo` | `chat` (a person) | `sender`, `status` | any on the account |
@@ -589,7 +589,8 @@ Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare pho
   `fileName` and only a document has one. Only images, videos and documents have a `caption`
   and `mentions`.
 - The `participants` of a group have `id` and `lid` as in a [sender](#chat-and-sender-ids).
-  `adminIds` includes the super admins.
+  `adminIds` includes the super admins. `locked` is true when only admins can change the settings
+  of the group and pin messages. With GOWA, `listGroups` has no `description` and no `locked`.
 - `gif` is for a video that plays by itself, in a loop and without sound. WuzAPI cannot send one, and
   GOWA can.
 - A quote needs both `quotedMessageId` and `quotedSenderId`.

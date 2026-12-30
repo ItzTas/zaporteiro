@@ -45,6 +45,8 @@ struct Group {
     name: String,
     #[serde(rename = "Topic", default)]
     topic: String,
+    #[serde(rename = "IsLocked", default)]
+    is_locked: bool,
     #[serde(rename = "Participants")]
     participants: Option<Vec<Participant>>,
 }
@@ -457,7 +459,7 @@ impl From<Participant> for provider::Participant {
 impl From<Group> for v1::get_group_info::Result {
     fn from(group: Group) -> Self {
         let people = group.participants.into_iter().flatten().map(Into::into);
-        group_result(group.jid, group.name, group.topic, people)
+        group_result(group.jid, group.name, group.topic, group.is_locked, people)
     }
 }
 

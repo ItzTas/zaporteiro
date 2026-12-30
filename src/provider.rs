@@ -158,6 +158,7 @@ fn group_result(
     id: String,
     subject: String,
     description: String,
+    locked: bool,
     people: impl Iterator<Item = Participant>,
 ) -> v1::get_group_info::Result {
     let mut result = v1::get_group_info::Result {
@@ -167,6 +168,7 @@ fn group_result(
         }),
         subject,
         description,
+        locked,
         ..Default::default()
     };
     for person in people {

@@ -18,6 +18,7 @@ pub fn group(id: &str) -> Value {
         "JID": id,
         "Name": "Team",
         "Topic": "Plans",
+        "IsLocked": true,
         "Participants": [
             {
                 "JID": "100000000000000@lid",

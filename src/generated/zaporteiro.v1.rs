@@ -514,6 +514,9 @@ pub mod get_group_info {
         pub admin_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
         #[prost(string, repeated, tag = "6")]
         pub super_admin_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+        /// Only admins change the settings of the group and pin messages.
+        #[prost(bool, tag = "7")]
+        pub locked: bool,
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
@@ -3366,6 +3369,9 @@ impl serde::Serialize for get_group_info::Result {
         if !self.super_admin_ids.is_empty() {
             len += 1;
         }
+        if self.locked {
+            len += 1;
+        }
         let mut struct_ser = serializer.serialize_struct("zaporteiro.v1.GetGroupInfo.Result", len)?;
         if let Some(v) = self.chat.as_ref() {
             struct_ser.serialize_field("chat", v)?;
@@ -3385,6 +3391,9 @@ impl serde::Serialize for get_group_info::Result {
         if !self.super_admin_ids.is_empty() {
             struct_ser.serialize_field("superAdminIds", &self.super_admin_ids)?;
         }
+        if self.locked {
+            struct_ser.serialize_field("locked", &self.locked)?;
+        }
         struct_ser.end()
     }
 }
@@ -3403,6 +3412,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
             "adminIds",
             "super_admin_ids",
             "superAdminIds",
+            "locked",
         ];
 
         #[allow(clippy::enum_variant_names)]
@@ -3413,6 +3423,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
             Participants,
             AdminIds,
             SuperAdminIds,
+            Locked,
         }
         impl<'de> serde::Deserialize<'de> for GeneratedField {
             fn deserialize<D>(deserializer: D) -> std::result::Result<GeneratedField, D::Error>
@@ -3440,6 +3451,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
                             "participants" => Ok(GeneratedField::Participants),
                             "adminIds" | "admin_ids" => Ok(GeneratedField::AdminIds),
                             "superAdminIds" | "super_admin_ids" => Ok(GeneratedField::SuperAdminIds),
+                            "locked" => Ok(GeneratedField::Locked),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -3465,6 +3477,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
                 let mut participants__ = None;
                 let mut admin_ids__ = None;
                 let mut super_admin_ids__ = None;
+                let mut locked__ = None;
                 while let Some(k) = map_.next_key()? {
                     match k {
                         GeneratedField::Chat => {
@@ -3503,6 +3516,12 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
                             }
                             super_admin_ids__ = Some(map_.next_value()?);
                         }
+                        GeneratedField::Locked => {
+                            if locked__.is_some() {
+                                return Err(serde::de::Error::duplicate_field("locked"));
+                            }
+                            locked__ = Some(map_.next_value()?);
+                        }
                     }
                 }
                 Ok(get_group_info::Result {
@@ -3512,6 +3531,7 @@ impl<'de> serde::Deserialize<'de> for get_group_info::Result {
                     participants: participants__.unwrap_or_default(),
                     admin_ids: admin_ids__.unwrap_or_default(),
                     super_admin_ids: super_admin_ids__.unwrap_or_default(),
+                    locked: locked__.unwrap_or_default(),
                 })
             }
         }

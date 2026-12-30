@@ -63,7 +63,9 @@ fn answer(uri: &str) -> Response {
         .split('&')
         .find_map(|pair| pair.strip_prefix("phone="));
     match path {
-        "/group/info" => results(json!({"jid": GROUP, "name": "Friends", "topic": "About us"})),
+        "/group/info" => results(
+            json!({"jid": GROUP, "name": "Friends", "topic": "About us", "is_locked": true}),
+        ),
         "/group/participants" => results(json!({
             "group_id": GROUP,
             "name": "Friends",
@@ -464,7 +466,7 @@ async fn a_group_is_read_with_its_people_by_phone_where_it_is_known() {
         push_name: String::new(),
         lid: lid.to_owned(),
     });
-    let group = |description: &str| v1::get_group_info::Result {
+    let group = |description: &str, locked: bool| v1::get_group_info::Result {
         chat: Some(v1::Chat {
             id: GROUP.to_owned(),
             kind: v1::ChatKind::Group as i32,
@@ -474,6 +476,7 @@ async fn a_group_is_read_with_its_people_by_phone_where_it_is_known() {
         participants: people.to_vec(),
         admin_ids: vec![PHONE.to_owned()],
         super_admin_ids: vec![PHONE.to_owned()],
+        locked,
     };
 
     let info = gateway
@@ -485,8 +488,8 @@ async fn a_group_is_read_with_its_people_by_phone_where_it_is_known() {
         .group_members(&gateway.account, &ChatId(GROUP.to_owned()))
         .await;
 
-    assert_eq!(info, Ok(Outcome::GetGroupInfo(group("About us"))));
-    let groups = vec![group("")];
+    assert_eq!(info, Ok(Outcome::GetGroupInfo(group("About us", true))));
+    let groups = vec![group("", false)];
     assert_eq!(
         list,
         Ok(Outcome::ListGroups(v1::list_groups::Result { groups }))

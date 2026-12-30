@@ -1965,6 +1965,8 @@ type GetGroupInfo_Result struct {
 	// Super admins included.
 	AdminIds      []string `protobuf:"bytes,5,rep,name=admin_ids,json=adminIds,proto3" json:"admin_ids,omitempty"`
 	SuperAdminIds []string `protobuf:"bytes,6,rep,name=super_admin_ids,json=superAdminIds,proto3" json:"super_admin_ids,omitempty"`
+	// Only admins change the settings of the group and pin messages.
+	Locked        bool `protobuf:"varint,7,opt,name=locked,proto3" json:"locked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2039,6 +2041,13 @@ func (x *GetGroupInfo_Result) GetSuperAdminIds() []string {
 		return x.SuperAdminIds
 	}
 	return nil
+}
+
+func (x *GetGroupInfo_Result) GetLocked() bool {
+	if x != nil {
+		return x.Locked
+	}
+	return false
 }
 
 type ListGroups_Result struct {
@@ -2400,16 +2409,17 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\vSetPresence\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x122\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1c.zaporteiro.v1.PresenceStateR\x05state\x1a\b\n" +
-	"\x06Result\"\xa7\x02\n" +
+	"\x06Result\"\xbf\x02\n" +
 	"\fGetGroupInfo\x12'\n" +
-	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x1a\xed\x01\n" +
+	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x1a\x85\x02\n" +
 	"\x06Result\x12'\n" +
 	"\x04chat\x18\x01 \x01(\v2\x13.zaporteiro.v1.ChatR\x04chat\x12\x18\n" +
 	"\asubject\x18\x02 \x01(\tR\asubject\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x129\n" +
 	"\fparticipants\x18\x04 \x03(\v2\x15.zaporteiro.v1.SenderR\fparticipants\x12\x1b\n" +
 	"\tadmin_ids\x18\x05 \x03(\tR\badminIds\x12&\n" +
-	"\x0fsuper_admin_ids\x18\x06 \x03(\tR\rsuperAdminIds\"R\n" +
+	"\x0fsuper_admin_ids\x18\x06 \x03(\tR\rsuperAdminIds\x12\x16\n" +
+	"\x06locked\x18\a \x01(\bR\x06locked\"R\n" +
 	"\n" +
 	"ListGroups\x1aD\n" +
 	"\x06Result\x12:\n" +

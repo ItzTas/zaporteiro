@@ -127,6 +127,8 @@ message GetGroupInfo {
     // Super admins included.
     repeated string admin_ids = 5;
     repeated string super_admin_ids = 6;
+    // Only admins change the settings of the group and pin messages.
+    bool locked = 7;
   }
 
   Chat chat = 1;

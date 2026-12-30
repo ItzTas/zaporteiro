@@ -31,6 +31,8 @@ struct GroupInfo {
     name: String,
     #[serde(default)]
     topic: String,
+    #[serde(default)]
+    is_locked: bool,
 }
 
 #[derive(Deserialize)]
@@ -285,7 +287,13 @@ impl Gowa {
             self.participants(account, id)
         )?;
         let people = participants.into_iter().map(Into::into);
-        let result = group_result(id.to_owned(), group.name, group.topic, people);
+        let result = group_result(
+            id.to_owned(),
+            group.name,
+            group.topic,
+            group.is_locked,
+            people,
+        );
         Ok(Outcome::GetGroupInfo(result))
     }
 
@@ -299,7 +307,7 @@ impl Gowa {
             .flatten()
             .map(|group| {
                 let people = group.participants.into_iter().flatten().map(Into::into);
-                group_result(group.jid, group.name, String::new(), people)
+                group_result(group.jid, group.name, String::new(), false, people)
             })
             .collect();
         Ok(Outcome::ListGroups(v1::list_groups::Result { groups }))
