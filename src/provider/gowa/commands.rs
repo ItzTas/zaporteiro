@@ -390,12 +390,14 @@ impl Gowa {
     ) -> Result<Outcome, ExecuteError> {
         let query = [("phone", chat_id(&command.chat)), ("is_preview", "false")];
         let path = ["user", "avatar"];
-        let avatar: Avatar = self
-            .get(account, &path, &query, self.limits.command)
-            .await?;
-        Ok(Outcome::GetAvatar(v1::get_avatar::Result {
-            url: avatar.url,
-        }))
+        let avatar: Result<Avatar, _> = self.get(account, &path, &query, self.limits.command).await;
+        let url = match avatar {
+            Ok(avatar) => avatar.url,
+            // GOWA answers 404 for a chat that has no picture, and 403 for a hidden one.
+            Err(ProviderError::Status(404)) => String::new(),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(Outcome::GetAvatar(v1::get_avatar::Result { url }))
     }
 
     async fn download_media(

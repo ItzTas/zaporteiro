@@ -597,6 +597,8 @@ Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare pho
 - A reaction, a deletion or a pin in a group needs `targetSenderId`, unless `targetFromMe` is `true`.
 - A poll needs at least two different `options`.
 - With GOWA an edited text keeps no `mentions`.
+- With GOWA, `getAvatar` answers with no `url` for a chat without a picture. A hidden picture is an
+  error.
 - WhatsApp only lets the account edit its own messages. It can delete other people's messages in a
   group where it is an admin, and nobody else's in a private chat.
 - `seconds` is 86400, 604800 or 2592000 (1, 7 or 30 days), or 0 to unpin.

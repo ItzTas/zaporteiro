@@ -605,6 +605,20 @@ async fn a_person_is_read_with_their_status_and_picture() {
     );
 }
 
+#[tokio::test]
+async fn a_missing_picture_is_an_empty_url_and_a_hidden_one_is_an_error() {
+    let missing = Gateway::answering(|_| StatusCode::NOT_FOUND.into_response()).await;
+    let hidden = Gateway::answering(|_| StatusCode::FORBIDDEN.into_response()).await;
+    let avatar = || Kind::GetAvatar(v1::GetAvatar { chat: to(PHONE) });
+
+    let empty = Outcome::GetAvatar(v1::get_avatar::Result::default());
+    assert_eq!(missing.run(avatar()).await, Ok(empty));
+    assert_eq!(
+        hidden.run(avatar()).await,
+        Err(ExecuteError::Call(ProviderError::Status(403)))
+    );
+}
+
 async fn received(account: &Account, content: Value) -> v1::Message {
     let body = body("message", message(content));
     let envelopes = deliver(account, &body, received_at(), &account.webhook_secret)
