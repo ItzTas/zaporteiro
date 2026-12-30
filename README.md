@@ -596,6 +596,9 @@ Ids must be complete (`...@g.us`, `...@s.whatsapp.net`, `...@lid`), not bare pho
 - A quote needs both `quotedMessageId` and `quotedSenderId`.
 - A reaction, a deletion or a pin in a group needs `targetSenderId`, unless `targetFromMe` is `true`.
 - A poll needs at least two different `options`.
+- To tag a person, `text` or `caption` needs `@` and the digits of the same id you put in `mentions`.
+  GOWA turns a LID it knows into the phone number in the tag, but leaves the text alone. With it, use
+  the phone number in both places whenever you know it, or people see the digits instead of a name.
 - With GOWA an edited text keeps no `mentions`.
 - With GOWA, `getAvatar` answers with no `url` for a chat without a picture. A hidden picture is an
   error.
