@@ -698,6 +698,8 @@ pub enum CommandErrorCode {
     UnknownAccount = 5,
     Unauthenticated = 6,
     Unavailable = 7,
+    /// The provider answered that it could not do it. The same call again gets the same answer.
+    ProviderRefused = 8,
 }
 impl CommandErrorCode {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -714,6 +716,7 @@ impl CommandErrorCode {
             Self::UnknownAccount => "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
             Self::Unauthenticated => "COMMAND_ERROR_CODE_UNAUTHENTICATED",
             Self::Unavailable => "COMMAND_ERROR_CODE_UNAVAILABLE",
+            Self::ProviderRefused => "COMMAND_ERROR_CODE_PROVIDER_REFUSED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -729,6 +732,7 @@ impl CommandErrorCode {
             "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT" => Some(Self::UnknownAccount),
             "COMMAND_ERROR_CODE_UNAUTHENTICATED" => Some(Self::Unauthenticated),
             "COMMAND_ERROR_CODE_UNAVAILABLE" => Some(Self::Unavailable),
+            "COMMAND_ERROR_CODE_PROVIDER_REFUSED" => Some(Self::ProviderRefused),
             _ => None,
         }
     }
@@ -1585,6 +1589,7 @@ impl serde::Serialize for CommandErrorCode {
             Self::UnknownAccount => "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
             Self::Unauthenticated => "COMMAND_ERROR_CODE_UNAUTHENTICATED",
             Self::Unavailable => "COMMAND_ERROR_CODE_UNAVAILABLE",
+            Self::ProviderRefused => "COMMAND_ERROR_CODE_PROVIDER_REFUSED",
         };
         serializer.serialize_str(variant)
     }
@@ -1604,6 +1609,7 @@ impl<'de> serde::Deserialize<'de> for CommandErrorCode {
             "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
             "COMMAND_ERROR_CODE_UNAUTHENTICATED",
             "COMMAND_ERROR_CODE_UNAVAILABLE",
+            "COMMAND_ERROR_CODE_PROVIDER_REFUSED",
         ];
 
         struct GeneratedVisitor;
@@ -1652,6 +1658,7 @@ impl<'de> serde::Deserialize<'de> for CommandErrorCode {
                     "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT" => Ok(CommandErrorCode::UnknownAccount),
                     "COMMAND_ERROR_CODE_UNAUTHENTICATED" => Ok(CommandErrorCode::Unauthenticated),
                     "COMMAND_ERROR_CODE_UNAVAILABLE" => Ok(CommandErrorCode::Unavailable),
+                    "COMMAND_ERROR_CODE_PROVIDER_REFUSED" => Ok(CommandErrorCode::ProviderRefused),
                     _ => Err(serde::de::Error::unknown_variant(value, FIELDS)),
                 }
             }

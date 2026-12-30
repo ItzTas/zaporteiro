@@ -33,6 +33,8 @@ const (
 	CommandErrorCode_COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT         CommandErrorCode = 5
 	CommandErrorCode_COMMAND_ERROR_CODE_UNAUTHENTICATED         CommandErrorCode = 6
 	CommandErrorCode_COMMAND_ERROR_CODE_UNAVAILABLE             CommandErrorCode = 7
+	// The provider answered that it could not do it. The same call again gets the same answer.
+	CommandErrorCode_COMMAND_ERROR_CODE_PROVIDER_REFUSED CommandErrorCode = 8
 )
 
 // Enum value maps for CommandErrorCode.
@@ -46,6 +48,7 @@ var (
 		5: "COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT",
 		6: "COMMAND_ERROR_CODE_UNAUTHENTICATED",
 		7: "COMMAND_ERROR_CODE_UNAVAILABLE",
+		8: "COMMAND_ERROR_CODE_PROVIDER_REFUSED",
 	}
 	CommandErrorCode_value = map[string]int32{
 		"COMMAND_ERROR_CODE_UNSPECIFIED":             0,
@@ -56,6 +59,7 @@ var (
 		"COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT":         5,
 		"COMMAND_ERROR_CODE_UNAUTHENTICATED":         6,
 		"COMMAND_ERROR_CODE_UNAVAILABLE":             7,
+		"COMMAND_ERROR_CODE_PROVIDER_REFUSED":        8,
 	}
 )
 
@@ -2479,7 +2483,7 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\x0edelete_message\x18\x16 \x01(\v2#.zaporteiro.v1.DeleteMessage.ResultH\x00R\rdeleteMessage\x12C\n" +
 	"\vpin_message\x18\x17 \x01(\v2 .zaporteiro.v1.PinMessage.ResultH\x00R\n" +
 	"pinMessageB\t\n" +
-	"\aoutcome*\xc5\x02\n" +
+	"\aoutcome*\xee\x02\n" +
 	"\x10CommandErrorCode\x12\"\n" +
 	"\x1eCOMMAND_ERROR_CODE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eCOMMAND_ERROR_CODE_NOT_GRANTED\x10\x01\x12.\n" +
@@ -2488,7 +2492,8 @@ const file_zaporteiro_v1_command_proto_rawDesc = "" +
 	"\x1aCOMMAND_ERROR_CODE_INVALID\x10\x04\x12&\n" +
 	"\"COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT\x10\x05\x12&\n" +
 	"\"COMMAND_ERROR_CODE_UNAUTHENTICATED\x10\x06\x12\"\n" +
-	"\x1eCOMMAND_ERROR_CODE_UNAVAILABLE\x10\a*\xb1\x01\n" +
+	"\x1eCOMMAND_ERROR_CODE_UNAVAILABLE\x10\a\x12'\n" +
+	"#COMMAND_ERROR_CODE_PROVIDER_REFUSED\x10\b*\xb1\x01\n" +
 	"\x11ParticipantAction\x12\"\n" +
 	"\x1ePARTICIPANT_ACTION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16PARTICIPANT_ACTION_ADD\x10\x01\x12\x1d\n" +

@@ -69,6 +69,10 @@ impl Refusal {
                 StatusCode::SERVICE_UNAVAILABLE,
                 CommandErrorCode::Unavailable,
             ),
+            // Any other status says that the provider is not ready, not that it refused.
+            Refusal::Provider(ProviderError::Status(400 | 404 | 422 | 500)) => {
+                (StatusCode::BAD_GATEWAY, CommandErrorCode::ProviderRefused)
+            }
             Refusal::Provider(_) => (StatusCode::BAD_GATEWAY, CommandErrorCode::ProviderError),
         }
     }

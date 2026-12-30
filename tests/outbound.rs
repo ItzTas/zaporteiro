@@ -1187,13 +1187,18 @@ fn unreadable(path: &str, body: &str) -> (StatusCode, String) {
 #[tokio::test]
 async fn provider_error_is_502_without_token_in_body() {
     capture_logs();
-    let cases: [(Answer, &str); 3] = [
-        (failing, "status 500"),
-        (refusing, "status 400"),
-        (unreadable, "invalid response"),
+    let cases: [(Answer, &str, &str); 4] = [
+        (failing, "PROVIDER_REFUSED", "status 500"),
+        (refusing, "PROVIDER_REFUSED", "status 400"),
+        (
+            |_, _| (StatusCode::CONFLICT, "leaked".to_owned()),
+            "PROVIDER_ERROR",
+            "status 409",
+        ),
+        (unreadable, "PROVIDER_ERROR", "invalid response"),
     ];
 
-    for (answer, class) in cases {
+    for (answer, code, class) in cases {
         let Some(mut h) = Harness::answering(answer).await else {
             return;
         };
@@ -1206,7 +1211,7 @@ async fn provider_error_is_502_without_token_in_body() {
         assert_eq!(
             body,
             json!({
-                "code": "COMMAND_ERROR_CODE_PROVIDER_ERROR",
+                "code": format!("COMMAND_ERROR_CODE_{code}"),
                 "message": format!("the provider call failed: {class}")
             })
         );
@@ -1217,7 +1222,7 @@ async fn provider_error_is_502_without_token_in_body() {
         .lines()
         .filter(|line| line.contains("command"))
         .collect();
-    assert_eq!(lines.len(), 3, "{logs}");
+    assert_eq!(lines.len(), 4, "{logs}");
     for line in lines {
         assert!(line.contains("WARN"), "{line}");
         for field in ["bot=alpha", "account=main", "command=\"send_text\""] {

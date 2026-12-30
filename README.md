@@ -621,14 +621,16 @@ A refused command or raw call answers with a status and `{"code": "...", "messag
 | 413 | `COMMAND_ERROR_CODE_INVALID` | The body is over 64 MiB, or over 64 KiB for a download or a direct session. |
 | 422 | `COMMAND_ERROR_CODE_INVALID` | The command is not valid. `message` says why. |
 | 422 | `COMMAND_ERROR_CODE_UNSUPPORTED_BY_PROVIDER` | The gateway lacks the capability: `gif` in WuzAPI, the recording state in GOWA. |
-| 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | WuzAPI failed, timed out or answered more than 65 MiB. |
+| 502 | `COMMAND_ERROR_CODE_PROVIDER_REFUSED` | The gateway answered 400, 404, 422 or 500: it could not do this, usually because WhatsApp refused. The same call again gets the same answer. |
+| 502 | `COMMAND_ERROR_CODE_PROVIDER_ERROR` | The gateway is down or not connected to WhatsApp, timed out, or answered more than 65 MiB. |
 | 503 | `COMMAND_ERROR_CODE_UNAVAILABLE` | The database failed while a direct session changed. Call again. |
 
 The router waits 10 s for WuzAPI. It waits 30 s for `listGroups`, `sendMedia`, `downloadMedia` and
 the raw operations that do the same, because WuzAPI's first group list after a start can take longer
 than 10 s on an account with many groups. A download's wait for its turn is not part of those 30 s,
-so give the bot's HTTP client a generous timeout. After a 502 the message may have been sent all the
-same, so do not resend blindly.
+so give the bot's HTTP client a generous timeout. After a
+`COMMAND_ERROR_CODE_PROVIDER_ERROR` the message may have been sent all the same, so do not resend
+blindly.
 
 ### Raw operations
 

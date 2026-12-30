@@ -616,7 +616,7 @@ async fn a_failing_wuzapi_opens_nothing() {
         let (status, answer) = h.put(NIGHT, session(&[PHONE])).await;
 
         assert_eq!(status, StatusCode::BAD_GATEWAY);
-        assert_eq!(answer["code"], "COMMAND_ERROR_CODE_PROVIDER_ERROR");
+        assert_eq!(answer["code"], "COMMAND_ERROR_CODE_PROVIDER_REFUSED");
         assert!(h.store.direct_sessions().await.unwrap().is_empty());
     }
 }

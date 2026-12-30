@@ -16,6 +16,8 @@ enum CommandErrorCode {
   COMMAND_ERROR_CODE_UNKNOWN_ACCOUNT = 5;
   COMMAND_ERROR_CODE_UNAUTHENTICATED = 6;
   COMMAND_ERROR_CODE_UNAVAILABLE = 7;
+  // The provider answered that it could not do it. The same call again gets the same answer.
+  COMMAND_ERROR_CODE_PROVIDER_REFUSED = 8;
 }
 
 enum ParticipantAction {
