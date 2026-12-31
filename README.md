@@ -267,9 +267,9 @@ On **Accounts**, under **New account**, fill in:
 
 - **Id**, for example `personal`: lowercase letters, digits and hyphens.
 - **Gateway**, the program that is linked to WhatsApp: `WuzAPI`, or `GOWA`
-  ([go-whatsapp-web-multidevice](https://github.com/aldinokemal/go-whatsapp-web-multidevice)). GOWA
-  support was written from the source of its version 10.7.0 and has not run against a real GOWA yet,
-  so the steps below are for WuzAPI.
+  ([go-whatsapp-web-multidevice](https://github.com/aldinokemal/go-whatsapp-web-multidevice)). The
+  router is written for GOWA 10.7.0. Its login, errors and device creation were checked against a
+  real GOWA, but no WhatsApp message has gone through one yet. [With GOWA](#with-gowa) has its setup.
 - **Base URL**, as the router reaches the gateway, for example `http://wuzapi:8080`.
 - **Token**, the token of the WuzAPI user. For GOWA, its user name and password as `user:password`.
 - **Webhook secret**, the key WuzAPI signs webhooks with. It needs at least 32 characters for
@@ -314,6 +314,45 @@ curl -sS "$WUZAPI_URL/webhook" -H @<(printf 'token: %s\n' "$WUZAPI_TOKEN") \
 
 The router answers a webhook with 401 for a missing or wrong signature, 400 for an event it cannot
 read and 404 for an unknown or disabled account. WuzAPI logs the status and sends the event again.
+
+#### With GOWA
+
+One GOWA can hold several WhatsApp accounts, which it calls devices. Give the device the same id as
+the account in the router: the router refuses an event from any other device.
+
+Run GOWA with these settings:
+
+```sh
+APP_BASIC_AUTH=gowa:<password>        # the account's Token in the router
+APP_STATICS_REQUIRE_AUTH=true         # sent media needs the password too
+WHATSAPP_WEBHOOK=http://zaporteiro:8080/webhooks/personal
+WHATSAPP_WEBHOOK_SECRET=<secret>      # the account's Webhook secret in the router
+WHATSAPP_WEBHOOK_INCLUDE_RAW=true
+WHATSAPP_AUTO_DOWNLOAD_MEDIA=false
+WHATSAPP_WEBHOOK_MAX_ATTEMPTS=7
+```
+
+- The router refuses a message that comes without the raw event.
+- Leave `WHATSAPP_WEBHOOK_EVENTS` unset. The list in GOWA's own example file has no `device.*`
+  events, so the router would not hear that the account connected or disconnected.
+- Leave `WHATSAPP_WEBHOOK_INCLUDE_OUTGOING` off, or bots receive the messages they send.
+- With 7 attempts GOWA waits at least 31 s in total, which is enough for a restart of the router.
+- The clocks of the two machines have to agree. The router refuses a webhook signed more than 5
+  minutes ago.
+
+Then create the device and ask for a pairing code. `GOWA_URL` is where your shell reaches GOWA, and
+the phone number has the country code and only digits:
+
+```sh
+GOWA_URL=http://localhost:3000
+printf 'GOWA password: '; stty -echo; IFS= read -r GOWA_PASSWORD; stty echo; echo
+gowa() { curl -sS -K <(printf 'user = "gowa:%s"\n' "$GOWA_PASSWORD") \
+  -H 'Content-Type: application/json' "$@"; echo; }
+gowa "$GOWA_URL/devices" -d '{"device_id":"personal"}'
+gowa "$GOWA_URL/devices/personal/login/code" -d '{"phone":"15550100000"}'
+```
+
+On the phone, open **Linked devices**, choose to link with a phone number and type the `pair_code`.
 
 ### 3. A bot
 
